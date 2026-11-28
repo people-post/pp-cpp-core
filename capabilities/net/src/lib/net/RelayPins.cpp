@@ -1,6 +1,6 @@
 #include "lib/net/RelayPins.h"
 
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 
 #include "common/Utilities.h"
 #include "foundation/error/AppError.h"

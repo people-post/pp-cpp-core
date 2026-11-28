@@ -1,6 +1,6 @@
-#include "lib/net/RelayCertificate.h"
+#include "lib/net/certificate/RelayCertificate.h"
 
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 #include "lib/people/AccountCard.h"
 
 #include "foundation/crypto/CryptoUtil.h"

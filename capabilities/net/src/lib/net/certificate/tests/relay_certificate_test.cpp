@@ -6,7 +6,7 @@
 // `change_b64`) are frozen as written and must read as each case says; everything else (keys from seeds, the set's
 // encoding, the relay id, the signed bytes' hashes, the verdicts) is what the builders below make, exactly.
 
-#include "lib/net/RelayCertificate.h"
+#include "lib/net/certificate/RelayCertificate.h"
 
 #include "common/tests/VectorFile.h"
 #include "foundation/crypto/CryptoUtil.h"

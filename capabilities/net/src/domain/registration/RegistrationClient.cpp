@@ -3,7 +3,7 @@
 #include "lib/people/CardKeys.h"
 #include "foundation/error/AppError.h"
 #include "lib/net/RegistrationSignPayload.h"
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 #include "common/Logger.h"
 #include "common/Utilities.h"
 

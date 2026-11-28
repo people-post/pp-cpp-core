@@ -1,7 +1,7 @@
 #include "lib/net/OrgBackendClientsImpl.h"
 #include "foundation/tls/RelayClientHeader.h"
 
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 
 #include "common/Diag.h"
 #include "common/Utilities.h"

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/net/RelayAudience.h"
-#include "lib/net/RelayCertificate.h"
+#include "lib/net/certificate/RelayCertificate.h"
 #include "lib/net/RelayIdentity.h"
 #include "lib/net/RelayPinStore.h"
 #include "common/Module.h"

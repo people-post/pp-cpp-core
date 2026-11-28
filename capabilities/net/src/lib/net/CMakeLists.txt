@@ -1,15 +1,5 @@
-# The relay operator set and certificate (RelayCertificate.h) and the relay origin rules it uses: no network code in
-# their closure (checked below), so an offline signer can link them (pp-ledger-apps' Signer, its operator app).
-pp_browser_add_lib_library(pp_lib_net_certificate
-  SOURCES
-    RelayCertificate.cpp
-    RelayOrigins.cpp
-  PUBLIC_LIBS
-    pp_foundation_error
-    pp_foundation_crypto
-    pp_lib_people)
-include(PpLinkClosure)
-pp_assert_network_free(pp_lib_net_certificate REASON "an offline signer links it")
+# The relay operator set and certificate, network-free (certificate/: its own folder and target).
+add_subdirectory(certificate)
 
 pp_browser_add_lib_library(pp_lib_net
   SOURCES
