@@ -26,22 +26,14 @@ endif()
 # What each capability builds on: the capability order (DESIGN § Target). check_capability_edges.py holds this table
 # to its own (ALLOWED), so the two cannot drift.
 set(PP_CAPABILITY_BELOW_base "")
-# The headless product base both apps use (CR028): only apps include it; no capability builds on it.
+# The headless product base the apps use (CR028): only apps include it; no capability builds on it.
 set(PP_CAPABILITY_BELOW_product base)
 set(PP_CAPABILITY_BELOW_people base)
 set(PP_CAPABILITY_BELOW_net base people)
-set(PP_CAPABILITY_BELOW_social base people)
-set(PP_CAPABILITY_BELOW_delivery base people net)
-set(PP_CAPABILITY_BELOW_pricing base people net delivery)
-set(PP_CAPABILITY_BELOW_media base)
-set(PP_CAPABILITY_BELOW_messaging base people net social delivery pricing media)
-set(PP_CAPABILITY_BELOW_calls base people net delivery pricing media)
-set(PP_CAPABILITY_BELOW_broadcast base people net delivery pricing media calls)
 set(PP_CAPABILITY_BELOW_node base people net)
-set(PP_CAPABILITY_BELOW_relay base people net)
-set(PP_CAPABILITY_BELOW_ledger base)
-# The folders in the order a capability's targets need the ones below it defined first (src/CMakeLists.txt's order).
-set(_pp_order base product people net social delivery pricing media messaging calls broadcast node relay ledger)
+# The folders in the order a capability's targets need the ones below it defined first. An app with capabilities of
+# its own above these appends to PP_CAPABILITY_ORDER_EXTRA and sets their PP_CAPABILITY_BELOW_<name> before this file.
+set(_pp_order base product people net node ${PP_CAPABILITY_ORDER_EXTRA})
 
 set(PP_CAPABILITIES "${PP_CAPABILITIES_DEFAULT}" CACHE STRING "The capabilities to build, with everything below them (;-list)")
 set(_pp_built "")

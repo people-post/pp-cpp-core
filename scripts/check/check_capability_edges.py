@@ -55,62 +55,27 @@ ALLOWLIST = Path(__file__).with_name("capability_edges_allowlist.txt")
 GROUPS: dict[str, list[str]] = {
     # Mechanisms every capability uses (runtime core and crypto leave for pp-cpp-common / pp-cpp-crypto, P2).
     "base": ["common", "foundation"],
-    # The product's own base (rule 1, CR015): config and its file format, data paths, platform hooks, user-facing
-    # text. The apps read it and pass capabilities values and ports.
+    # The product base the apps use (CR015, CR028): the build's identity, the platform core, the data layout.
     "product": ["foundation/data", "foundation/platform", "foundation/i18n", "foundation/product"],
     # Identity (CR008): keys, cards, contacts, devices, the locker format.
     "people": ["lib/people", "domain/peers", "common/directory"],
-    # The Brief backend client (CR008): registration, directory, blobs, push. Deployment-specific.
+    # The backend client (CR008): registration, directory, blobs, push. Deployment-specific.
     "net": ["lib/net", "domain/registration"],
-    # Public posts and the content store they share with attachments (CR009). Never above messaging.
-    "social": ["lib/posts", "lib/content"],
-    # Secure delivery (CR020): sessions, envelopes and their codecs, the control lane, the outbox, the relay's
-    # message client, and the records they carry (threads, messages, channels) with the store ports.
-    "delivery": ["lib/delivery", "common/chat", "common/thread", "domain/delivery"],
-    # Initiation pricing and payment promises: what contacting someone costs, for messages and calls alike.
-    "pricing": ["lib/pricing"],
-    # Devices, hardware codecs and the media engine every realtime feature runs on (CR023 step 2, L016).
-    "media": ["lib/media", "common/media_engine"],
-    # Chat on top of delivery (CR008, CR020): the stores, inbox, groups, attachments, history, the hub; voice messages.
-    "messaging": ["lib/messaging", "lib/voice", "domain/attachments", "feature/conversations"],
-    "calls": ["lib/calls", "lib/call_audio", "common/media", "domain/call_media", "feature/calls"],
-    "broadcast": ["lib/broadcast", "feature/broadcast"],
+    # Node services: what a node hosts, its DHT and directory config, its own directory row (CR017).
     "node": ["domain/node"],
-    # The message relay, an add-on only pp-node-plus links (node-relay NR001).
-    "relay": ["domain/relay"],
-    # pp-node's ledger role, a node service only pp-node links (CR027).
-    "ledger": ["domain/ledger"],
-    # pp-node, the headless app (CR017): an app, so it reads the product's base; it picks people, net and node, and
-    # pp-node-plus the add-ons (relay) too.
-    "node_app": ["app/node"],
-    # The app: shell, GUI, composition — and AI, the shell's planner rather than a capability (CR007).
-    "app": ["app", "gui", "feature/product", "feature/presenters", "feature/settings", "lib/ui", "lib/ai", "lib/storage", "lib/scan", "feature/ai", "common/ui"],
 }
 
-# What each capability may include besides itself. DESIGN § Target.
+# What each capability may include besides itself (pp-browser projects/capability-repos DESIGN § Target).
 ALLOWED: dict[str, set[str]] = {
     "base": set(),
+    "product": {"base"},
     "people": {"base"},
     "net": {"base", "people"},
-    "social": {"base", "people"},
-    "delivery": {"base", "people", "net"},
-    "pricing": {"base", "people", "net", "delivery"},
-    "media": {"base"},
-    "messaging": {"base", "people", "net", "social", "delivery", "pricing", "media"},
-    # Realtime rides delivery, not chat (CR020): call history reaches the records through delivery's store port.
-    "calls": {"base", "people", "net", "delivery", "pricing", "media"},
-    "broadcast": {"base", "people", "net", "delivery", "pricing", "media", "calls"},
     "node": {"base", "people", "net"},
-    "relay": {"base", "people", "net"},
-    "ledger": {"base"},
-    "product": {"base"},
-    # pp-node-plus is built from the same sources; the default pp-node links no add-on (apps/node/).
-    "node_app": {"base", "product", "people", "net", "node", "relay", "ledger"},
-    "app": set(GROUPS),
 }
 
 # Paths no capability owns: tools beside the node (probes, linked on their own).
-IGNORED = ["app/node/tools"]
+IGNORED: list[str] = []
 
 # Directories under these roots must each belong to a capability, so a new one cannot bypass the gate.
 MAPPED_ROOTS = ["lib", "domain", "feature"]
