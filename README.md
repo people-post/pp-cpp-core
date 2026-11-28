@@ -31,7 +31,7 @@ cmake --build build -j
 ctest --test-dir build -j
 ```
 
-Headless, Linux and macOS; `-DPP_CAPABILITIES=<names>` builds fewer. Windows and the phones build these through an app.
+Headless, on Linux, macOS and Windows (CI builds and tests all three); `-DPP_CAPABILITIES=<names>` builds fewer. The phones build these through an app.
 It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-amp, pp-cpp-mesh and pp-specs ([`cmake/PpPins.cmake`](cmake/PpPins.cmake))
 and vendors curl, zlib and googletest ([`third_party/`](third_party/README.md)).
 
