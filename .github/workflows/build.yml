@@ -18,8 +18,26 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Install ripgrep
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
       - name: Capability edges (the order, includes and links)
         run: python3 scripts/check/check_capability_edges.py
+      - name: Domain include edges
+        run: ./scripts/check/check_domain_includes.sh
+      - name: Foundation/lib include edges
+        run: |
+          ./scripts/check/check_base_includes.sh
+          ./scripts/check/check_base_public_libs.sh
+      - name: Owner runners
+        run: ./scripts/check/check_owner_runners.sh
+      - name: Platform ifdef locations
+        run: ./scripts/check/check_platform_ifdefs.sh
+      - name: Shareable channels (what Send diagnostics reads)
+        run: ./scripts/check/check_shareable_channels.sh
+      - name: No private relay deployment detail (public repository)
+        run: |
+          ./scripts/check/check_private_infra.sh --self-test
+          ./scripts/check/check_private_infra.sh
       - name: C++ formatting (clang-format 23.1.5)
         run: |
           pipx install clang-format==23.1.5
