@@ -2,7 +2,7 @@
 
 #include "domain/registration/RegistrationClient.h"
 #include "lib/net/RelayAudience.h"
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 #include "lib/people/RegistrationStatus.h"
 
 #include <algorithm>

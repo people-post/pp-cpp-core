@@ -251,6 +251,20 @@ do
   fi
 done
 
+# net's certificate folder (pp_lib_net_certificate) is network-free: an offline signer links it (pp-ledger-apps'
+# Signer). Its links are checked at configure (cmake/PpLinkClosure.cmake); its includes here: of lib/net/ only itself,
+# no curl, TLS, socket or curl-error header.
+while IFS= read -r tree; do
+  while IFS= read -r hit; do
+    echo "FAIL: $hit"
+    echo "  lib/net/certificate/ links no network code: it includes only itself of lib/net/, and no curl, TLS or"
+    echo "  socket header."
+    FAIL=1
+  done < <(rg -n --no-heading \
+             '#include [<"](lib/net/|curl/|openssl/ssl|foundation/(tls|sockets)/|foundation/error/CurlNetworkError)' \
+             "$tree" | grep -v '#include "lib/net/certificate/' || true)
+done < <(src_trees src/lib/net/certificate)
+
 if [[ "$FAIL" -ne 0 ]]; then
   exit 1
 fi

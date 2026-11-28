@@ -3,7 +3,7 @@
 // A relay with a 1-of-1 operator set for tests (release-compatibility SIGNED_FORMATS § 3): its relay id, its
 // certificates and the identity answers a fetch returns. Test binaries only; keys come from fixed seeds.
 
-#include "lib/net/RelayCertificate.h"
+#include "lib/net/certificate/RelayCertificate.h"
 #include "lib/net/RelayIdentity.h"
 
 #include "foundation/crypto/CryptoUtil.h"

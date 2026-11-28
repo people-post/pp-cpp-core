@@ -1,6 +1,6 @@
 #include "lib/net/OurRelaysStore.h"
 
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 
 #include <gtest/gtest.h>
 

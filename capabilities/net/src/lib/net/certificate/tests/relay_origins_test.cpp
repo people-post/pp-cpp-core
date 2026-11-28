@@ -1,4 +1,4 @@
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 
 #include <gtest/gtest.h>
 

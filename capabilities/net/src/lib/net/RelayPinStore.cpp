@@ -1,6 +1,6 @@
 #include "lib/net/RelayPinStore.h"
 
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 
 #include "common/AtomicFileWrite.h"
 #include "common/BoundedRead.h"
