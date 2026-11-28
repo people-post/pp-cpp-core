@@ -25,37 +25,120 @@ jobs:
           pipx install clang-format==23.1.5
           ./scripts/check/check_format.sh
 
-  # Every capability with what is below it, headless, and every test (pp-specs' vectors at the pinned tag).
+  # Every capability with what is below it, headless, and every test (pp-specs' vectors at the pinned tag), on the
+  # three desktop systems pp-node and pp-browser ship on.
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
       CCACHE_COMPRESSLEVEL: 5
     steps:
       - uses: actions/checkout@v7
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
       - name: Install deps (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build ccache pkg-config python3
+
       - name: Install deps (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja ccache
+
+      # BoringSSL's x86 assembly (pp-cpp-crypto) is NASM on Windows. The Chocolatey feed drops requests now and then,
+      # so the official build from nasm.us is the fallback, and the step fails here with the real reason.
+      - name: Install NASM (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $nasmDir = "C:\Program Files\NASM"
+          choco install nasm --no-progress -y
+          if (-not (Test-Path "$nasmDir\nasm.exe")) {
+            Write-Host "Chocolatey did not install nasm; downloading from nasm.us"
+            $ver = "2.16.03"
+            $zip = "$env:RUNNER_TEMP\nasm.zip"
+            Invoke-WebRequest -Uri "https://www.nasm.us/pub/nasm/releasebuilds/$ver/win64/nasm-$ver-win64.zip" -OutFile $zip
+            Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\nasm" -Force
+            New-Item -ItemType Directory -Force -Path $nasmDir | Out-Null
+            Copy-Item "$env:RUNNER_TEMP\nasm\nasm-$ver\*" $nasmDir -Recurse -Force
+          }
+          if (-not (Test-Path "$nasmDir\nasm.exe")) { throw "nasm is not installed (Chocolatey and nasm.us both failed)" }
+          echo $nasmDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      # ccache on Windows: a pinned release kept in the Actions cache, so GitHub's release downloads are needed once
+      # per version, not per job. It only speeds the build up: without it the job builds anyway.
+      - name: Restore ccache tool (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.tools/ccache
+          key: windows-ccache-tool-4.14.2
+
+      - name: Install ccache (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $cver = "4.14.2"
+          $dir = "${{ github.workspace }}\.tools\ccache"
+          if (-not (Test-Path "$dir\ccache.exe")) {
+            try {
+              $czip = "$env:RUNNER_TEMP\ccache.zip"
+              Invoke-WebRequest -Uri "https://github.com/ccache/ccache/releases/download/v$cver/ccache-$cver-windows-x86_64.zip" -OutFile $czip
+              Expand-Archive -Path $czip -DestinationPath "$env:RUNNER_TEMP\ccache" -Force
+              New-Item -ItemType Directory -Force -Path $dir | Out-Null
+              Copy-Item "$env:RUNNER_TEMP\ccache\ccache-$cver-windows-x86_64\*" $dir -Recurse -Force
+            } catch {
+              Write-Warning "ccache $cver could not be downloaded ($_): building without a compiler cache"
+            }
+          }
+          if (Test-Path "$dir\ccache.exe") {
+            echo $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+
+      # ccache misses everything after a compiler change, so a new runner image starts its own cache (falling back
+      # to the newest one).
+      - name: ccache directory and key
+        shell: bash
+        run: |
+          mkdir -p .cache/ccache
+          echo "CCACHE_DIR=${{ github.workspace }}/.cache/ccache" >> "$GITHUB_ENV"
+          echo "PP_RUNNER_IMAGE=${ImageOS:-self-hosted}-${ImageVersion:-none}" >> "$GITHUB_ENV"
+
       - name: Restore ccache
         uses: actions/cache@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.os }}-core-ccache-v1-${{ hashFiles('CMakeLists.txt', 'cmake/**/*.cmake') }}
+          key: ${{ runner.os }}-core-ccache-v2-${{ env.PP_RUNNER_IMAGE }}-${{ hashFiles('CMakeLists.txt', 'cmake/**/*.cmake', '.github/workflows/build.yml') }}
           restore-keys: |
-            ${{ runner.os }}-core-ccache-v1-
+            ${{ runner.os }}-core-ccache-v2-${{ env.PP_RUNNER_IMAGE }}-
+            ${{ runner.os }}-core-ccache-v2-
+
+      - name: ccache stats (pre-build)
+        shell: bash
+        run: |
+          ccache --zero-stats || true
+          ccache --show-stats || true
+
       - name: Configure
+        shell: bash
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_BROWSER_COMPILER_CACHE=ON
+
       - name: Build
-        run: cmake --build build -j "$(cmake -P cmake/HostCores.cmake)"
+        shell: bash
+        run: cmake --build build --config Release -j "$(cmake -P cmake/HostCores.cmake)"
+
       - name: Test
-        run: ctest --test-dir build -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure
+        shell: bash
+        run: ctest --test-dir build -C Release -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
+
+      - name: ccache stats (post-build)
+        if: always()
+        shell: bash
+        run: ccache --show-stats || true
