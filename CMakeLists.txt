@@ -1,0 +1,38 @@
+# pp-cpp-core (people-post, capability-repos CR027): the capabilities every app builds on — base, product, people, net,
+# node — with their gate, tests and contracts. An app adds the folders it picks (capabilities/<name>) and this cmake/
+# to its module path; this root builds them on their own, for this repo's CI:
+#
+#   cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+#   cmake --build build -j
+#   ctest --test-dir build -j
+#
+# -DPP_CAPABILITIES=<names> builds fewer (each with what is below it). Linux and macOS.
+cmake_minimum_required(VERSION 3.24)
+
+set(_pp_root "${CMAKE_CURRENT_SOURCE_DIR}")
+list(APPEND CMAKE_MODULE_PATH "${_pp_root}/cmake")
+include(CompilerCache)
+pp_browser_configure_compiler_cache()
+
+if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
+  set(PP_BROWSER_MACOS_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version (CMAKE_OSX_DEPLOYMENT_TARGET)")
+  if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_BROWSER_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
+      "Minimum macOS version for linked binaries" FORCE)
+  endif()
+  project(pp-cpp-core LANGUAGES CXX C OBJCXX)
+else()
+  project(pp-cpp-core LANGUAGES CXX C)
+endif()
+if(WIN32 OR CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
+  message(FATAL_ERROR "pp-cpp-core builds on its own on Linux and macOS: build ${CMAKE_SYSTEM_NAME} through an app")
+endif()
+
+# Headless: nothing here draws (an app's GUI, and media's devices, are the app's).
+set(PP_BROWSER_HEADLESS ON CACHE BOOL "pp-cpp-core is headless" FORCE)
+# The version an app's build names (capabilities/product); here, for the tests, a placeholder.
+set(PP_BROWSER_VERSION "0.0.0" CACHE STRING "The app's version (an app passes its own)")
+set(PP_CAPABILITIES_DIR "${_pp_root}/capabilities")
+set(PP_CAPABILITIES_DEFAULT "product;node")
+set(PP_APP_ROOT "${_pp_root}")
+include(PpCapabilitiesRoot)
