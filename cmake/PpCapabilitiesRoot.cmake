@@ -1,12 +1,32 @@
-# The standalone capabilities build (projects/capability-repos CR023 step 4), shared by the two roots that build without
-# the app: capabilities/CMakeLists.txt (chosen capabilities and their tests) and apps/node/CMakeLists.txt (pp-node on its
-# own, CR028). Included right after the root's project(); the root sets PP_CAPABILITIES_DIR (capabilities/) and
-# PP_CAPABILITIES_DEFAULT. pp-browser's own configure does not read it: the app adds each folder from src/CMakeLists.txt.
+# A capabilities build without an app's GUI (pp-browser projects/capability-repos CR023 step 4, CR027): this repo's
+# own root, and an app's roots that build capabilities on their own (pp-browser's capabilities/ and apps/node/).
+# Included right after the root's project(). The root sets PP_CAPABILITIES_DEFAULT and PP_APP_ROOT; an app with
+# capabilities of its own above these five also sets PP_CAPABILITIES_DIR (its capabilities/ folder),
+# PP_CAPABILITY_ORDER_EXTRA with their PP_CAPABILITY_BELOW_<name>, and PP_CAPABILITIES_APP_MODULES (cmake modules
+# included before the folders are added, which read PP_CAPABILITIES_BUILT: what it builds for them, e.g. a library
+# one of its capabilities links). These five always come from this repo's capabilities/.
+get_filename_component(PP_CORE_CAPABILITIES_DIR "${CMAKE_CURRENT_LIST_DIR}/../capabilities" ABSOLUTE)
+set(PP_CORE_CAPABILITIES base product people net node)
+if(NOT DEFINED PP_CAPABILITIES_DIR)
+  set(PP_CAPABILITIES_DIR "${PP_CORE_CAPABILITIES_DIR}")
+endif()
+if(NOT DEFINED PP_APP_ROOT)
+  set(PP_APP_ROOT "${CMAKE_SOURCE_DIR}")
+endif()
+
+# A capability's folder: this repo's for its five, the app's for the rest.
+function(pp_capability_dir name out)
+  if(name IN_LIST PP_CORE_CAPABILITIES)
+    set(${out} "${PP_CORE_CAPABILITIES_DIR}/${name}" PARENT_SCOPE)
+  else()
+    set(${out} "${PP_CAPABILITIES_DIR}/${name}" PARENT_SCOPE)
+  endif()
+endfunction()
 
 # The version the build names (capabilities/product's pp_foundation_product), as the app's root sets it: from the
 # command line, else the app's default in its CMakeLists.txt.
 if(NOT DEFINED PP_BROWSER_VERSION)
-  file(STRINGS "${PP_CAPABILITIES_DIR}/../CMakeLists.txt" _pp_version_line
+  file(STRINGS "${PP_APP_ROOT}/CMakeLists.txt" _pp_version_line
        REGEX "^set\\(PP_BROWSER_VERSION \"[^\"]+\"" LIMIT_COUNT 1)
   string(REGEX REPLACE "^set\\(PP_BROWSER_VERSION \"([^\"]+)\".*" "\\1" _pp_version "${_pp_version_line}")
   set(PP_BROWSER_VERSION "${_pp_version}" CACHE STRING "Numeric application version")
@@ -31,9 +51,8 @@ set(PP_CAPABILITY_BELOW_product base)
 set(PP_CAPABILITY_BELOW_people base)
 set(PP_CAPABILITY_BELOW_net base people)
 set(PP_CAPABILITY_BELOW_node base people net)
-# The folders in the order a capability's targets need the ones below it defined first. An app with capabilities of
-# its own above these appends to PP_CAPABILITY_ORDER_EXTRA and sets their PP_CAPABILITY_BELOW_<name> before this file.
-set(_pp_order base product people net node ${PP_CAPABILITY_ORDER_EXTRA})
+# The folders in the order a capability's targets need the ones below it defined first (an app's own after these).
+set(_pp_order ${PP_CORE_CAPABILITIES} ${PP_CAPABILITY_ORDER_EXTRA})
 
 set(PP_CAPABILITIES "${PP_CAPABILITIES_DEFAULT}" CACHE STRING "The capabilities to build, with everything below them (;-list)")
 set(_pp_built "")
@@ -52,15 +71,13 @@ include(PpCppCommon)
 include(PpCppCrypto)
 include(PpCppAmp)
 include(PpCppMesh)
-if("ledger" IN_LIST _pp_built)
-  include(PpLedger)
-endif()
 
 option(PP_BROWSER_BUILD_TESTS "Build the capabilities' unit and in-process tests" ON)
-include(dependencies)
-if(NOT PP_BROWSER_HEADLESS AND "media" IN_LIST _pp_built)
-  include(PpCppUi) # SDL3 for media's devices
-endif()
+include(PpCoreDependencies)
+set(PP_CAPABILITIES_BUILT ${_pp_built})
+foreach(_pp_module IN LISTS PP_CAPABILITIES_APP_MODULES)
+  include(${_pp_module})
+endforeach()
 find_package(Threads REQUIRED)
 if(PP_BROWSER_BUILD_TESTS)
   include(PpBrowserTesting)
@@ -73,7 +90,8 @@ set(_pp_folders "")
 foreach(_pp_cap IN LISTS _pp_order)
   if(_pp_cap IN_LIST _pp_built)
     # The app's binary layout (build/capabilities/<name>): a compiler cache the app's build filled serves this one.
-    add_subdirectory(${PP_CAPABILITIES_DIR}/${_pp_cap} ${CMAKE_BINARY_DIR}/capabilities/${_pp_cap})
+    pp_capability_dir(${_pp_cap} _pp_dir)
+    add_subdirectory(${_pp_dir} ${CMAKE_BINARY_DIR}/capabilities/${_pp_cap})
     list(APPEND _pp_folders ${_pp_cap})
   endif()
 endforeach()
@@ -109,7 +127,8 @@ function(pp_capabilities_check_links dir)
   endforeach()
 endfunction()
 foreach(_pp_cap IN LISTS _pp_folders)
-  pp_capabilities_check_links("${PP_CAPABILITIES_DIR}/${_pp_cap}")
+  pp_capability_dir(${_pp_cap} _pp_dir)
+  pp_capabilities_check_links("${_pp_dir}")
 endforeach()
 
 # pp_capability_<name>_tests: one capability's test executables (and so its targets), without the rest.

@@ -6,8 +6,8 @@ capabilities build is committed here, never fetched at configure time, and every
 (`repository` + `tag` + `commit`, or `source`) and how it was imported. An app that builds these capabilities takes
 these copies from here; its own (pp-browser: SQLite, Opus, the QR libraries) stay in its own `third_party/`.
 
-Built via `add_subdirectory` from [`cmake/dependencies.cmake`](../cmake/dependencies.cmake) and
-[`cmake/libp2p_dependencies.cmake`](../cmake/libp2p_dependencies.cmake), googletest from
+Built via `add_subdirectory` from [`cmake/PpCoreDependencies.cmake`](../cmake/PpCoreDependencies.cmake) (from this
+repo's own folder, wherever an app fetched it), googletest from
 [`cmake/PpBrowserTesting.cmake`](../cmake/PpBrowserTesting.cmake).
 
 | Directory | Upstream | Version | License | Used by |

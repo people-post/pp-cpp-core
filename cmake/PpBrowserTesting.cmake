@@ -1,5 +1,5 @@
 include(GoogleTest)
-include(PpBrowserCapability) # PP_BROWSER_ROOT
+include(PpBrowserCapability) # PP_CORE_ROOT
 
 function(pp_browser_enable_googletest)
   if(TARGET GTest::gtest)
@@ -14,7 +14,7 @@ function(pp_browser_enable_googletest)
   set(gtest_build_samples OFF CACHE BOOL "" FORCE)
 
   add_subdirectory(
-    "${PP_BROWSER_ROOT}/third_party/googletest"
+    "${PP_CORE_ROOT}/third_party/googletest"
     "${CMAKE_BINARY_DIR}/third_party/googletest"
     EXCLUDE_FROM_ALL)
 endfunction()
@@ -51,7 +51,7 @@ function(pp_browser_add_gtest executable_target)
   # CROSSCOMPILING_EMULATOR to both discovery and every test command.
   if(NOT WIN32 AND NOT CMAKE_CROSSCOMPILING)
     set_property(TARGET ${executable_target} PROPERTY CROSSCOMPILING_EMULATOR
-      "${PP_BROWSER_ROOT}/scripts/test/private_tmp.sh")
+      "${PP_CORE_ROOT}/scripts/test/private_tmp.sh")
   endif()
   if(PP_GTEST_WORKING_DIRECTORY)
     gtest_discover_tests(

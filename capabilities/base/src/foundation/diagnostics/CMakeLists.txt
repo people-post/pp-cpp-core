@@ -24,7 +24,7 @@ elseif(PP_BROWSER_DESKTOP_OS STREQUAL "WIN32")
 else()
   target_sources(pp_foundation_diagnostics PRIVATE OsCurrentMemory_Posix.cpp)
 endif()
-# gzip for "Send run logs" (RunLogBundle): the vendored zlib every build already has (cmake/libp2p_dependencies.cmake).
+# gzip for "Send run logs" (RunLogBundle): the vendored zlib every build already has (cmake/PpCoreDependencies.cmake).
 target_link_libraries(pp_foundation_diagnostics PRIVATE ZLIB::ZLIB)
 # dladdr (CrashDump image_base) — libdl on older glibc.
 target_link_libraries(pp_foundation_diagnostics PRIVATE ${CMAKE_DL_LIBS})

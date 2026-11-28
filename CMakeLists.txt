@@ -40,7 +40,6 @@ endif()
 set(PP_BROWSER_HEADLESS ON CACHE BOOL "pp-cpp-core is headless" FORCE)
 # The version an app's build names (capabilities/product); here, for the tests, a placeholder.
 set(PP_BROWSER_VERSION "0.0.0" CACHE STRING "The app's version (an app passes its own)")
-set(PP_CAPABILITIES_DIR "${_pp_root}/capabilities")
 set(PP_CAPABILITIES_DEFAULT "product;node")
 set(PP_APP_ROOT "${_pp_root}")
 include(PpCapabilitiesRoot)

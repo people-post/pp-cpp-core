@@ -1,7 +1,7 @@
 # Platform detection and mobile defaults for pp-browser.
 
 # Headless / node-only: skip SDL, RmlUi, and GUI platform (pp-node packaging).
-# Declared here so dependencies.cmake and all src/*/CMakeLists.txt can gate on it.
+# Declared here so the dependency files and all src/*/CMakeLists.txt can gate on it.
 option(PP_BROWSER_HEADLESS
   "Headless/node-only build: skip SDL, RmlUi, and GUI modules (pp-node)"
   OFF)
