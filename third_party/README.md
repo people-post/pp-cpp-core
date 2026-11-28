@@ -16,8 +16,10 @@ repo's own folder, wherever an app fetched it), googletest from
 | `zlib/` | [qdrvm/zlib](https://github.com/qdrvm/zlib) `v1.3.0-p1` | 1.3.0-p1 | Zlib | curl, diagnostics archives |
 | `googletest/` | [google/googletest](https://github.com/google/googletest) `v1.14.0` | 1.14.0 | BSD-3-Clause | Unit tests (`PP_BROWSER_BUILD_TESTS`) |
 
-They were imported in pp-browser (its `scripts/vendor/`), whose history holds their earlier versions; a refresh
-replaces the folder with the upstream tag and updates the manifest entry.
+Imported by [`scripts/vendor/vendor_import.sh`](../scripts/vendor/vendor_import.sh) (curl) and
+[`libp2p_vendor_import.sh`](../scripts/vendor/libp2p_vendor_import.sh) (zlib, googletest), which came from pp-browser
+with them. The scripts refresh an entry's upstream fields in the manifest and keep the rest; bump its `version` with
+the tag.
 
 ## From the pinned libraries
 
