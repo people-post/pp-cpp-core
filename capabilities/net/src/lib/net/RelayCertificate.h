@@ -220,6 +220,12 @@ ByteVector RelayCertificateSignedBytes(const RelayCertificateBody& body);
 ByteVector OperatorSetChangeSignedBytes(const RelayId& relay_id, const OperatorSetChange& change);
 /** The body's encoding (what the certificate's LenBytes body holds). */
 ByteVector EncodeRelayCertificateBody(const RelayCertificateBody& body);
+/**
+ * A body's fields from its encoding, as a reader parses them: the sets, the set changes' shape and signer indices, the
+ * bounds. Nothing is verified (no signature is there to check): what a signer reviews before signing it.
+ * EncodeRelayCertificateBody of the result is `body` again.
+ */
+Roe<RelayCertificateBody> DecodeRelayCertificateBody(std::span<const uint8_t> body);
 /** A certificate blob: `version ‖ LenBytes body ‖ u8 m ‖ signatures`, with `version` as given (tests write others). */
 ByteVector EncodeRelayCertificate(const RelayCertificateBody& body, const std::vector<OperatorSignature>& signatures,
                                   uint8_t version = kRelayCertificateVersion);

@@ -563,6 +563,36 @@ TEST(RelayCertificateVectorsTest, FreshCertificatesReadAsTheirCasesSay) {
 }
 
 // The vectors' set is what the operators' tool writes: sorted by key bytes, threshold first.
+// A signer reviews a body before it is signed (pp-ledger-apps' certificate operation file): it decodes as a reader
+// parses it, and encodes back to the same bytes.
+TEST(RelayCertificateTest, ABodyDecodesToItsFieldsAndBackToItsBytes) {
+  const Object file = kVectors.Read();
+  const Array* cases = file.getArray("cases");
+  ASSERT_NE(cases, nullptr);
+  int decoded = 0;
+  ByteVector any_body;
+  for (const auto& [name, row] : ByName(*cases)) {
+    const RelayId pinned = RelayId::Parse(row->getString("pinned_relay_id").value_or("")).value_or(RelayId{});
+    const RelayCertificateCheck check =
+        ReceiveRelayCertificateB64(row->getString("certificate_b64").value_or(""), pinned, kNowMs);
+    if (!check.accepted()) {
+      continue;
+    }
+    const ByteVector body = EncodeRelayCertificateBody(check.certificate->body);
+    auto fields = DecodeRelayCertificateBody(body);
+    ASSERT_TRUE(fields) << name << ": " << fields.error().message;
+    EXPECT_EQ(*fields, check.certificate->body) << name;
+    EXPECT_EQ(EncodeRelayCertificateBody(*fields), body) << name;
+    EXPECT_EQ(RelayCertificateSignedBytes(*fields), RelayCertificateSignedBytes(check.certificate->body)) << name;
+    any_body = body;
+    ++decoded;
+  }
+  EXPECT_GT(decoded, 0);
+  // Not a body: refused, never a default.
+  EXPECT_FALSE(DecodeRelayCertificateBody(ByteVector{1, 2, 3}));
+  EXPECT_FALSE(DecodeRelayCertificateBody(ByteVector(any_body.begin(), any_body.end() - 1)));
+}
+
 TEST(RelayCertificateTest, AnOperatorSetIsSortedAndItsHashIsTheRelayId) {
   const Keys& k = TheKeys();
   const OperatorSet a = MakeOperatorSet(2, {k.op3.typed, k.op1.typed, k.op2.typed}).value();
