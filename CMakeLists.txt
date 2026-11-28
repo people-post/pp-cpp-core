@@ -6,7 +6,7 @@
 #   cmake --build build -j
 #   ctest --test-dir build -j
 #
-# -DPP_CAPABILITIES=<names> builds fewer (each with what is below it). Linux and macOS.
+# -DPP_CAPABILITIES=<names> builds fewer (each with what is below it). Linux, macOS and Windows.
 cmake_minimum_required(VERSION 3.24)
 
 set(_pp_root "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -24,8 +24,16 @@ if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
 else()
   project(pp-cpp-core LANGUAGES CXX C)
 endif()
-if(WIN32 OR CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
-  message(FATAL_ERROR "pp-cpp-core builds on its own on Linux and macOS: build ${CMAKE_SYSTEM_NAME} through an app")
+if(CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
+  message(FATAL_ERROR "pp-cpp-core builds on its own on the desktop systems: build ${CMAKE_SYSTEM_NAME} through an app")
+endif()
+
+if(MSVC)
+  # As pp-browser's root: the default (/MD) CRT for every library, no windows.h min/max macros, Windows 7+, and
+  # UTF-8 sources (without /utf-8, MSVC on a non-English Windows reads them in the local code page: C4819).
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" CACHE STRING "MSVC runtime library" FORCE)
+  add_compile_definitions(NOMINMAX _WIN32_WINNT=0x0601)
+  add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>")
 endif()
 
 # Headless: nothing here draws (an app's GUI, and media's devices, are the app's).
