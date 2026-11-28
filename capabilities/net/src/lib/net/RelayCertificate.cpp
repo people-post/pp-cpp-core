@@ -578,6 +578,20 @@ ByteVector EncodeRelayCertificateBody(const RelayCertificateBody& body) {
   return out.Bytes(body.transport_key).Bytes(body.signing_key).Ext(body.ext).Take();
 }
 
+Roe<RelayCertificateBody> DecodeRelayCertificateBody(const std::span<const uint8_t> body) {
+  if (body.size() > kMaxRelayCertificateBytes) {
+    return Error("relay certificate body: larger than the bound");
+  }
+  // The reader's own parse, on a certificate of this body with no signatures.
+  const ByteVector blob =
+      BlobWriter().U8(kRelayCertificateVersion).Bytes(ByteVector(body.begin(), body.end())).Signatures({}).Take();
+  auto parsed = ReadCertificateFields(blob);
+  if (!parsed) {
+    return parsed.error();
+  }
+  return std::move(parsed->body);
+}
+
 ByteVector EncodeRelayCertificate(const RelayCertificateBody& body, const std::vector<OperatorSignature>& signatures,
                                   const uint8_t version) {
   return BlobWriter().U8(version).Bytes(EncodeRelayCertificateBody(body)).Signatures(signatures).Take();
