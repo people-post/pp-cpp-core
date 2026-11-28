@@ -1,6 +1,6 @@
-# The repository's root, whichever root CMakeLists.txt configured it: the app's, or capabilities/ on its own (CR023
-# step 4). Paths into the repo (third_party/, scripts/, assets/) start here, not at CMAKE_SOURCE_DIR.
-get_filename_component(PP_BROWSER_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+# pp-cpp-core's root (its third_party/ and scripts/), wherever the build found this file: this repo's own root build,
+# or an app that pins pp-cpp-core and puts its cmake/ on the module path. Never the app's root: that is PP_APP_ROOT.
+get_filename_component(PP_CORE_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 # A capability folder (capabilities/<name>/, projects/capability-repos CR022). Its CMakeLists.txt calls
 # pp_browser_capability(<name>) first: the folder's src/ (which mirrors src/) becomes an include root of every
@@ -13,11 +13,16 @@ endmacro()
 
 # The include root a target made by the lib / domain / feature helpers sees of its own tree: a capability's
 # src/ only (it reaches the base and the capabilities below it through what it links — never the app's src/,
-# CR023 step 3), or the app's src/ for a target under src/.
+# CR023 step 3), or the app's src/ for a target under src/ (PP_APP_ROOT, which the app's root sets; else the top of
+# the build).
 macro(pp_browser_own_include_root out)
   if(PP_BROWSER_CAPABILITY_SRC)
     set(${out} ${PP_BROWSER_CAPABILITY_SRC})
   else()
-    set(${out} ${PP_BROWSER_ROOT}/src)
+    if(DEFINED PP_APP_ROOT)
+      set(${out} ${PP_APP_ROOT}/src)
+    else()
+      set(${out} ${CMAKE_SOURCE_DIR}/src)
+    endif()
   endif()
 endmacro()

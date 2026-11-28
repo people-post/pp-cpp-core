@@ -1,26 +1,75 @@
+# pp-cpp-core's own vendored code, from its third_party/ wherever this repo is (its own build, or an app that pins it).
+# An app's own (pp-browser: SQLite, Opus, the QR libraries) is in the app's dependencies file, which includes this.
+include_guard(GLOBAL)
 include(Progress)
-include(PpBrowserCapability) # PP_BROWSER_ROOT
+get_filename_component(PP_CORE_THIRD_PARTY_DIR "${CMAKE_CURRENT_LIST_DIR}/../third_party" ABSOLUTE)
 
-set(PP_THIRD_PARTY_DIR "${PP_BROWSER_ROOT}/third_party")
-
-function(pp_require_vendored name)
-  if(NOT EXISTS "${PP_THIRD_PARTY_DIR}/${name}/CMakeLists.txt")
+function(pp_core_require_vendored name)
+  if(NOT EXISTS "${PP_CORE_THIRD_PARTY_DIR}/${name}/CMakeLists.txt")
     message(FATAL_ERROR
       "Missing vendored dependency '${name}' under third_party/.\n"
-      "  Run: ./scripts/vendor/vendor_import.sh")
+      "  pp-cpp-core's third_party/ is incomplete")
   endif()
 endfunction()
 
-# pp-cpp-core's vendored code: curl here, zlib in libp2p_dependencies.cmake, googletest for the tests.
-# An app adds its own (pp-browser: sqlite, opus, the QR libraries) in its own dependencies file.
+# curl and zlib here; googletest in PpBrowserTesting.cmake.
 # JSON document tree comes from FetchContent pp-cpp-common (Value/Object).
 # libsodium + ML-KEM/ML-DSA + BoringSSL come from FetchContent pp-cpp-crypto (pinned tag).
 
 # curl is required for headless too (pp-node mesh directory publish — N027).
-pp_require_vendored(curl)
+pp_core_require_vendored(curl)
 
-# libp2p deps (zlib; aliases pp-cpp-crypto's BoringSSL for curl's TLS)
-include(libp2p_dependencies)
+# zlib, and pp-cpp-crypto's BoringSSL under the names curl's TLS looks for
+function(pp_core_add_vendored name)
+  pp_core_require_vendored(${name})
+  add_subdirectory(
+    "${PP_CORE_THIRD_PARTY_DIR}/${name}"
+    "${CMAKE_BINARY_DIR}/third_party/${name}"
+    EXCLUDE_FROM_ALL)
+endfunction()
+
+# BoringSSL comes from pp-cpp-crypto (the link AEAD's engine); curl's FindOpenSSL takes these aliases.
+function(pp_browser_alias_boringssl)
+  if(NOT TARGET crypto OR NOT TARGET ssl OR NOT PP_CRYPTO_BORINGSSL_INCLUDE_DIR)
+    message(FATAL_ERROR "pp-cpp-crypto did not define BoringSSL (targets crypto / ssl); include PpCppCrypto first")
+  endif()
+  if(NOT TARGET OpenSSL::Crypto)
+    add_library(OpenSSL::Crypto ALIAS crypto)
+  endif()
+  if(NOT TARGET OpenSSL::SSL)
+    add_library(OpenSSL::SSL ALIAS ssl)
+  endif()
+endfunction()
+
+# Silence cmake_minimum_required deprecation warnings from older vendored deps on CMake 3.29+.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.29")
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
+
+set(PACKAGE_MANAGER vendored CACHE STRING "Dependency manager for qdrvm libs" FORCE)
+
+# --- zlib (curl / FreeType reuse) ---
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+pp_core_add_vendored(zlib)
+if(TARGET zlib)
+  target_include_directories(zlib PUBLIC
+    "$<BUILD_INTERFACE:${PP_CORE_THIRD_PARTY_DIR}/zlib>"
+    "$<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/third_party/zlib>")
+endif()
+if(NOT TARGET ZLIB::ZLIB)
+  if(TARGET ZLIB::zlib)
+    add_library(ZLIB::ZLIB ALIAS ZLIB::zlib)
+  elseif(TARGET zlibstatic)
+    add_library(ZLIB::ZLIB ALIAS zlibstatic)
+  elseif(TARGET zlib)
+    add_library(ZLIB::ZLIB ALIAS zlib)
+  else()
+    message(FATAL_ERROR "ZLIB target not found after vendoring zlib")
+  endif()
+endif()
+
+# --- BoringSSL (pp-cpp-crypto's; curl's TLS on Linux, Android and iOS; Windows uses Schannel, macOS SecureTransport) ---
+pp_browser_alias_boringssl()
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
@@ -76,7 +125,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   set(CURL_CA_PATH "none" CACHE STRING "" FORCE)
 endif()
 
-add_subdirectory("${PP_THIRD_PARTY_DIR}/curl"
+add_subdirectory("${PP_CORE_THIRD_PARTY_DIR}/curl"
                  "${CMAKE_BINARY_DIR}/third_party/curl" EXCLUDE_FROM_ALL)
 
-pp_configure_status("pp-cpp-core third_party ready (pp-cpp-common, pp-cpp-crypto, libp2p, curl)")
+pp_configure_status("pp-cpp-core third_party ready (zlib, curl)")
