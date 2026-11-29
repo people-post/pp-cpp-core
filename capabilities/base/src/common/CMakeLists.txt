@@ -11,6 +11,7 @@ add_library(pp_pbr_common STATIC
   BoundedRead.cpp
   LengthPrefixedCodec.cpp
   DeviceName.cpp
+  Iso8601.cpp
   ShareableLine.cpp
 )
 target_include_directories(pp_pbr_common PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
