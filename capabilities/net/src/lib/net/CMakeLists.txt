@@ -11,6 +11,7 @@ pp_browser_add_lib_library(pp_lib_net
     HttpLockerClient.cpp
     HttpClient.cpp
     RelayApiSignPayload.cpp
+    RelayMailboxSignPayload.cpp
     RelayBlobSignPayload.cpp
     RelayAudience.cpp
     RelayIdentity.cpp

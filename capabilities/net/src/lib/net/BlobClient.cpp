@@ -1,5 +1,6 @@
 #include "lib/net/BlobClient.h"
 
+#include "common/Iso8601.h"
 #include "common/Utilities.h"
 #include "foundation/error/AppError.h"
 #include "common/PbrCompat.h"
@@ -26,18 +27,6 @@ logging::Logger& RelayFilesLog() {
  */
 constexpr int64_t kStalePendingMs = 60LL * 60LL * 1000LL;
 
-/** The relay's ISO-8601 form (`Date.toISOString()`), so the two compare as strings. */
-std::string IsoUtcMs(const int64_t unix_ms) {
-  std::tm tm{};
-  if (unix_ms < 0 || !civil_time::UtcTime(static_cast<time_t>(unix_ms / 1000), &tm)) {
-    return {};
-  }
-  char text[64]; // wide enough for GCC's worst-case %d analysis (-Wformat-truncation)
-  std::snprintf(text, sizeof(text), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
-                tm.tm_hour, tm.tm_min, tm.tm_sec, static_cast<int>(unix_ms % 1000));
-  return text;
-}
-
 /** Delete this account's pending uploads started before the PUT URL lifetime; returns how many went. */
 size_t DeleteStalePendingFiles(IBlobClient& blob, const std::string& account_id) {
   auto listed = blob.FileList(account_id, "pending");
@@ -45,7 +34,7 @@ size_t DeleteStalePendingFiles(IBlobClient& blob, const std::string& account_id)
     RelayFilesLog().warning << "relay file pending list failed code=" << RelayFileErrorCode(listed.error());
     return 0;
   }
-  const std::string cutoff = IsoUtcMs(util::NowUnixMs() - kStalePendingMs);
+  const std::string cutoff = FormatIso8601UnixMs(util::NowUnixMs() - kStalePendingMs);
   size_t deleted = 0;
   for (const RelayFileRecord& file : listed->files) {
     if (file.status != "pending" || file.created_at.empty() || cutoff.empty() || !(file.created_at < cutoff)) {
