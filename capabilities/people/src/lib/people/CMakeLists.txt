@@ -19,6 +19,7 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   MeshHopPolicy.cpp
   MeshNodeReputation.cpp
   LastGoodRelayStore.cpp
+  RelayGrantSigner.cpp
   RelaySetRules.cpp
   PeerAccountBook.cpp
   PeopleLookupFailure.cpp
