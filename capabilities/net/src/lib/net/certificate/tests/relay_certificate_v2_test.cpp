@@ -14,7 +14,6 @@
 
 #include <gtest/gtest.h>
 
-#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -228,11 +227,7 @@ TEST(RelayCertificateV2VectorsTest, WriteAFreshFileWhenAsked) {
   ASSERT_TRUE(kVectors.Write(BuildVectors(Fresh())));
 }
 
-// Until pp-specs at the pinned tag has the file (it arrives with this version), the committed-file checks skip.
 TEST(RelayCertificateV2VectorsTest, TheCommittedFileIsWhatTheBuildersMakeAndReadsAsItSays) {
-  if (!std::filesystem::exists(kVectors.committed_path())) {
-    GTEST_SKIP() << "not in pp-specs at its pinned tag yet: " << kVectors.committed_path();
-  }
   const Object file = kVectors.Read();
   EXPECT_EQ(VectorFile::Text(WithoutKeys(file, kSigned)), VectorFile::Text(WithoutKeys(BuildVectors(Fresh()), kSigned)))
       << kVectors.RegenerateHint();
