@@ -85,7 +85,7 @@ struct AccountStateGrant {
   bool operator==(const AccountStateGrant&) const = default;
 };
 
-/** The relay grant version a locker's `grants` rows hold (lib/delivery's kRelayGrantVersion; a row of another is dropped). */
+/** The relay grant version a locker's `grants` rows hold (lib/people/RelayGrant.h's kRelayGrantVersion; a row of another is dropped). */
 inline constexpr int64_t kAccountStateGrantVersion = 2;
 
 /**
