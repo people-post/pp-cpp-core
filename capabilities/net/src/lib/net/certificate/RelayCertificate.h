@@ -27,26 +27,37 @@ namespace pbr {
  * the highest `sequence` they have seen, from any channel (`relay-identity`, `client-compat`, the build).
  *
  *   OperatorSet  = u8 threshold ‖ u8 n ‖ n × LenBytes(typed signature key)      sorted by bytes, distinct, 1 ≤ t ≤ n ≤ 8
- *   certificate  = u8 version (1) ‖ LenBytes body ‖ u8 m ‖ m × (u8 signer_index ‖ LenBytes typed signature)
- *   signed       = "pp-browser:relay-certificate" 00 ‖ u8 1 ‖ body
+ *   certificate  = u8 version (1, 2) ‖ LenBytes body ‖ u8 m ‖ m × (u8 signer_index ‖ LenBytes typed signature)
+ *   signed       = "pp-browser:relay-certificate" 00 ‖ u8 version ‖ body
  *   body         = LenBytes OperatorSet_founding ‖ u64 k ‖ k × LenBytes(operator-set change)
  *                ‖ u64 sequence ‖ i64 issued_at ‖ i64 expires_at ‖ u64 o ‖ o × LenUtf8 origin
- *                ‖ LenBytes transport key (typed) ‖ LenBytes signing key (typed) ‖ ext area
+ *                ‖ LenBytes transport key (typed) ‖ LenBytes signing key (typed) ‖ [u8 bindings: version 2] ‖ ext area
  *   change       = u8 version (1) ‖ LenBytes body ‖ u8 m ‖ m × (u8 signer_index ‖ LenBytes typed signature)
  *   signed       = "pp-browser:relay-operator-set-change" 00 ‖ u8 1 ‖ relay id (32) ‖ body
  *   body         = u64 set_generation ‖ LenBytes OperatorSet_new ‖ ext area
  *
  * Integers big endian, `LenBytes` / `LenUtf8` a u64 length (the pp binary wire profile), the ext area as every signed
  * object's (SIGNED_EXTENSIONS § The extension area). `certificate_b64` is standard base64 of the blob.
+ *
+ * Version 2 (pp-specs contracts/relay/CERTIFICATE_V2.md) adds `bindings` (bit 0 https, bit 1 amp) and lets a relay
+ * with only the Amp binding list no origin (`o = 0`): a pp-node-plus relay at home. Every other rule is version 1's,
+ * under the same relay id and the same sequence rule; a relay with only the HTTPS binding keeps issuing version 1.
  */
 
+/** Version 1: release 1's, every relay with an `https://` address. */
 inline constexpr uint8_t kRelayCertificateVersion = 1;
+/** Version 2: `bindings`, and no origin needed with the Amp binding. */
+inline constexpr uint8_t kRelayCertificateVersion2 = 2;
+/** `bindings` bit 0: the relay answers over HTTPS at its origins. */
+inline constexpr uint8_t kRelayBindingHttps = 0x01;
+/** `bindings` bit 1: the relay answers over Amp (`/pp/rpc/relay/1.0.0`) at its transport key's PeerId. */
+inline constexpr uint8_t kRelayBindingAmp = 0x02;
 inline constexpr uint8_t kOperatorSetChangeVersion = 1;
 inline constexpr char kRelayCertificateDomain[] = "pp-browser:relay-certificate";
 inline constexpr char kOperatorSetChangeDomain[] = "pp-browser:relay-operator-set-change";
 /** An operator set holds 1 to 8 keys. */
 inline constexpr size_t kMaxOperatorKeys = 8;
-/** A certificate binds 1 to 4 origins (Q6): where the relay answers. */
+/** A certificate binds 1 to 4 origins (Q6): where the relay answers (version 2 with the Amp binding: 0 to 4). */
 inline constexpr size_t kMaxCertificateOrigins = 4;
 /** The founding set is generation 1; each change carries the next. */
 inline constexpr uint64_t kFoundingSetGeneration = 1;
@@ -99,6 +110,8 @@ struct OperatorSetChange {
 
 /** What the operator set certifies (the certificate's body). */
 struct RelayCertificateBody {
+  /** The certificate's version, which the signed bytes and the body's layout follow: 1 or 2. */
+  uint8_t version = kRelayCertificateVersion;
   /** The founding set: its hash is the relay id. */
   OperatorSet founding;
   /** The set changes in order (none in release 1's operations, § 3.6). */
@@ -115,7 +128,12 @@ struct RelayCertificateBody {
   ByteVector transport_key;
   /** Typed ML-DSA key: hot on the deployment; signs nothing in release 1 (Q13). */
   ByteVector signing_key;
+  /** Version 2's `bindings` (kRelayBindingHttps, kRelayBindingAmp); not carried by version 1 (keep 0 there). */
+  uint8_t bindings = 0;
   pp::ExtArea ext;
+
+  /** The bindings the relay serves: version 1's are HTTPS alone. */
+  uint8_t Bindings() const { return version < kRelayCertificateVersion2 ? kRelayBindingHttps : bindings; }
 
   bool operator==(const RelayCertificateBody&) const = default;
 };
@@ -179,17 +197,24 @@ struct RelayCertificateCheck {
 };
 
 /**
- * Reads a certificate blob and checks it (SIGNED_FORMATS § 3.2): version 1; its founding set hashes to `pinned`
+ * Reads a certificate blob and checks it (SIGNED_FORMATS § 3.2; CERTIFICATE_V2.md): a version from 1 to
+ * `max_version`, above it NeedsUpdate; its founding set hashes to `pinned`
  * (empty: any relay id — a first use, whose relay id is then the certificate's own); each set change, in order, one
  * generation above the last and signed by `threshold` distinct operators of the set it replaces; `threshold` distinct
  * valid signatures of the set in force; no unknown critical entry (the certificate's or a change's); then sequence ≥ 1,
  * 1 to 4 distinct origins within the card's bounds (http too: the local stack), transport and signing keys distinct
- * and neither an operator's, `expires_at` 0 or after `now_ms`. Every signature carried must verify.
+ * and neither an operator's, `expires_at` 0 or after `now_ms`. Every signature carried must verify. Version 2 also:
+ * `bindings` not 0, a bit but 0 and 1 is NeedsUpdate, bit 0 set exactly when there is an origin (so with none, bit 1).
+ *
+ * `max_version` is 1 by default: release 1's reader, which reads version 2 as "update needed" (its frozen vectors say
+ * so, and an app that never asks a relay over Amp never meets one). A reader that knows the Amp binding (a relay, the
+ * app's Amp client) passes kRelayCertificateVersion2 and accepts both, under the same relay id and sequence rule.
  */
-RelayCertificateCheck ReceiveRelayCertificate(std::span<const uint8_t> blob, const RelayId& pinned, int64_t now_ms);
+RelayCertificateCheck ReceiveRelayCertificate(std::span<const uint8_t> blob, const RelayId& pinned, int64_t now_ms,
+                                              uint8_t max_version = kRelayCertificateVersion);
 /** The same from standard base64 (not base64: Malformed). */
 RelayCertificateCheck ReceiveRelayCertificateB64(const std::string& certificate_b64, const RelayId& pinned,
-                                                 int64_t now_ms);
+                                                 int64_t now_ms, uint8_t max_version = kRelayCertificateVersion);
 
 /** A certificate's origin is within the card's origin bounds (IsCardRelayOrigin); `http://` too, measured as https. */
 bool IsCertificateOrigin(const std::string& origin);
@@ -214,7 +239,7 @@ RelayCertificateOffer CompareRelayCertificates(const RelayCertificate* held, con
 
 // Making them: the operators' tool (pp-relay-apis `scripts/relay-operator.mjs`), the vectors and tests.
 
-/** The signed bytes of a certificate body: `"pp-browser:relay-certificate" 00 ‖ u8 1 ‖ body`. */
+/** The signed bytes of a certificate body: `"pp-browser:relay-certificate" 00 ‖ u8 version ‖ body`. */
 ByteVector RelayCertificateSignedBytes(const RelayCertificateBody& body);
 /** The signed bytes of a set change of relay `relay_id`: `"…-operator-set-change" 00 ‖ u8 1 ‖ relay id ‖ body`. */
 ByteVector OperatorSetChangeSignedBytes(const RelayId& relay_id, const OperatorSetChange& change);
@@ -223,12 +248,16 @@ ByteVector EncodeRelayCertificateBody(const RelayCertificateBody& body);
 /**
  * A body's fields from its encoding, as a reader parses them: the sets, the set changes' shape and signer indices, the
  * bounds. Nothing is verified (no signature is there to check): what a signer reviews before signing it.
- * EncodeRelayCertificateBody of the result is `body` again.
+ * EncodeRelayCertificateBody of the result is `body` again. `version` says the body's layout.
  */
-Roe<RelayCertificateBody> DecodeRelayCertificateBody(std::span<const uint8_t> body);
-/** A certificate blob: `version ‖ LenBytes body ‖ u8 m ‖ signatures`, with `version` as given (tests write others). */
+Roe<RelayCertificateBody> DecodeRelayCertificateBody(std::span<const uint8_t> body,
+                                                     uint8_t version = kRelayCertificateVersion);
+/**
+ * A certificate blob: `version ‖ LenBytes body ‖ u8 m ‖ signatures`, the version the body's unless one is given (tests
+ * write others).
+ */
 ByteVector EncodeRelayCertificate(const RelayCertificateBody& body, const std::vector<OperatorSignature>& signatures,
-                                  uint8_t version = kRelayCertificateVersion);
+                                  std::optional<uint8_t> version = std::nullopt);
 /** A set change blob: `version ‖ LenBytes body ‖ u8 m ‖ signatures`. */
 ByteVector EncodeOperatorSetChange(const OperatorSetChange& change, uint8_t version = kOperatorSetChangeVersion);
 

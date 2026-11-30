@@ -175,7 +175,7 @@ struct ParsedCertificate {
 
 Roe<ParsedCertificate> ReadCertificateFields(const std::span<const uint8_t> blob) {
   SignedBlobReader in(blob);
-  (void)in.U8(); // the version: step 1 read it
+  const uint8_t version = in.U8(); // step 1 checked it
   const ByteVector body = in.Bytes();
   auto signatures = ReadSignatures(in, "relay certificate");
   if (!signatures) {
@@ -187,6 +187,7 @@ Roe<ParsedCertificate> ReadCertificateFields(const std::span<const uint8_t> blob
   ParsedCertificate parsed;
   parsed.signatures = std::move(signatures.value());
   RelayCertificateBody& out = parsed.body;
+  out.version = version;
   SignedBlobReader fields(body);
   const ByteVector founding = fields.Bytes();
   const uint64_t change_count = fields.U64();
@@ -201,14 +202,18 @@ Roe<ParsedCertificate> ReadCertificateFields(const std::span<const uint8_t> blob
   out.issued_at = fields.I64();
   out.expires_at = fields.I64();
   const uint64_t origin_count = fields.U64();
-  if (!fields.ok() || origin_count < 1 || origin_count > kMaxCertificateOrigins) {
-    return Error("relay certificate: needs 1 to 4 origins");
+  const uint64_t min_origins = version >= kRelayCertificateVersion2 ? 0 : 1;
+  if (!fields.ok() || origin_count < min_origins || origin_count > kMaxCertificateOrigins) {
+    return Error("relay certificate: needs " + std::to_string(min_origins) + " to 4 origins");
   }
   for (uint64_t i = 0; fields.ok() && i < origin_count; ++i) {
     out.origins.push_back(fields.Utf8());
   }
   out.transport_key = fields.Bytes();
   out.signing_key = fields.Bytes();
+  if (version >= kRelayCertificateVersion2) {
+    out.bindings = fields.U8();
+  }
   out.ext = fields.Ext();
   if (!fields.Done()) {
     return Error("relay certificate: body does not parse");
@@ -293,6 +298,15 @@ RelayCertificateCheck CheckSemantics(RelayCertificate certificate, const int64_t
     }
     if (!origins.insert(RelayOriginKey(origin)).second) {
       return Refused(RelayCertificateVerdict::Invalid, "relay certificate: an origin twice: " + origin);
+    }
+  }
+  if (body.version >= kRelayCertificateVersion2) {
+    if (body.bindings == 0) {
+      return Refused(RelayCertificateVerdict::Invalid, "relay certificate: no binding");
+    }
+    if (((body.bindings & kRelayBindingHttps) != 0) != !body.origins.empty()) {
+      return Refused(RelayCertificateVerdict::Invalid,
+                     "relay certificate: the https binding needs an origin, and an origin needs it");
     }
   }
   if (body.transport_key == body.signing_key) {
@@ -404,7 +418,7 @@ Error RelayCertificateCheck::ToError() const {
 }
 
 RelayCertificateCheck ReceiveRelayCertificate(const std::span<const uint8_t> blob, const RelayId& pinned,
-                                              const int64_t now_ms) {
+                                              const int64_t now_ms, const uint8_t max_version) {
   if (blob.size() > kMaxRelayCertificateBytes) {
     return Refused(RelayCertificateVerdict::Malformed, "relay certificate: larger than the bound");
   }
@@ -414,7 +428,7 @@ RelayCertificateCheck ReceiveRelayCertificate(const std::span<const uint8_t> blo
   const SignedReceiveSteps steps{
       .what = "relay certificate",
       .outside_version = OutsideVersionOfBlob(blob),
-      .versions = {.floor = kRelayCertificateVersion, .current = kRelayCertificateVersion},
+      .versions = {.floor = kRelayCertificateVersion, .current = max_version},
       .parse = [&]() -> Roe<void> {
         auto fields = ReadCertificateFields(blob);
         if (!fields) {
@@ -442,6 +456,10 @@ RelayCertificateCheck ReceiveRelayCertificate(const std::span<const uint8_t> blo
           if (const TypedRead read = ReadTypedBlob(BlobKind::kSignaturePublicKey, *key, "relay key"); !read.ok()) {
             return read.ToError();
           }
+        }
+        // A binding this build does not know is "update needed", never forged (CERTIFICATE_V2 § Rules).
+        if (const uint8_t unknown = parsed.body.Bindings() & ~(kRelayBindingHttps | kRelayBindingAmp); unknown != 0) {
+          return AppError::NewerFormat("relay certificate: unknown bindings " + std::to_string(unknown));
         }
         return {};
       },
@@ -501,7 +519,7 @@ RelayCertificateCheck ReceiveRelayCertificate(const std::span<const uint8_t> blo
 }
 
 RelayCertificateCheck ReceiveRelayCertificateB64(const std::string& certificate_b64, const RelayId& pinned,
-                                                 const int64_t now_ms) {
+                                                 const int64_t now_ms, const uint8_t max_version) {
   if (certificate_b64.size() > kMaxRelayCertificateBytes * 4 / 3 + 4) {
     return Refused(RelayCertificateVerdict::Malformed, "relay certificate: larger than the bound");
   }
@@ -509,7 +527,7 @@ RelayCertificateCheck ReceiveRelayCertificateB64(const std::string& certificate_
   if (!blob || blob.value().empty()) {
     return Refused(RelayCertificateVerdict::Malformed, "relay certificate: not base64");
   }
-  return ReceiveRelayCertificate(blob.value(), pinned, now_ms);
+  return ReceiveRelayCertificate(blob.value(), pinned, now_ms, max_version);
 }
 
 bool IsCertificateOrigin(const std::string& origin) {
@@ -545,7 +563,7 @@ RelayCertificateOffer CompareRelayCertificates(const RelayCertificate* held, con
 }
 
 ByteVector RelayCertificateSignedBytes(const RelayCertificateBody& body) {
-  SignedBytesWriter out(kRelayCertificateDomain, kRelayCertificateVersion);
+  SignedBytesWriter out(kRelayCertificateDomain, body.version);
   out.Bytes(body.founding.Encode()).U64(body.changes.size());
   for (const OperatorSetChange& change : body.changes) {
     out.Bytes(EncodeOperatorSetChange(change));
@@ -554,7 +572,11 @@ ByteVector RelayCertificateSignedBytes(const RelayCertificateBody& body) {
   for (const std::string& origin : body.origins) {
     out.Utf8(origin);
   }
-  return out.Typed(body.transport_key).Typed(body.signing_key).Finish(body.ext);
+  out.Typed(body.transport_key).Typed(body.signing_key);
+  if (body.version >= kRelayCertificateVersion2) {
+    out.U8(body.bindings);
+  }
+  return out.Finish(body.ext);
 }
 
 ByteVector OperatorSetChangeSignedBytes(const RelayId& relay_id, const OperatorSetChange& change) {
@@ -575,16 +597,19 @@ ByteVector EncodeRelayCertificateBody(const RelayCertificateBody& body) {
   for (const std::string& origin : body.origins) {
     out.Utf8(origin);
   }
-  return out.Bytes(body.transport_key).Bytes(body.signing_key).Ext(body.ext).Take();
+  out.Bytes(body.transport_key).Bytes(body.signing_key);
+  if (body.version >= kRelayCertificateVersion2) {
+    out.U8(body.bindings);
+  }
+  return out.Ext(body.ext).Take();
 }
 
-Roe<RelayCertificateBody> DecodeRelayCertificateBody(const std::span<const uint8_t> body) {
+Roe<RelayCertificateBody> DecodeRelayCertificateBody(const std::span<const uint8_t> body, const uint8_t version) {
   if (body.size() > kMaxRelayCertificateBytes) {
     return Error("relay certificate body: larger than the bound");
   }
   // The reader's own parse, on a certificate of this body with no signatures.
-  const ByteVector blob =
-      BlobWriter().U8(kRelayCertificateVersion).Bytes(ByteVector(body.begin(), body.end())).Signatures({}).Take();
+  const ByteVector blob = BlobWriter().U8(version).Bytes(ByteVector(body.begin(), body.end())).Signatures({}).Take();
   auto parsed = ReadCertificateFields(blob);
   if (!parsed) {
     return parsed.error();
@@ -593,8 +618,12 @@ Roe<RelayCertificateBody> DecodeRelayCertificateBody(const std::span<const uint8
 }
 
 ByteVector EncodeRelayCertificate(const RelayCertificateBody& body, const std::vector<OperatorSignature>& signatures,
-                                  const uint8_t version) {
-  return BlobWriter().U8(version).Bytes(EncodeRelayCertificateBody(body)).Signatures(signatures).Take();
+                                  const std::optional<uint8_t> version) {
+  return BlobWriter()
+      .U8(version.value_or(body.version))
+      .Bytes(EncodeRelayCertificateBody(body))
+      .Signatures(signatures)
+      .Take();
 }
 
 ByteVector EncodeOperatorSetChange(const OperatorSetChange& change, const uint8_t version) {
