@@ -120,9 +120,13 @@ struct RelayOffer {
  * price: {amount_minor, currency, period ("none" | "month")}, issued_at, ext_b64 (when not empty), signature}`.
  */
 Object RelayOfferToJson(const RelayOffer& offer);
-/** Steps 1–3, as RelayInviteFromJson: the version, the fields (an unknown `who` or `period` is refused), the algorithm. */
+/**
+ * Steps 1–3, as RelayInviteFromJson: the version, the fields (an unknown `who` or `period` is refused; the limits and
+ * the price plain JSON integers, 0 to 2^63 − 1, never strings), the algorithm.
+ */
 Roe<RelayOffer> RelayOfferFromJson(const Object& json);
 ByteVector RelayOfferSignedBytes(const RelayOffer& offer);
+/** Refused: `max_records`, `max_bytes` or `price_minor` above 2^63 − 1, which the JSON form cannot carry. */
 Roe<RelayOffer> SignRelayOffer(RelayOffer offer, const ProviderBytesSigner& sign);
 /**
  * Steps 1–5 for an offer's JSON under the provider's key (typed, base64; it must hash to the offer's provider). Whether
