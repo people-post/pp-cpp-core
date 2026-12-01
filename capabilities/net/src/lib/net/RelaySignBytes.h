@@ -43,6 +43,11 @@ inline constexpr char kRelayFileCompleteDomain[] = "pp-browser:relay-file-comple
 inline constexpr char kRelayFileDeleteDomain[] = "pp-browser:relay-file-delete";
 inline constexpr char kRelayFileListDomain[] = "pp-browser:relay-file-list";
 inline constexpr char kRelayApiDomain[] = "pp-browser:relay-api";
+/**
+ * A provider's registrar renews an account's provider receipt (pp-specs PROVIDER_RECEIPT.md § Calls): `account_id,
+ * timestamp`. Not in relay_sign_vectors.json yet (the receipt's own vectors are provider_receipt_vectors.json).
+ */
+inline constexpr char kRelayReceiptDomain[] = "pp-browser:relay-receipt";
 
 /** Every domain a relay call is signed in (the vector file, relay_sign_vectors.json, covers each). */
 inline constexpr const char* kRelaySignDomains[] = {

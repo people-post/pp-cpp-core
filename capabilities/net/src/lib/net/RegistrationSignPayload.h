@@ -51,4 +51,11 @@ std::vector<uint8_t> BuildRelayHeartbeatSignBytes(const std::string& audience, c
 std::vector<uint8_t> BuildLlmTokenRenewSignBytes(const std::string& audience, const std::string& account_id,
                                                  int64_t timestamp, const pp::ExtArea& ext = {});
 
+/**
+ * `POST /v1/receipts/renew`, Amp `op: "receipt"` (`pp-browser:relay-receipt`, pp-specs PROVIDER_RECEIPT.md § Calls):
+ * `account_id`, `timestamp`. The registrar answers a fresh provider receipt (lib/net/certificate/ProviderReceipt.h).
+ */
+std::vector<uint8_t> BuildRelayReceiptRenewSignBytes(const std::string& audience, const std::string& account_id,
+                                                     int64_t timestamp, const pp::ExtArea& ext = {});
+
 } // namespace pbr
