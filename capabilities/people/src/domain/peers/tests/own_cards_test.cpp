@@ -397,7 +397,7 @@ TEST_F(OwnCardsTest, AJoinThatReachesTheMasterAfterItsNextCardIsKept) {
   Device laptop(dir_ / "laptop");
   laptop.LinkTo(phone);
   const AccountCard phones = phone.own->Card(kNow).value();
-  phone.own->ExpectJoin(kNow + 15 * 60 * 1000); // the transfer code is out
+  phone.own->ExpectJoinFor(15 * 60 * 1000); // the transfer code is out
   ASSERT_TRUE(laptop.own->Learn(phones, kNow + 10));
   const AccountCard joined = laptop.own->Card(kNow + 20).value();
   // Before hearing of the laptop the phone is renamed: a newer card listing only the phone.
@@ -661,6 +661,49 @@ TEST_F(OwnCardsTest, OfflineNothingIsIssuedUntilOurRelaysAnswer) {
   laptop.own->RetryRecovery(kNow + 300);
   EXPECT_EQ(laptop.own->Card(kNow + 310).value(), joined);
   EXPECT_FALSE(laptop.own->SignedOut());
+}
+
+// The recovery's backoff is an in-memory wait on the monotonic clock: a wall clock set back an hour neither holds the
+// next ask for that hour nor, set forward, brings it early (#896).
+TEST_F(OwnCardsTest, TheRecoveryBackoffDoesNotMoveWithTheWallClock) {
+  Device phone(dir_ / "phone");
+  Device laptop(dir_ / "laptop");
+  (void)LinkLaptop(phone, laptop, kNow);
+  laptop.ForgetOwnCardBesideIdentity();
+  laptop.ResetChats();
+  FakeRelays relays; // none reached
+  laptop.own->SetOwnCardLookup(relays.Lookup());
+  int64_t mono = 1'000'000;
+  laptop.own->SetMonotonicClockForTest([&mono]() { return mono; });
+  constexpr int64_t kHourMs = 60 * 60 * 1000;
+
+  ASSERT_FALSE(laptop.own->Card(kNow + 100));
+  const int asked = relays.asked;
+  mono += 1000;
+  EXPECT_FALSE(laptop.own->Card(kNow + kHourMs)) << "the wall clock an hour on, a second gone: still waiting";
+  EXPECT_EQ(relays.asked, asked);
+  mono += OwnCards::kRecoveryFirstRetryMs;
+  (void)laptop.own->Card(kNow - kHourMs); // the wall clock back an hour: the backoff has passed all the same
+  EXPECT_EQ(relays.asked, asked + 1) << "asked again";
+}
+
+// The join a link code expects lasts its window on the monotonic clock, whatever the wall clock does meanwhile.
+TEST_F(OwnCardsTest, AnExpectedJoinLastsItsWindowWhateverTheWallClockDoes) {
+  Device phone(dir_ / "phone");
+  Device laptop(dir_ / "laptop");
+  laptop.LinkTo(phone);
+  int64_t mono = 1'000'000;
+  phone.own->SetMonotonicClockForTest([&mono]() { return mono; });
+  const AccountCard phones = phone.own->Card(kNow).value();
+  phone.own->ExpectJoinFor(15 * 60 * 1000);
+  ASSERT_TRUE(laptop.own->Learn(phones, kNow + 10));
+  const AccountCard joined = laptop.own->Card(kNow + 20).value();
+  phone.Rename("Alice P.");
+  ASSERT_EQ(phone.own->Card(kNow + 30).value().devices.size(), 1u);
+  mono += 60 * 1000; // a minute in the window; the wall clock a day on
+  auto on_phone = phone.own->Learn(joined, kNow + 24 * 60 * 60 * 1000);
+  ASSERT_TRUE(on_phone);
+  EXPECT_EQ(on_phone->devices.size(), 2u) << "the joining laptop is kept";
 }
 
 TEST_F(OwnCardsTest, NoCardAnywhereAsksThePersonAndAConfirmStartsAFreshList) {

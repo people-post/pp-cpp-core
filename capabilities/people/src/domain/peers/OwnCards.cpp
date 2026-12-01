@@ -1,5 +1,7 @@
 #include "domain/peers/OwnCards.h"
 
+#include "common/Utilities.h"
+
 #include "lib/people/CardKeys.h"
 #include "lib/people/DevicePeerId.h"
 
@@ -251,7 +253,7 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
       if (recovery_changed) {
         recovery_ = OwnCardRecovery::Getting;
       }
-      ask = RecoveryDueLocked(now_ms);
+      ask = RecoveryDueLocked();
       recovery_in_flight_ = recovery_in_flight_ || ask;
       return Error(recovery_ == OwnCardRecovery::NotFound ? kNoOwnCardMessage : kAwaitingOwnCardMessage);
     } else if (Lists((*newest)->devices, self->peer_id)) {
@@ -276,7 +278,7 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
       if (recovery_changed) {
         recovery_ = OwnCardRecovery::Getting;
       }
-      ask = RecoveryDueLocked(now_ms);
+      ask = RecoveryDueLocked();
       recovery_in_flight_ = recovery_in_flight_ || ask;
       return Error(kAwaitingMainCardMessage);
     }
@@ -372,8 +374,13 @@ void OwnCards::NotifyRecoveryChanged() {
   }
 }
 
-bool OwnCards::RecoveryDueLocked(const int64_t now_ms) const {
-  return lookup_ && !recovery_in_flight_ && recovery_ != OwnCardRecovery::NotFound && now_ms >= recovery_retry_at_ms_;
+int64_t OwnCards::MonoNowLocked() const {
+  return mono_clock_ ? mono_clock_() : util::MonotonicNowMs();
+}
+
+bool OwnCards::RecoveryDueLocked() const {
+  return lookup_ && !recovery_in_flight_ && recovery_ != OwnCardRecovery::NotFound &&
+         MonoNowLocked() >= recovery_retry_at_ms_;
 }
 
 void OwnCards::RetryRecovery(const int64_t now_ms) {
@@ -483,7 +490,7 @@ void OwnCards::OnRecoveryAnswers(const OwnCardAnswers& answers, const int64_t no
       // Not every relay reached, or the card found was refused (older than a floor we know): asked again later.
       recovery_backoff_ms_ =
           recovery_backoff_ms_ == 0 ? kRecoveryFirstRetryMs : std::min(recovery_backoff_ms_ * 2, kRecoveryMaxRetryMs);
-      recovery_retry_at_ms_ = now_ms + recovery_backoff_ms_;
+      recovery_retry_at_ms_ = MonoNowLocked() + recovery_backoff_ms_;
       recovery_ = OwnCardRecovery::Getting;
     }
   }
@@ -547,7 +554,7 @@ Roe<AccountCard> OwnCards::Learn(const AccountCard& card, const int64_t now_ms) 
     }
     // The master expecting a join takes a device that only this older card lists as the one joining.
     const bool master = !devices.empty() && devices.front().peer_id == self->peer_id;
-    if (master && !(newest_card == card) && now_ms < join_expected_until_ms_) {
+    if (master && !(newest_card == card) && MonoNowLocked() < join_expected_until_ms_) {
       for (const AccountCardDevice& device : card.devices) {
         if (!Lists(devices, device.peer_id)) {
           devices.push_back(device);
@@ -619,7 +626,7 @@ Roe<OwnDeviceList> OwnCards::Devices() {
     } else if (identity->card_intent != kCardIntentFresh) {
       // Asked for while it is being got back (Me → My devices): the question goes now when it is due.
       list.recovery = recovery_ == OwnCardRecovery::NotFound ? OwnCardRecovery::NotFound : OwnCardRecovery::Getting;
-      ask = RecoveryDueLocked(now_ms);
+      ask = RecoveryDueLocked();
       recovery_in_flight_ = recovery_in_flight_ || ask;
       if (recovery_ == OwnCardRecovery::None) {
         recovery_ = OwnCardRecovery::Getting;
@@ -704,8 +711,18 @@ Roe<AccountCard> OwnCards::ChangeList(const std::string& peer_id, const bool mak
 }
 
 void OwnCards::ExpectJoin(const int64_t until_ms) {
+  // A wall deadline (the link code's): what is left of it now, kept on the monotonic clock.
+  ExpectJoinFor(std::max<int64_t>(0, until_ms - util::NowUnixMs()));
+}
+
+void OwnCards::ExpectJoinFor(const int64_t window_ms) {
   std::lock_guard lock(mutex_);
-  join_expected_until_ms_ = std::max(join_expected_until_ms_, until_ms);
+  join_expected_until_ms_ = std::max(join_expected_until_ms_, MonoNowLocked() + window_ms);
+}
+
+void OwnCards::SetMonotonicClockForTest(std::function<int64_t()> clock) {
+  std::lock_guard lock(mutex_);
+  mono_clock_ = std::move(clock);
 }
 
 Roe<AccountCard> OwnCards::RemoveDevice(const std::string& peer_id, const int64_t now_ms) {

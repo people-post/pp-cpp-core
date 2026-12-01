@@ -148,6 +148,14 @@ public:
    * the master issued another (a rename). In memory: a restart, or a restored master, expects none.
    */
   void ExpectJoin(int64_t until_ms);
+  /** The same for `window_ms` from now, on the monotonic clock (no wall deadline to convert). */
+  void ExpectJoinFor(int64_t window_ms);
+  /**
+   * Tests only: the clock of the recovery backoff and the join window (in-memory waits). The `now_ms` the methods take
+   * is the wall clock (a card's issued_at, its verification); these waits are measured on this one, which never jumps
+   * when the wall clock is set and counts time asleep (util::MonotonicNowMs by default).
+   */
+  void SetMonotonicClockForTest(std::function<int64_t()> clock);
   /** This device's entry on the card. */
   Roe<AccountCardDevice> Self();
   /** This device's PeerId (its mesh identity, from the device key). */
@@ -210,7 +218,8 @@ private:
   /** Our newest card: the newer of the identity's copy and the chat store's, the older brought up to it. */
   Roe<std::optional<AccountCard>> NewestLocked(int64_t now_ms);
   /** No card kept, no intent: whether to ask our relays now (none in flight, the backoff over; not after NotFound). */
-  bool RecoveryDueLocked(int64_t now_ms) const;
+  bool RecoveryDueLocked() const;
+  int64_t MonoNowLocked() const;
   /** Asks our relays for our card (outside the lock). */
   void StartRecovery(const std::string& account_id);
   /** Their answers: the newest that checks out against our account key is kept, else NotFound or a backoff. */
@@ -227,14 +236,15 @@ private:
   std::pair<std::string, std::string> keys_of_; // under keys_mutex_: the identity's raw keys keys_ was made of
   std::function<void(const AccountCard&)> on_changed_;
   std::function<void(const AccountCard&)> on_joined_;
-  int64_t join_expected_until_ms_ = 0;   // under mutex_
+  int64_t join_expected_until_ms_ = 0;   // under mutex_; MonoNowLocked's clock
+  std::function<int64_t()> mono_clock_;  // under mutex_; a test's, else util::MonotonicNowMs
   std::vector<AccountCardRelay> relays_; // under mutex_
   std::string verified_signature_;       // under mutex_: the kept card last found signed
   OwnCardLookup lookup_;                 // under mutex_
   std::function<void()> on_recovery_changed_;
   OwnCardRecovery recovery_ = OwnCardRecovery::None; // under mutex_: while no card is kept, or a stepped one
   bool recovery_in_flight_ = false;                  // under mutex_
-  int64_t recovery_retry_at_ms_ = 0;                 // under mutex_
+  int64_t recovery_retry_at_ms_ = 0;                 // under mutex_; MonoNowLocked's clock
   int64_t recovery_backoff_ms_ = 0;                  // under mutex_
   /** What a lookup's answer reaches: this object while it lives (an answer may come after a teardown). */
   struct Life {
