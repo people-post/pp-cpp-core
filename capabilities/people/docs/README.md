@@ -8,7 +8,7 @@ Identity: keys, account cards, contacts, devices and the account locker's format
 
 ## Docs about it
 
-- Contracts: [ACCOUNT_CARD](https://github.com/people-post/pp-browser/blob/main/docs/contracts/ACCOUNT_CARD.md), [ACCOUNT_LOCKER](https://github.com/people-post/pp-browser/blob/main/docs/contracts/ACCOUNT_LOCKER.md)
+- Contracts: [ACCOUNT_CARD](https://github.com/people-post/pp-browser/blob/main/docs/contracts/ACCOUNT_CARD.md), [ACCOUNT_LOCKER](https://github.com/people-post/pp-browser/blob/main/docs/contracts/ACCOUNT_LOCKER.md), pp-specs [CARD_ENTRIES](https://github.com/people-post/pp-specs/blob/main/contracts/relay/CARD_ENTRIES.md) (`owned_relays`: `OwnedRelays.h`)
 - Vectors: pp-specs `vectors/`: `account_card_vectors.json`, `account_locker_vectors.json` (at the tag `cmake/PpPins.cmake` pins; [pp-specs](https://github.com/people-post/pp-specs/blob/main/vectors/README.md))
 - Projects: [multi-device-account](https://github.com/people-post/pp-browser/tree/main/projects/multi-device-account), [multi-relay](https://github.com/people-post/pp-browser/tree/main/projects/multi-relay)
 - Decisions: [CR008](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr008--identity-is-people-the-backend-client-is-net-pricing-is-part-of-messaging), [CR013](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr013--lib-peers-follow-the-capability-order), [CR022](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr022--capabilities-move-into-capabilitiesname-before-any-repo-split)

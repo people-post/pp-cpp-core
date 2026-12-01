@@ -61,4 +61,10 @@ std::vector<uint8_t> BuildLlmTokenRenewSignBytes(const std::string& audience, co
                              [&](SignedBytesWriter& out) { out.Utf8(account_id).I64(timestamp); });
 }
 
+std::vector<uint8_t> BuildRelayReceiptRenewSignBytes(const std::string& audience, const std::string& account_id,
+                                                     const int64_t timestamp, const pp::ExtArea& ext) {
+  return BuildRelayCallBytes(kRelayReceiptDomain, audience, ext,
+                             [&](SignedBytesWriter& out) { out.Utf8(account_id).I64(timestamp); });
+}
+
 } // namespace pbr

@@ -21,6 +21,7 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   LastGoodRelayStore.cpp
   RelayGrantSigner.cpp
   RelaySetRules.cpp
+  OwnedRelays.cpp
   PeerAccountBook.cpp
   PeopleLookupFailure.cpp
   PeerDisplayLabel.cpp

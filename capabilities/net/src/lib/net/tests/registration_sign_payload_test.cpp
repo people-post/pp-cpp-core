@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <string>
 #include <vector>
 
 namespace pbr {
@@ -89,6 +91,7 @@ TEST(RegistrationSignPayloadTest, NoCommandIsBuiltForNoRelay) {
   EXPECT_TRUE(BuildProfileUpdateSignBytes("", kAccount, "alice", 1).empty());
   EXPECT_TRUE(BuildRelayHeartbeatSignBytes("", kAccount, "p", "active", 1).empty());
   EXPECT_TRUE(BuildLlmTokenRenewSignBytes("", kAccount, 1).empty());
+  EXPECT_TRUE(BuildRelayReceiptRenewSignBytes("", kAccount, 1).empty());
   EXPECT_TRUE(BuildRelayApiDeviceRegisterSignBytes("", kAccount, "android", "d", "t", 1).empty());
 }
 
@@ -131,6 +134,18 @@ TEST(RegistrationSignPayloadTest, BuildLlmTokenRenewSignBytesMatchesGoldenVector
             "6754464b72504a33477a644847337650395577585679703248654b395942765000000000000000336163636f756e743a4766"
             "6d6f6c44386673534a3446634b31645f36774f6854625a615672305f454c763969695a47305f49646b0000018bcfe5680800"
             "00000000000000");
+}
+
+// pp-specs PROVIDER_RECEIPT.md § Calls: the renew call is the LLM token's shape under its own domain.
+TEST(RegistrationSignPayloadTest, BuildRelayReceiptRenewSignBytesIsAccountAndTimestamp) {
+  const auto bytes = BuildRelayReceiptRenewSignBytes(kAudience, kAccount, 1700000000008);
+  const std::string domain = "pp-browser:relay-receipt";
+  ASSERT_GT(bytes.size(), domain.size());
+  EXPECT_EQ(std::string(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(domain.size())), domain);
+  const auto llm = BuildLlmTokenRenewSignBytes(kAudience, kAccount, 1700000000008);
+  const size_t llm_domain = std::string("pp-browser:relay-llm-token").size();
+  EXPECT_EQ(std::vector<uint8_t>(bytes.begin() + static_cast<std::ptrdiff_t>(domain.size()), bytes.end()),
+            std::vector<uint8_t>(llm.begin() + static_cast<std::ptrdiff_t>(llm_domain), llm.end()));
 }
 
 TEST(RegistrationSignPayloadTest, HeartbeatSignBytesBindEveryField) {
