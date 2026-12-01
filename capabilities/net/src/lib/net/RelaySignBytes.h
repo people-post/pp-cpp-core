@@ -48,6 +48,11 @@ inline constexpr char kRelayApiDomain[] = "pp-browser:relay-api";
  * timestamp`. Not in relay_sign_vectors.json yet (the receipt's own vectors are provider_receipt_vectors.json).
  */
 inline constexpr char kRelayReceiptDomain[] = "pp-browser:relay-receipt";
+/**
+ * A node relay's owner ends an invite (pp-specs NODE_RELAY_RECORDS.md § Revoke): `account_id` (the owner),
+ * `invitee_account_id`, `u8 delete_mail`, `timestamp`. Not in relay_sign_vectors.json yet.
+ */
+inline constexpr char kRelayInviteRevokeDomain[] = "pp-browser:relay-invite-revoke";
 
 /** Every domain a relay call is signed in (the vector file, relay_sign_vectors.json, covers each). */
 inline constexpr const char* kRelaySignDomains[] = {

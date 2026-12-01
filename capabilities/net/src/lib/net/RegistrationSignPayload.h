@@ -58,4 +58,13 @@ std::vector<uint8_t> BuildLlmTokenRenewSignBytes(const std::string& audience, co
 std::vector<uint8_t> BuildRelayReceiptRenewSignBytes(const std::string& audience, const std::string& account_id,
                                                      int64_t timestamp, const pp::ExtArea& ext = {});
 
+/**
+ * `POST /v1/invites/revoke`, Amp `op: "invite-revoke"` (`pp-browser:relay-invite-revoke`, pp-specs
+ * NODE_RELAY_RECORDS.md § Revoke): the owner's `account_id`, `invitee_account_id`, `u8 delete_mail` (1: delete the
+ * invitee's waiting mail now; 0: it stays fetchable until it expires), `timestamp`.
+ */
+std::vector<uint8_t> BuildRelayInviteRevokeSignBytes(const std::string& audience, const std::string& account_id,
+                                                     const std::string& invitee_account_id, bool delete_mail,
+                                                     int64_t timestamp, const pp::ExtArea& ext = {});
+
 } // namespace pbr

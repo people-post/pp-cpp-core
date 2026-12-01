@@ -67,4 +67,12 @@ std::vector<uint8_t> BuildRelayReceiptRenewSignBytes(const std::string& audience
                              [&](SignedBytesWriter& out) { out.Utf8(account_id).I64(timestamp); });
 }
 
+std::vector<uint8_t> BuildRelayInviteRevokeSignBytes(const std::string& audience, const std::string& account_id,
+                                                     const std::string& invitee_account_id, const bool delete_mail,
+                                                     const int64_t timestamp, const pp::ExtArea& ext) {
+  return BuildRelayCallBytes(kRelayInviteRevokeDomain, audience, ext, [&](SignedBytesWriter& out) {
+    out.Utf8(account_id).Utf8(invitee_account_id).U8(delete_mail ? 1 : 0).I64(timestamp);
+  });
+}
+
 } // namespace pbr

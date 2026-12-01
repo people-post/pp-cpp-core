@@ -1,11 +1,13 @@
 # The relay operator set and certificate (RelayCertificate.h), the relay origin rules it uses, and the records signed
-# with a provider's authority that a relay's certificate proves (RelayOwnership.h: who owns a relay; ProviderReceipt.h:
-# the provider receipt and its revoke, pp-specs PROVIDER_RECEIPT.md). No network code in their closure, checked here
+# with a provider's authority that a relay's certificate proves (RelayOwnership.h: who owns a relay; NodeRelayRecords.h:
+# a node relay's invites and offers; ProviderReceipt.h: the provider receipt and its revoke, pp-specs
+# PROVIDER_RECEIPT.md). No network code in their closure, checked here
 # at configure (cmake/PpLinkClosure.cmake), and in their includes, checked by scripts/check/check_base_includes.sh
 # (nothing else of lib/net/, no curl, TLS or socket header): an offline signer links them (pp-ledger-apps' Signer, its
 # operator app), and a provider's services check receipts in-process. Their tests link this target alone.
 pp_browser_add_lib_library(pp_lib_net_certificate
   SOURCES
+    NodeRelayRecords.cpp
     ProviderReceipt.cpp
     RelayCertificate.cpp
     RelayOrigins.cpp
