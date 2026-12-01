@@ -267,6 +267,32 @@ TEST(ProviderReceiptTest, Step5TheSignerResolvesToOneKeyOfTheProvider) {
       << "a key that does not hash to the provider";
 }
 
+TEST(ProviderReceiptTest, Step5OnlyTheRelaysNewestCertificateSigns) {
+  // The operators rotated the relay's signing key (0x27, perhaps stolen) out at sequence 2, a certificate that
+  // expires in a day. Once it has expired, the relay signs nothing: sequence 1, which never expires and certifies the
+  // old key, must not come back (pp-browser SIGNED_FORMATS § 3.2: the highest sequence held, never a lower one).
+  static const test::SeededKey rotated = test::SeededKey::Of("relay_signing_rotated", 0x28);
+  ProviderAuthority rotated_out = Authority();
+  rotated_out.certificates.push_back(test::ReceiptWorld::Held(
+      World().CertificateBlob(2, World().provider.account_id, kReceiptNowMs + kReceiptDayMs, &rotated)));
+  const ProviderReceiptSigner by_relay = World().RelaySigner();
+  const Object by_old_key = ProviderReceiptToJson(Issued(by_relay));
+  const Object by_new_key = Resigned(Issued(by_relay), rotated);
+  const auto at = [&](const Object& json, const int64_t now_ms) {
+    return Verify(json, ByAccountKey(), {}, now_ms, kReceiptServiceRelay, rotated_out);
+  };
+  EXPECT_EQ(at(by_old_key, kReceiptNowMs), V::InvalidReceipt) << "the old key is rotated out while sequence 2 holds";
+  EXPECT_EQ(at(by_new_key, kReceiptNowMs), V::Accepted) << "the newest certificate's key signs";
+  const int64_t later = kReceiptNowMs + 2 * kReceiptDayMs;
+  EXPECT_EQ(at(by_old_key, later), V::InvalidReceipt) << "an older, unexpired certificate's key never comes back";
+  EXPECT_EQ(at(by_new_key, later), V::InvalidReceipt) << "the newest certificate has expired: the relay signs nothing";
+
+  EXPECT_EQ(
+      ReceiveProviderReceiptRevoke(ProviderReceiptRevokeToJson(RevokeAt(kReceiptNowMs)), rotated_out, later).verdict,
+      V::InvalidRevoke)
+      << "nor does a revoke under the old key";
+}
+
 TEST(ProviderReceiptTest, Step6TheSignatureCoversEveryField) {
   EXPECT_EQ(Verify(Resigned(Issued(), World().other)), V::InvalidReceipt) << "another key as `provider`";
   EXPECT_EQ(Verify(Resigned(Issued(World().RelaySigner()), World().provider)), V::InvalidReceipt)

@@ -187,17 +187,21 @@ Roe<Record> FromJson(const Object& json, const char* version_key, const std::str
   return record;
 }
 
-/** The highest certificate held for `relay` that has not expired at `now_ms`; null when none. */
+/**
+ * The highest-`sequence` certificate held for `relay`, if it has not expired at `now_ms`; null when none is held or it
+ * has expired. Never a lower one: the sequence held is never lowered (SIGNED_FORMATS § 3.2), so a signing key the
+ * operators rotated out (perhaps stolen) does not come back when its successor's certificate expires.
+ */
 const RelayCertificate* HighestCertificate(const ProviderAuthority& authority, const RelayId& relay,
                                            const int64_t now_ms) {
   const RelayCertificate* highest = nullptr;
   for (const RelayCertificate& certificate : authority.certificates) {
-    if (certificate.relay_id != relay || (certificate.body.expires_at != 0 && certificate.body.expires_at <= now_ms)) {
-      continue;
-    }
-    if (highest == nullptr || certificate.body.sequence > highest->body.sequence) {
+    if (certificate.relay_id == relay && (highest == nullptr || certificate.body.sequence > highest->body.sequence)) {
       highest = &certificate;
     }
+  }
+  if (highest != nullptr && highest->body.expires_at != 0 && highest->body.expires_at <= now_ms) {
+    return nullptr;
   }
   return highest;
 }
@@ -227,7 +231,8 @@ Roe<TypedRead> ResolveSigner(const std::string& provider, const ProviderReceiptS
   }
   const RelayCertificate* certificate = HighestCertificate(authority, signer.relay, now_ms);
   if (certificate == nullptr) {
-    return Error("no valid certificate held for the signing relay " + signer.relay.ToString());
+    return Error("no certificate held for the signing relay " + signer.relay.ToString() +
+                 ", or its highest has expired");
   }
   if (!OwnsRelayBothWays(provider, authority.owned_relays, *certificate)) {
     return Error("the provider does not own the signing relay both ways (owned_relays and the certificate's owner)");

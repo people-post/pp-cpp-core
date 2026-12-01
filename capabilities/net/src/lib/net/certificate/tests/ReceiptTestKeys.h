@@ -108,15 +108,20 @@ struct ReceiptWorld {
   OperatorSet operators = MakeOperatorSet(1, {relay_operator.Typed()}).value();
   RelayId relay_id = operators.Id();
 
-  /** The relay's certificate version 2 (the Amp binding, no origin), `sequence`, naming `owner`. */
-  ByteVector CertificateBlob(const uint64_t sequence, const std::string& owner) const {
+  /**
+   * The relay's certificate version 2 (the Amp binding, no origin), `sequence`, naming `owner`; expiring at
+   * `expires_at` (0: never) and certifying `signing` (null: the relay's signing key 0x27).
+   */
+  ByteVector CertificateBlob(const uint64_t sequence, const std::string& owner, const int64_t expires_at = 0,
+                             const SeededKey* signing = nullptr) const {
     RelayCertificateBody body;
     body.version = kRelayCertificateVersion2;
     body.founding = operators;
     body.sequence = sequence;
     body.issued_at = kReceiptNowMs - 2 * kReceiptDayMs;
+    body.expires_at = expires_at;
     body.transport_key = relay_transport.Typed();
-    body.signing_key = relay_signing.Typed();
+    body.signing_key = (signing != nullptr ? *signing : relay_signing).Typed();
     body.bindings = kRelayBindingAmp;
     body.ext = WithRelayOwner({}, owner).value();
     return SignRelayCertificate(body,
