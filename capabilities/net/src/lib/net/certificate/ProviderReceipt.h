@@ -37,7 +37,8 @@ namespace pbr {
  *            ‖ LenUtf8 account_id ‖ i64 revoked_at ‖ ext area
  *
  * `signer` 1 is the provider's own key (an account provider's account key, whose hash is its id); 2 a relay the
- * provider owns both ways (lib/net/certificate/RelayOwnership.h), whose highest valid certificate's signing key signed.
+ * provider owns both ways (lib/net/certificate/RelayOwnership.h), whose highest-sequence certificate (unexpired; never
+ * a lower one) certifies the signing key that signed.
  * `n` 0 is every service; else 1 to 16 names of 1 to 32 bytes of `[a-z0-9-]`, strictly ascending. Integers big endian,
  * lengths u64 (the pp binary wire profile). Pure: no I/O, the clock is the caller's `now_ms`.
  */
@@ -175,7 +176,10 @@ struct ProviderAuthority {
   std::string signing_key_b64;
   /** The provider's half of ownership: its card's `owned_relays`. */
   std::vector<RelayId> owned_relays;
-  /** Relay certificates held, each accepted by ReceiveRelayCertificate (versions 1 and 2): the highest per relay id signs. */
+  /**
+   * Relay certificates held, each accepted by ReceiveRelayCertificate (versions 1 and 2). Only the highest `sequence`
+   * per relay id signs, and only until it expires: never a lower one.
+   */
   std::vector<RelayCertificate> certificates;
 };
 
