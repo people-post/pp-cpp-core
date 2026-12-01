@@ -2,6 +2,7 @@
 #include "foundation/crypto/HybridKem.h"
 #include "foundation/crypto/MlDsa.h"
 #include "foundation/crypto/TypedBlob.h"
+#include "foundation/crypto/SignedBytes.h"
 #include "lib/net/RegistrationSignPayload.h"
 #include "lib/net/RelayApiSignPayload.h"
 
@@ -92,6 +93,7 @@ TEST(RegistrationSignPayloadTest, NoCommandIsBuiltForNoRelay) {
   EXPECT_TRUE(BuildRelayHeartbeatSignBytes("", kAccount, "p", "active", 1).empty());
   EXPECT_TRUE(BuildLlmTokenRenewSignBytes("", kAccount, 1).empty());
   EXPECT_TRUE(BuildRelayReceiptRenewSignBytes("", kAccount, 1).empty());
+  EXPECT_TRUE(BuildRelayInviteRevokeSignBytes("", kAccount, kAccount, false, 1).empty());
   EXPECT_TRUE(BuildRelayApiDeviceRegisterSignBytes("", kAccount, "android", "d", "t", 1).empty());
 }
 
@@ -146,6 +148,20 @@ TEST(RegistrationSignPayloadTest, BuildRelayReceiptRenewSignBytesIsAccountAndTim
   const size_t llm_domain = std::string("pp-browser:relay-llm-token").size();
   EXPECT_EQ(std::vector<uint8_t>(bytes.begin() + static_cast<std::ptrdiff_t>(domain.size()), bytes.end()),
             std::vector<uint8_t>(llm.begin() + static_cast<std::ptrdiff_t>(llm_domain), llm.end()));
+}
+
+// pp-specs NODE_RELAY_RECORDS.md § Revoke: the owner, the invitee, delete_mail as one byte, the timestamp.
+TEST(RegistrationSignPayloadTest, BuildRelayInviteRevokeSignBytesFollowsTheTable) {
+  const auto keep = BuildRelayInviteRevokeSignBytes(kAudience, kAccount, "account:friend", false, 1700000000009);
+  const auto expected = SignedBytesWriter("pp-browser:relay-invite-revoke", 4)
+                            .Utf8(kAudience)
+                            .Utf8(kAccount)
+                            .Utf8("account:friend")
+                            .U8(0)
+                            .I64(1700000000009)
+                            .Finish({});
+  EXPECT_EQ(keep, expected);
+  EXPECT_NE(keep, BuildRelayInviteRevokeSignBytes(kAudience, kAccount, "account:friend", true, 1700000000009));
 }
 
 TEST(RegistrationSignPayloadTest, HeartbeatSignBytesBindEveryField) {
