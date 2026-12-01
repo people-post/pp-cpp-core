@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <limits>
 #include <string>
 
 namespace pbr {
@@ -152,6 +153,51 @@ TEST(NodeRelayRecordsTest, TheOfferReadsBackAndVerifiesUnderItsProvider) {
   strangers.set("who", std::string("strangers"));
   EXPECT_EQ(ReadSignedRelayOffer(strangers, World().provider.typed_key_b64, nullptr).verdict, SignedVerdict::Malformed);
   EXPECT_EQ(RelayOfferServiceRef(offer), "offer:" + World().relay_id.ToString() + ":" + std::to_string(kReceiptNowMs));
+}
+
+TEST(NodeRelayRecordsTest, TheOffersIntegersAreJsonIntegersOnly) {
+  const Object json = RelayOfferToJson(SignRelayOffer(Offer(), World().provider.Signer()).value());
+  const auto with_limit = [&](const Value& max_records) {
+    Object edited = json;
+    Object limits = *json.getObject("limits");
+    limits.set("max_records", max_records);
+    edited.set("limits", limits);
+    return edited;
+  };
+  EXPECT_TRUE(RelayOfferFromJson(with_limit(Value(int64_t{1000}))));
+  for (const Value& not_an_integer :
+       {Value(std::string("1000")), Value(std::string("0x3e8")), Value(1000.0), Value(int64_t{-1})}) {
+    EXPECT_FALSE(RelayOfferFromJson(with_limit(not_an_integer))) << pp::common::DumpJson(not_an_integer);
+    EXPECT_EQ(ReadSignedRelayOffer(with_limit(not_an_integer), World().provider.typed_key_b64, nullptr).verdict,
+              SignedVerdict::Malformed)
+        << pp::common::DumpJson(not_an_integer);
+  }
+  Object price_as_text = json;
+  Object price = *json.getObject("price");
+  price.set("amount_minor", std::string("0"));
+  price_as_text.set("price", price);
+  EXPECT_FALSE(RelayOfferFromJson(price_as_text)) << "the price too";
+}
+
+TEST(NodeRelayRecordsTest, AnOfferIsSignedOnlyWithIntegersItsJsonCanCarry) {
+  constexpr uint64_t kLargest = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+  RelayOffer largest = Offer();
+  largest.max_records = kLargest;
+  largest.max_bytes = kLargest;
+  largest.price_minor = kLargest;
+  const RelayOffer signed_largest = SignRelayOffer(largest, World().provider.Signer()).value();
+  const auto parsed = pp::common::ParseObject(pp::common::DumpJson(RelayOfferToJson(signed_largest)));
+  ASSERT_TRUE(parsed) << "2^63 - 1 is written as a JSON integer";
+  RelayOffer received;
+  EXPECT_TRUE(ReadSignedRelayOffer(*parsed, World().provider.typed_key_b64, &received).accepted());
+  EXPECT_EQ(received, signed_largest);
+
+  for (const int field : {0, 1, 2}) {
+    RelayOffer over = Offer();
+    (field == 0 ? over.max_records : field == 1 ? over.max_bytes : over.price_minor) = kLargest + 1;
+    EXPECT_FALSE(SignRelayOffer(over, World().provider.Signer()))
+        << "2^63 is not a JSON integer (field " << field << ")";
+  }
 }
 
 } // namespace

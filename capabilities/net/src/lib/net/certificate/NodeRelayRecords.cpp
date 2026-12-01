@@ -19,6 +19,27 @@ using pp::BlobKind;
 constexpr SignedVersions kInviteVersions{.floor = kRelayInviteVersion, .current = kRelayInviteVersion};
 constexpr SignedVersions kOfferVersions{.floor = kRelayOfferVersion, .current = kRelayOfferVersion};
 
+/** The largest integer the JSON form carries (its integers are i64): offer integers above it are neither signed nor read. */
+constexpr uint64_t kMaxJsonInteger = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+
+/** A non-negative plain JSON integer: never a string (decimal or hex), a fraction or a negative. */
+std::optional<uint64_t> JsonNonNegInteger(const Object& json, const std::string& key) {
+  const std::optional<int64_t> value = json.getIf<int64_t>(key);
+  if (!value || *value < 0) {
+    return std::nullopt;
+  }
+  return static_cast<uint64_t>(*value);
+}
+
+/** `value` as a JSON integer when it fits; else kept as u64, which the JSON writer refuses and JsonNonNegInteger too. */
+void SetJsonInteger(Object& json, const std::string& key, const uint64_t value) {
+  if (value <= kMaxJsonInteger) {
+    json.set(key, static_cast<int64_t>(value));
+  } else {
+    json.set(key, value);
+  }
+}
+
 /** Step 1 for a record read without a key: missing or older is refused, newer is NewerFormat. */
 Roe<void> CheckVersion(const Object& json, const char* key, const std::string& what) {
   const std::optional<int64_t> version = OutsideVersionOfJson(json, key);
@@ -111,10 +132,10 @@ Roe<void> ParseOffer(const Object& json, RelayOffer& offer) {
       price == nullptr || !issued || offer.signature.empty()) {
     return Error("the offer's fields are malformed");
   }
-  const auto retention = limits->getNonNegInt("retention_days");
-  const auto records = limits->getNonNegInt("max_records");
-  const auto bytes = limits->getNonNegInt("max_bytes");
-  const auto amount = price->getNonNegInt("amount_minor");
+  const auto retention = JsonNonNegInteger(*limits, "retention_days");
+  const auto records = JsonNonNegInteger(*limits, "max_records");
+  const auto bytes = JsonNonNegInteger(*limits, "max_bytes");
+  const auto amount = JsonNonNegInteger(*price, "amount_minor");
   const auto period = PeriodOf(price->getString("period").value_or(""));
   offer.currency = price->getString("currency").value_or("");
   if (!retention || *retention > std::numeric_limits<uint32_t>::max() || !records || !bytes || !amount || !period ||
@@ -258,11 +279,11 @@ Object RelayOfferToJson(const RelayOffer& offer) {
   json.set("who", std::string(RelayOfferWhoName(offer.who)));
   Object limits;
   limits.set("retention_days", int64_t{offer.retention_days});
-  limits.set("max_records", offer.max_records);
-  limits.set("max_bytes", offer.max_bytes);
+  SetJsonInteger(limits, "max_records", offer.max_records);
+  SetJsonInteger(limits, "max_bytes", offer.max_bytes);
   json.set("limits", limits);
   Object price;
-  price.set("amount_minor", offer.price_minor);
+  SetJsonInteger(price, "amount_minor", offer.price_minor);
   price.set("currency", offer.currency);
   price.set("period", std::string(RelayOfferPeriodName(offer.period)));
   json.set("price", price);
@@ -302,6 +323,9 @@ ByteVector RelayOfferSignedBytes(const RelayOffer& offer) {
 }
 
 Roe<RelayOffer> SignRelayOffer(RelayOffer offer, const ProviderBytesSigner& sign) {
+  if (offer.max_records > kMaxJsonInteger || offer.max_bytes > kMaxJsonInteger || offer.price_minor > kMaxJsonInteger) {
+    return Error("an offer's max_records, max_bytes and price_minor are at most 2^63 - 1 (JSON integers)");
+  }
   auto signature = SignAsProvider(sign, RelayOfferSignedBytes(offer));
   if (!signature) {
     return signature.error();
