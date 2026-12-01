@@ -82,6 +82,12 @@ public:
     on_registered_ = std::move(on_registered);
   }
 
+  /**
+   * Tests only: the clock of the retries and backoffs. A `now_ms` given to Due / RunDue / Lost is the wall clock (a
+   * registration's expiry); the waits between tries are measured on this one, which never jumps when the wall clock
+   * is set and counts time asleep (util::MonotonicNowMs by default).
+   */
+  void SetMonotonicClockForTest(std::function<int64_t()> clock) { mono_clock_ = std::move(clock); }
   /** The relays due a registration at `now_ms` (none while the account has no registration of its own). */
   std::vector<std::string> Due(int64_t now_ms);
   /** Registers on every relay due (one run at a time: a second call meanwhile does nothing). */
@@ -136,7 +142,10 @@ private:
     bool leaving = false;
   };
 
-  static bool DueLocked(const State& state, int64_t now_ms, int64_t card_issued_at);
+  /** `now_ms` (wall) for the stored expiry, `mono_ms` (MonoNow) for the retry time. */
+  static bool DueLocked(const State& state, int64_t now_ms, int64_t mono_ms, int64_t card_issued_at);
+  /** The clock of the retries and backoffs (next_try_ms, the loss backoff): util::MonotonicNowMs unless a test set one. */
+  int64_t MonoNow() const;
   void Register(const Relay& relay, const std::string& nickname, const RegistrationPublishOpts& publish,
                 int64_t now_ms);
   /** The org's relay answered with the Brief LLM key: the identity keeps it. */
@@ -151,6 +160,8 @@ private:
   /** Held by a RunDue for its whole run (a second one skips); a revoke and Close wait for it. */
   std::mutex run_mutex_;
   std::atomic<bool> closed_{false};
+  /** Under mutex_ for writes before use; a test's (SetMonotonicClockForTest), else util::MonotonicNowMs. */
+  std::function<int64_t()> mono_clock_;
 };
 
 } // namespace pbr

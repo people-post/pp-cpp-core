@@ -1,5 +1,7 @@
 #include "domain/registration/RelayRegistrationsWorkflow.h"
 
+#include "common/Utilities.h"
+
 #include "domain/registration/RegistrationClient.h"
 #include "lib/net/RelayAudience.h"
 #include "lib/net/certificate/RelayOrigins.h"
@@ -54,8 +56,13 @@ void RelayRegistrationsWorkflow::SetRelays(std::vector<Relay> relays) {
   states_ = std::move(next);
 }
 
-bool RelayRegistrationsWorkflow::DueLocked(const State& state, const int64_t now_ms, const int64_t card_issued_at) {
-  if (state.leaving || now_ms < state.next_try_ms) {
+int64_t RelayRegistrationsWorkflow::MonoNow() const {
+  return mono_clock_ ? mono_clock_() : util::MonotonicNowMs();
+}
+
+bool RelayRegistrationsWorkflow::DueLocked(const State& state, const int64_t now_ms, const int64_t mono_ms,
+                                           const int64_t card_issued_at) {
+  if (state.leaving || mono_ms < state.next_try_ms) {
     return false;
   }
   return !state.registered || NearsItsEnd(state.expires_at, now_ms) ||
@@ -71,10 +78,11 @@ std::vector<std::string> RelayRegistrationsWorkflow::Due(const int64_t now_ms) {
     return {}; // registering is the person's act, on the preferred relay first
   }
   const int64_t card_issued_at = card_ ? CardIssuedAt(card_()) : 0;
+  const int64_t mono_ms = MonoNow();
   std::lock_guard lock(mutex_);
   std::vector<std::string> due;
   for (const State& state : states_) {
-    if (DueLocked(state, now_ms, card_issued_at)) {
+    if (DueLocked(state, now_ms, mono_ms, card_issued_at)) {
       due.push_back(state.relay.origin);
     }
   }
@@ -136,10 +144,10 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
       state->backoff_ms = 0;
       state->next_try_ms = 0;
     } else if (!result && IsPermanentRelayRefusal(result.error())) {
-      state->next_try_ms = now_ms + kRefusedRetryMs; // until one side is updated: once a day (T17)
+      state->next_try_ms = MonoNow() + kRefusedRetryMs; // until one side is updated: once a day (T17)
     } else {
       state->backoff_ms = state->backoff_ms == 0 ? kFirstRetryMs : std::min(state->backoff_ms * 2, kMaxRetryMs);
-      state->next_try_ms = now_ms + state->backoff_ms;
+      state->next_try_ms = MonoNow() + state->backoff_ms;
     }
   }
   const std::string reason = ok ? std::string() : (result ? result->message : result.error().message);
@@ -196,7 +204,8 @@ bool RelayRegistrationsWorkflow::Lost(const std::string& origin, const int64_t n
     return false;
   }
   state->registered = false;
-  state->next_try_ms = state->loss.Lost(now_ms);
+  (void)now_ms; // the wall clock: the loss is timed on the retries' own clock
+  state->next_try_ms = state->loss.Lost(MonoNow());
   log().warning << "registration on " << NormalizeRegistrationBackend(state->relay.origin) << " lost; registering again"
                 << (state->loss.backoff_ms > 0 ? " after a backoff" : "");
   return true;
