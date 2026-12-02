@@ -153,10 +153,14 @@ TEST_F(LinkDeviceExchangeTest, OnlyARegisteredAccountWithItsSeedSealsAReply) {
 
 TEST(LinkOfferTest, TheOneTimeKeyIsGoneOnceForgottenOrItsWindowPassed) {
   LinkOffer offer;
+  int64_t mono = 1'000;
+  offer.SetMonotonicClockForTest([&mono] { return mono; });
   const auto first = offer.Begin(kNow).value();
   EXPECT_EQ(first.code, LinkConfirmationCode(first.offer));
   EXPECT_EQ(FindLinkPayload(kLinkOfferTextPrefix, first.text), first.offer);
-  ASSERT_TRUE(offer.Current(kNow + 1));
+  EXPECT_EQ(first.expires_at_ms, kNow + kLinkWindowMs);
+  mono += 1;
+  ASSERT_TRUE(offer.Current());
 
   LinkBundle bundle;
   bundle.seed = GenerateRecoverySeed();
@@ -164,24 +168,50 @@ TEST(LinkOfferTest, TheOneTimeKeyIsGoneOnceForgottenOrItsWindowPassed) {
   const ByteVector reply = SealLinkReply(first.offer, bundle).value();
 
   // A newer offer replaces the first: a reply to the first no longer opens.
+  mono += 1;
   const auto second = offer.Begin(kNow + 2).value();
   EXPECT_NE(second.offer, first.offer);
+  mono += 1;
   auto stale = offer.Open(reply, kNow + 3);
   ASSERT_FALSE(stale);
   EXPECT_TRUE(IsLinkError(stale.error(), LinkError::NotForThisDevice));
-  EXPECT_TRUE(offer.Current(kNow + 3)) << "a reply that does not open keeps the key for the right one";
+  EXPECT_TRUE(offer.Current()) << "a reply that does not open keeps the key for the right one";
 
   const ByteVector right = SealLinkReply(second.offer, bundle).value();
-  EXPECT_FALSE(offer.Open(right, kNow + 2 + kLinkWindowMs)) << "15 minutes later";
-  EXPECT_FALSE(offer.Current(kNow + 3)) << "the key was wiped then";
+  mono += kLinkWindowMs - 1;
+  EXPECT_FALSE(offer.Open(right, kNow + 3)) << "15 minutes after the second offer";
+  EXPECT_FALSE(offer.Current()) << "the key was wiped then";
   auto gone = offer.Open(right, kNow + 4);
   ASSERT_FALSE(gone);
   EXPECT_TRUE(IsLinkError(gone.error(), LinkError::Expired));
 
   const auto third = offer.Begin(kNow + 5).value();
   offer.Forget();
-  EXPECT_FALSE(offer.Current(kNow + 6));
+  EXPECT_FALSE(offer.Current());
   EXPECT_FALSE(offer.Open(SealLinkReply(third.offer, bundle).value(), kNow + 6));
+}
+
+// The 15 minutes run on the monotonic clock: setting the wall clock neither ends the window nor stretches it.
+TEST(LinkOfferTest, TheWindowDoesNotMoveWithTheWallClock) {
+  LinkOffer offer;
+  int64_t mono = 1'000;
+  offer.SetMonotonicClockForTest([&mono] { return mono; });
+  constexpr int64_t kDay = 24LL * 60 * 60 * 1000;
+  const auto shown = offer.Begin(kNow).value();
+  LinkBundle bundle;
+  bundle.seed = GenerateRecoverySeed();
+  bundle.expires_at_ms = kNow + kDay + kLinkWindowMs; // the main device's clock is a day ahead too
+
+  mono += 1'000;
+  ASSERT_TRUE(offer.Open(SealLinkReply(shown.offer, bundle).value(), kNow + kDay))
+      << "a day forward on the wall clock, a second on this one: the key is still here";
+  ASSERT_TRUE(offer.Current());
+
+  mono += kLinkWindowMs;
+  EXPECT_FALSE(offer.Current()) << "15 minutes later, though the wall clock was set back meanwhile";
+  auto gone = offer.Open(SealLinkReply(shown.offer, bundle).value(), kNow - kDay);
+  ASSERT_FALSE(gone);
+  EXPECT_TRUE(IsLinkError(gone.error(), LinkError::Expired));
 }
 
 } // namespace
