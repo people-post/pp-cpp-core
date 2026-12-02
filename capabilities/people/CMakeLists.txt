@@ -4,7 +4,7 @@
 
 pp_browser_capability(people)
 
-# Its common layer: the phone book's vocabulary (directory JSON, key cards, people-discovery blocks).
+# Its common layer: the phone book's vocabulary (directory JSON, key cards, relay grants, people-discovery blocks).
 add_library(pp_people_common STATIC
   src/common/directory/DirectoryJson.cpp
   src/common/directory/KeyCard.cpp
