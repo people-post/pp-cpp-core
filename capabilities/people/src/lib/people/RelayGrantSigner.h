@@ -2,7 +2,7 @@
 
 #include "common/Error.h"
 #include "common/Value.h"
-#include "lib/people/RelayGrant.h"
+#include "common/directory/RelayGrant.h"
 #include "foundation/crypto/SignedReceive.h"
 #include "lib/people/AccountStateCodec.h"
 
