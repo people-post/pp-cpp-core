@@ -50,10 +50,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
+    # macOS runs on our Mac (the org's LocalMac runners: CI_MAC_BUILD_LABELS; hosted macos-15 when unset), except a
+    # fork PR's: its code would run on that Mac as its user.
+    runs-on: ${{ matrix.os != 'macos-15' && matrix.os || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.CI_MAC_BUILD_LABELS || '"macos-15"') || 'macos-15') }}
     timeout-minutes: 60
     env:
       CCACHE_COMPRESSLEVEL: 5
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v7
 
@@ -66,9 +69,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build ccache pkg-config python3
 
+      # Our Mac has them already; brew would only try to upgrade them there.
       - name: Install deps (macOS)
         if: runner.os == 'macOS'
-        run: brew install ninja ccache
+        run: command -v ninja >/dev/null && command -v ccache >/dev/null || brew install ninja ccache
 
       # BoringSSL's x86 assembly (pp-cpp-crypto) is NASM on Windows. The Chocolatey feed drops requests now and then,
       # so the official build from nasm.us is the fallback, and the step fails here with the real reason.
@@ -121,15 +125,23 @@ jobs:
           }
 
       # ccache misses everything after a compiler change, so a new runner image starts its own cache (falling back
-      # to the newest one).
+      # to the newest one). Our Mac keeps its cache on its own disk between runs instead (shared by the repos it builds:
+      # CCACHE_BASEDIR makes the same sources hit across them), never uploaded.
       - name: ccache directory and key
         shell: bash
         run: |
-          mkdir -p .cache/ccache
-          echo "CCACHE_DIR=${{ github.workspace }}/.cache/ccache" >> "$GITHUB_ENV"
+          if [ "${{ runner.environment }}" = self-hosted ]; then
+            dir="$HOME/.cache/pp-ci-ccache"
+            echo "CCACHE_MAXSIZE=8G" >> "$GITHUB_ENV"
+          else
+            dir="${{ github.workspace }}/.cache/ccache"
+          fi
+          mkdir -p "$dir"
+          echo "CCACHE_DIR=$dir" >> "$GITHUB_ENV"
           echo "PP_RUNNER_IMAGE=${ImageOS:-self-hosted}-${ImageVersion:-none}" >> "$GITHUB_ENV"
 
       - name: Restore ccache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@v6
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -154,7 +166,13 @@ jobs:
 
       - name: Test
         shell: bash
-        run: ctest --test-dir build -C Release -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
+        run: |
+          if [ "${{ runner.environment }}" = self-hosted ]; then
+            # A home of its own: on our Mac the runner is the Mac's user, whose ~/Library a test must not reach.
+            export HOME="$RUNNER_TEMP/test-home"
+            mkdir -p "$HOME"
+          fi
+          ctest --test-dir build -C Release -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
 
       - name: ccache stats (post-build)
         if: always()
