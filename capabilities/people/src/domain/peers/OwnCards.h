@@ -3,6 +3,7 @@
 #include "common/directory/KeyCard.h"
 #include "domain/peers/AccountKeyResolver.h"
 #include "lib/people/AccountCard.h"
+#include "lib/people/AmpRelays.h"
 #include "lib/people/IdentityStore.h"
 
 #include "common/Error.h"
@@ -167,6 +168,23 @@ public:
    * True when the card's relays changed.
    */
   bool SetRelays(const std::vector<AccountCardRelay>& relays);
+  /** The account's node-relay entries on its card (pp-specs contracts/relay/CARD_ENTRIES.md). */
+  struct RelayEntries {
+    /** Its relays reached over Amp, preferred first (node-relay NR004); one also among SetRelays' is left out. */
+    std::vector<AmpRelay> amp_relays;
+    /** How contacts deliver to it (NR009). */
+    DeliveryMode delivery = DeliveryMode::First;
+    /** The relays it owns, its half of ownership (NR011). */
+    std::vector<RelayId> owned_relays;
+
+    bool operator==(const RelayEntries&) const = default;
+  };
+  /**
+   * The node-relay entries the master's card carries: its next Card() re-issues when they changed. Until they are set
+   * here its cards keep the newest card's, as a device that is not the master always does. Refused: a list outside
+   * CARD_ENTRIES' bounds. True when they changed.
+   */
+  Roe<bool> SetRelayEntries(RelayEntries entries);
   /**
    * Runs when the account's card changed here — this device issued one, or took a sibling's newer one — so its
    * siblings hear of it and its own devices are reached; outside any lock.
@@ -197,6 +215,7 @@ private:
     std::string nickname;
     std::vector<AccountCardRelay> relays;
     int64_t initiation_floor = 0;
+    pp::ExtArea ext;
     /**
      * The account the caller read the identity of ("": the identity's now). Nothing is issued when the identity holds
      * another account by the time the card is signed (a link or restore swapped it meanwhile, M027).
@@ -214,6 +233,12 @@ private:
   /** The relays a card issued by this device lists: its own when it is the master, else the newest card's. */
   std::vector<AccountCardRelay> RelaysLocked(const std::vector<AccountCardDevice>& devices, const std::string& self,
                                              const std::optional<AccountCard>& newest) const;
+  /**
+   * The extension area a card issued by this device carries: the newest card's (its entries this build does not know
+   * kept), with the master's relay entries when it set them; an Amp relay also among `relays` is left out.
+   */
+  pp::ExtArea ExtLocked(const std::vector<AccountCardDevice>& devices, const std::string& self,
+                        const std::optional<AccountCard>& newest, const std::vector<AccountCardRelay>& relays) const;
   Roe<AccountCard> ChangeList(const std::string& peer_id, bool make_master, int64_t now_ms);
   /** Our newest card: the newer of the identity's copy and the chat store's, the older brought up to it. */
   Roe<std::optional<AccountCard>> NewestLocked(int64_t now_ms);
@@ -236,11 +261,12 @@ private:
   std::pair<std::string, std::string> keys_of_; // under keys_mutex_: the identity's raw keys keys_ was made of
   std::function<void(const AccountCard&)> on_changed_;
   std::function<void(const AccountCard&)> on_joined_;
-  int64_t join_expected_until_ms_ = 0;   // under mutex_; MonoNowLocked's clock
-  std::function<int64_t()> mono_clock_;  // under mutex_; a test's, else util::MonotonicNowMs
-  std::vector<AccountCardRelay> relays_; // under mutex_
-  std::string verified_signature_;       // under mutex_: the kept card last found signed
-  OwnCardLookup lookup_;                 // under mutex_
+  int64_t join_expected_until_ms_ = 0;        // under mutex_; MonoNowLocked's clock
+  std::function<int64_t()> mono_clock_;       // under mutex_; a test's, else util::MonotonicNowMs
+  std::vector<AccountCardRelay> relays_;      // under mutex_
+  std::optional<RelayEntries> relay_entries_; // under mutex_
+  std::string verified_signature_;            // under mutex_: the kept card last found signed
+  OwnCardLookup lookup_;                      // under mutex_
   std::function<void()> on_recovery_changed_;
   OwnCardRecovery recovery_ = OwnCardRecovery::None; // under mutex_: while no card is kept, or a stepped one
   bool recovery_in_flight_ = false;                  // under mutex_

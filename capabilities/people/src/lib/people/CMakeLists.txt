@@ -22,6 +22,7 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   RelayGrantSigner.cpp
   RelaySetRules.cpp
   OwnedRelays.cpp
+  AmpRelays.cpp
   PeerAccountBook.cpp
   PeopleLookupFailure.cpp
   PeerDisplayLabel.cpp
