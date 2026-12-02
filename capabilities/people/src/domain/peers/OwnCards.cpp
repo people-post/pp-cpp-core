@@ -4,6 +4,7 @@
 
 #include "lib/people/CardKeys.h"
 #include "lib/people/DevicePeerId.h"
+#include "lib/people/OwnedRelays.h"
 
 #include <algorithm>
 #include <chrono>
@@ -152,11 +153,60 @@ bool OwnCards::SetRelays(const std::vector<AccountCardRelay>& given) {
   return true;
 }
 
+Roe<bool> OwnCards::SetRelayEntries(RelayEntries entries) {
+  if (auto checked = WithAmpRelays({}, entries.amp_relays); !checked) {
+    return checked.error();
+  }
+  if (auto checked = WithOwnedRelays({}, entries.owned_relays); !checked) {
+    return checked.error();
+  }
+  std::lock_guard lock(mutex_);
+  if (relay_entries_ == entries) {
+    return false;
+  }
+  relay_entries_ = std::move(entries);
+  return true;
+}
+
 std::vector<AccountCardRelay> OwnCards::RelaysLocked(const std::vector<AccountCardDevice>& devices,
                                                      const std::string& self,
                                                      const std::optional<AccountCard>& newest) const {
   const bool master = !devices.empty() && devices.front().peer_id == self;
   return master || !newest ? relays_ : newest->relays;
+}
+
+pp::ExtArea OwnCards::ExtLocked(const std::vector<AccountCardDevice>& devices, const std::string& self,
+                                const std::optional<AccountCard>& newest,
+                                const std::vector<AccountCardRelay>& relays) const {
+  pp::ExtArea ext = newest ? newest->ext : pp::ExtArea{};
+  const bool master = !devices.empty() && devices.front().peer_id == self;
+  if (!relay_entries_ || (newest && !master)) {
+    return ext;
+  }
+  std::vector<AmpRelay> amp_relays;
+  for (const AmpRelay& relay : relay_entries_->amp_relays) {
+    if (std::none_of(relays.begin(), relays.end(),
+                     [&relay](const AccountCardRelay& r) { return r.relay_id == relay.relay_id; })) {
+      amp_relays.push_back(relay);
+    }
+  }
+  // Each step keeps the area as it was when it is refused (the area full): the card still issues, without that entry.
+  if (auto with = WithAmpRelays(ext, amp_relays)) {
+    ext = std::move(with.value());
+  } else {
+    log().warning << "own card: " << with.error().message;
+  }
+  if (auto with = WithDeliveryMode(ext, relay_entries_->delivery)) {
+    ext = std::move(with.value());
+  } else {
+    log().warning << "own card: " << with.error().message;
+  }
+  if (auto with = WithOwnedRelays(ext, relay_entries_->owned_relays)) {
+    ext = std::move(with.value());
+  } else {
+    log().warning << "own card: " << with.error().message;
+  }
+  return ext;
 }
 
 bool OwnCards::VerifiedLocked(const AccountCard& base, const int64_t now_ms) {
@@ -190,7 +240,7 @@ Roe<AccountCard> OwnCards::IssueLocked(const std::optional<AccountCard>& base, C
   }
   if (base && SameKeys(base->keys, *keys) && base->nickname == content.nickname && base->devices == content.devices &&
       base->relays == content.relays && base->initiation_floor == content.initiation_floor &&
-      VerifiedLocked(*base, now_ms)) {
+      base->ext == content.ext && VerifiedLocked(*base, now_ms)) {
     return *base; // it says it all: the card stands
   }
   // Newer than any card of the account this device knows (or knew before a restore: the floor), whatever its
@@ -207,7 +257,8 @@ Roe<AccountCard> OwnCards::IssueLocked(const std::optional<AccountCard>& base, C
                                                  .devices = std::move(content.devices),
                                                  .relays = std::move(content.relays),
                                                  .initiation_floor = content.initiation_floor,
-                                                 .issued_at = issued_at},
+                                                 .issued_at = issued_at,
+                                                 .ext = std::move(content.ext)},
                                      [this](const ByteVector& bytes) { return identity_.SignBytes(bytes); });
   if (!signed_card) {
     return signed_card.error();
@@ -286,6 +337,7 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
     intent_done = !identity->card_intent.empty();
     // The stepped card's relays went with the step: this device's own (pinned) relays take their place.
     std::vector<AccountCardRelay> relays = stepped ? relays_ : RelaysLocked(devices, self->peer_id, *newest);
+    pp::ExtArea ext = ExtLocked(devices, self->peer_id, *newest, relays);
     // A device joining takes the account's nickname and floor from the list it joins (the link carries neither,
     // M027); any other device's are its identity's (kept up to date from the newest card, Learn).
     return IssueLocked(
@@ -294,6 +346,7 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
                     .nickname = joined ? (*newest)->nickname : identity->nickname,
                     .relays = std::move(relays),
                     .initiation_floor = joined ? (*newest)->initiation_floor : identity->initiation_floor,
+                    .ext = std::move(ext),
                     .account_id = identity->account_id},
         now_ms, issued);
   }();
@@ -561,13 +614,14 @@ Roe<AccountCard> OwnCards::Learn(const AccountCard& card, const int64_t now_ms) 
         }
       }
     }
-    // The nickname, relays and floor are the account's: the newest card's stand (the master's next Card() brings
+    // The nickname, relays, floor and extension area are the account's: the newest card's stand (the master's next Card() brings
     // the relays to its own).
     return IssueLocked(newest_card,
                        CardContent{.devices = std::move(devices),
                                    .nickname = newest_card.nickname,
                                    .relays = newest_card.relays,
                                    .initiation_floor = newest_card.initiation_floor,
+                                   .ext = newest_card.ext,
                                    .account_id = identity->account_id},
                        now_ms, issued);
   }();
@@ -697,11 +751,13 @@ Roe<AccountCard> OwnCards::ChangeList(const std::string& peer_id, const bool mak
       devices.erase(target);
     }
     std::vector<AccountCardRelay> relays = RelaysLocked(devices, self->peer_id, *newest);
+    pp::ExtArea ext = ExtLocked(devices, self->peer_id, *newest, relays);
     return IssueLocked(*newest,
                        CardContent{.devices = std::move(devices),
                                    .nickname = (*newest)->nickname,
                                    .relays = std::move(relays),
-                                   .initiation_floor = (*newest)->initiation_floor},
+                                   .initiation_floor = (*newest)->initiation_floor,
+                                   .ext = std::move(ext)},
                        now_ms, issued);
   }();
   if (card && issued && on_changed_) {

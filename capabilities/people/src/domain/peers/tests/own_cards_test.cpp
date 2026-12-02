@@ -5,6 +5,8 @@
 #include "foundation/crypto/CryptoUtil.h"
 #include "foundation/crypto/HybridKem.h"
 
+#include "lib/people/AmpRelays.h"
+#include "lib/people/OwnedRelays.h"
 #include "lib/people/tests/TestAccount.h"
 
 #include <gtest/gtest.h>
@@ -325,6 +327,46 @@ TEST_F(OwnCardsTest, ALinkedDeviceKeepsTheMastersRelaysAndTheFloorIsTheAccounts)
   ASSERT_TRUE(phone.own->Learn(priced, kNow + 60));
   EXPECT_EQ(phone.identity.Get().value().initiation_floor, 300) << "the account's price, on every device";
   EXPECT_EQ(phone.own->Card(kNow + 70).value(), priced);
+}
+
+// CARD_ENTRIES.md: the node-relay entries ride the card's extension area, the master's like its relays; a linked
+// device keeps the newest card's.
+TEST_F(OwnCardsTest, TheMastersRelayEntriesRideTheExtensionArea) {
+  Device phone(dir_ / "phone");
+  Device laptop(dir_ / "laptop");
+  phone.own->SetRelays(Relays({"https://a.example/api/relay"})); // relay id 0x20
+  const AccountCard joined = LinkLaptop(phone, laptop, kNow);
+  EXPECT_TRUE(joined.ext.empty()) << "nothing set: no entry";
+
+  OwnCards::RelayEntries entries{
+      .amp_relays = {{.relay_id = test::RelayIdOf(0x20)},
+                     {.relay_id = test::RelayIdOf(0x51), .hints = {"/ip4/10.0.0.2/udp/4001/quic-v1"}}},
+      .delivery = DeliveryMode::All,
+      .owned_relays = {test::RelayIdOf(0x51)}};
+  EXPECT_TRUE(phone.own->SetRelayEntries(entries).value());
+  EXPECT_FALSE(phone.own->SetRelayEntries(entries).value()) << "the same: no change";
+  const AccountCard card = phone.own->Card(kNow + 40).value();
+  EXPECT_GT(card.issued_at, joined.issued_at);
+  EXPECT_TRUE(VerifyAccountCard(card, kNow + 40));
+  const std::vector<AmpRelay> amp = ReadAmpRelays(card.ext).value();
+  ASSERT_EQ(amp.size(), 1u) << "one also among the card's relays is left out";
+  EXPECT_EQ(amp[0], entries.amp_relays[1]);
+  EXPECT_EQ(ReadDeliveryMode(card.ext), DeliveryMode::All);
+  EXPECT_EQ(ReadOwnedRelays(card.ext).value(), entries.owned_relays);
+  EXPECT_EQ(phone.own->Card(kNow + 50).value(), card) << "nothing changed";
+
+  laptop.own->SetRelayEntries({});
+  ASSERT_TRUE(laptop.own->Learn(card, kNow + 60));
+  EXPECT_EQ(laptop.own->Card(kNow + 70).value(), card) << "the laptop is not the master: the newest card's entries";
+
+  phone.own->SetRelayEntries({.owned_relays = {test::RelayIdOf(0x51)}});
+  const AccountCard first = phone.own->Card(kNow + 80).value();
+  EXPECT_TRUE(ReadAmpRelays(first.ext).value().empty());
+  EXPECT_EQ(ReadDeliveryMode(first.ext), DeliveryMode::First);
+  EXPECT_EQ(first.ext.Find(kDeliveryEntryType), nullptr) << "first: no entry";
+
+  EXPECT_FALSE(phone.own->SetRelayEntries({.owned_relays = {test::RelayIdOf(0x51), test::RelayIdOf(0x51)}}))
+      << "a relay twice";
 }
 
 // profile.db 6 → 7 kept our version 2 card in the version 3 shape, its signature over the old bytes: the first card
