@@ -7,6 +7,7 @@
 #include "lib/net/IPushDeviceClient.h"
 #include "lib/net/RelayApiSignPayload.h"
 #include "lib/net/OrgBackendClients.h"
+#include "lib/net/RelayRegistrationClient.h"
 
 #include <functional>
 #include <atomic>
@@ -124,26 +125,14 @@ private:
 };
 
 /**
- * The error for a register/start or register/finish answered `status_code` (not 2xx): a 4xx but 408 / 429 is the
- * server refusing the registration (Network HttpRejected: sending it again will not help), anything else HttpError.
- * `step` is "start" or "finish"; the message keeps its old words.
+ * Registering with a relay over HTTPS: RelayRegistrationClient on an HttpRelayTransport, plus the Brief LLM token's
+ * renewal (the org's relay, MR006), which only HTTPS carries. With no base URL every call is refused as before.
  */
-Error RegistrationHttpStatusError(const std::string& step, long status_code);
-
-class HttpRegistrationClient : public IRegistrationClient {
+class HttpRegistrationClient : public RelayRegistrationClient {
 public:
   /** `public_only` as HttpPushDeviceClient's. */
   explicit HttpRegistrationClient(std::string base_url, bool public_only = false);
   std::string BaseUrl() const override { return base_url_; }
-  /** Who register/finish, the profile and the revoke are signed for (the relay's pin, MR007). */
-  void SetAudience(std::shared_ptr<IRelayAudience> audience) { audience_ = std::move(audience); }
-  IRelayAudience* Audience() const override { return audience_.get(); }
-  /**
-   * Whether this relay's `llm_token` is kept (default yes). The Brief LLM token is the org's (multi-relay MR006):
-   * a relay other than the org's answers with a token its own gateway takes, not the org's, so it is left out.
-   */
-  void SetTakesBriefLlmKey(bool takes) { takes_llm_key_.store(takes, std::memory_order_relaxed); }
-  bool TakesBriefLlmKey() const override { return takes_llm_key_.load(std::memory_order_relaxed); }
   Roe<RegistrationStartResult> StartRegistration(const std::string& public_key_b64, const std::string& nickname,
                                                  const std::string& kem_public_key_b64 = "",
                                                  const std::string& peer_id = "",
@@ -171,9 +160,6 @@ private:
   std::string LlmTokenUrl() const;
   std::string base_url_;
   bool public_only_ = false;
-  std::shared_ptr<IRelayAudience> audience_;
-  /** Set on the owner's thread, read by a registration on a worker. */
-  std::atomic<bool> takes_llm_key_{true};
   mutable std::mutex llm_token_url_mutex_;
   std::string llm_token_url_;
 };

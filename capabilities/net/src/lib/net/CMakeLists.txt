@@ -15,6 +15,9 @@ pp_browser_add_lib_library(pp_lib_net
     RelayBlobSignPayload.cpp
     RelayAudience.cpp
     RelayIdentity.cpp
+    RelayLink.cpp
+    RelayRegistrationClient.cpp
+    HttpRelayTransport.cpp
     RelayInboxCursor.cpp
     RelayPins.cpp
     RemoteSwitches.cpp

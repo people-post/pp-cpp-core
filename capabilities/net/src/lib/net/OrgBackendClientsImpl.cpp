@@ -9,6 +9,7 @@
 #include "common/ValueJson.h"
 #include "lib/net/HttpBlobClient.h"
 #include "lib/net/HttpClient.h"
+#include "lib/net/HttpRelayTransport.h"
 #include "lib/net/RelayApiSignPayload.h"
 #include "foundation/error/AppError.h"
 #include "common/directory/DirectoryJson.h"
@@ -32,16 +33,9 @@ HttpPushDeviceClient::HttpPushDeviceClient(std::string base_url, const bool publ
 
 namespace {
 
-/** A refused registry or device call: the audience's codes (MR007) typed, the rest by status as before. */
+/** A refused registry or device call (RegistryRefusal). */
 Error RegistryRefusal(IRelayAudience* audience, const std::string& action, const HttpResponse& response) {
-  if (auto typed = NoteRelayRefusal(audience, response.status_code, response.body)) {
-    return *typed;
-  }
-  const std::string code = RelayRefusalCode(response.body);
-  if (response.status_code == 409 && (code == "registration_mismatch" || code == "binding_mismatch")) {
-    return AppError::Auth(Err::Auth::ScopeMismatch, action + ": " + code);
-  }
-  return Error(action + " failed with status " + std::to_string(response.status_code));
+  return pbr::RegistryRefusal(audience, action, response.status_code, response.body);
 }
 
 } // namespace
@@ -457,14 +451,10 @@ Roe<std::vector<mesh::MeshNodeHit>> HttpDirectoryClient::ListMeshNodes() {
   return MeshNodeHitsFromDirectoryJson(response.value().body);
 }
 
-Error RegistrationHttpStatusError(const std::string& step, const long status_code) {
-  const bool refused = status_code >= 400 && status_code < 500 && status_code != 408 && status_code != 429;
-  return AppError::Network(refused ? Err::Network::HttpRejected : Err::Network::HttpError,
-                           "Registration " + step + " failed with status " + std::to_string(status_code));
-}
-
 HttpRegistrationClient::HttpRegistrationClient(std::string base_url, const bool public_only)
-    : base_url_(std::move(base_url)), public_only_(public_only) {}
+    : RelayRegistrationClient(std::make_shared<HttpRelayTransport>(base_url, public_only)),
+      base_url_(std::move(base_url)),
+      public_only_(public_only) {}
 
 Roe<RegistrationStartResult> HttpRegistrationClient::StartRegistration(
     const std::string& public_key_b64, const std::string& nickname, const std::string& kem_public_key_b64,
@@ -472,47 +462,8 @@ Roe<RegistrationStartResult> HttpRegistrationClient::StartRegistration(
   if (base_url_.empty()) {
     return Error("Registration base_url not configured");
   }
-  Object body;
-  body.set("public_key", public_key_b64);
-  body.set("nickname", nickname);
-  body.set("kem_public_key_b64", kem_public_key_b64);
-  if (kem_public_key_b64.empty()) {
-    return Error("kem_public_key_b64 is required");
-  }
-  if (!peer_id.empty()) {
-    body.set("peer_id", peer_id);
-  }
-  if (!multiaddrs.empty()) {
-    std::vector<Value> addrs;
-    addrs.reserve(multiaddrs.size());
-    for (const std::string& ma : multiaddrs) {
-      addrs.push_back(Value(ma));
-    }
-    body.set("multiaddrs", ArrayValue(std::move(addrs)));
-  }
-  ApplyRegistrationPublishOpts(body, publish);
-  const auto response = HttpClient::Post(base_url_ + "/v1/register/start", DumpJson(body),
-                                         WithRelayClientHeader({{"Content-Type", "application/json"}}),
-                                         kMaxHttpClientBodyBytes, {}, public_only_);
-  if (!response) {
-    return response.error();
-  }
-  if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    return RegistrationHttpStatusError("start", response.value().status_code);
-  }
-
-  auto root = TryParseObject(response.value().body);
-  auto challenge = root ? root->getString("challenge") : std::nullopt;
-  if (!challenge) {
-    return Error("Invalid registration start JSON");
-  }
-
-  RegistrationStartResult result;
-  result.challenge = *challenge;
-  if (auto expires = root->getString("expires_at")) {
-    result.expires_at = *expires;
-  }
-  return result;
+  return RelayRegistrationClient::StartRegistration(public_key_b64, nickname, kem_public_key_b64, peer_id, multiaddrs,
+                                                    publish);
 }
 
 Roe<RegistrationResult> HttpRegistrationClient::FinishRegistration(
@@ -522,72 +473,8 @@ Roe<RegistrationResult> HttpRegistrationClient::FinishRegistration(
   if (base_url_.empty()) {
     return Error("Registration base_url not configured");
   }
-  Object body;
-  body.set("challenge", challenge);
-  body.set("public_key", public_key_b64);
-  body.set("nickname", nickname);
-  PutSignedRelayCommand(body, signed_finish);
-  body.set("kem_public_key_b64", kem_public_key_b64);
-  if (!kem_binding_b64.empty()) {
-    body.set("kem_binding_b64", kem_binding_b64); // KEM binding v2 (SIGNED_FORMATS § 2.3)
-  }
-  if (kem_public_key_b64.empty()) {
-    return Error("kem_public_key_b64 is required");
-  }
-  if (!peer_id.empty()) {
-    body.set("peer_id", peer_id);
-  }
-  if (!multiaddrs.empty()) {
-    std::vector<Value> addrs;
-    addrs.reserve(multiaddrs.size());
-    for (const std::string& ma : multiaddrs) {
-      addrs.push_back(Value(ma));
-    }
-    body.set("multiaddrs", ArrayValue(std::move(addrs)));
-  }
-  ApplyRegistrationPublishOpts(body, publish);
-  if (publish.account_card) {
-    body.set("account_card", *publish.account_card);
-  }
-  const auto response = HttpClient::Post(base_url_ + "/v1/register/finish", DumpJson(body),
-                                         WithRelayClientHeader({{"Content-Type", "application/json"}}),
-                                         kMaxHttpClientBodyBytes, {}, public_only_);
-  if (!response) {
-    return response.error();
-  }
-  if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    // A refusal the relay names (wrong_audience: the pin is checked again) first; else refused or not by status.
-    if (auto typed = NoteRelayRefusal(audience_.get(), response.value().status_code, response.value().body)) {
-      return *typed;
-    }
-    return RegistrationHttpStatusError("finish", response.value().status_code);
-  }
-
-  auto root = TryParseObject(response.value().body);
-  RegistrationResult result{.success = true};
-  if (root) {
-    if (auto success = root->getIf<bool>("success")) {
-      result.success = *success;
-    }
-    if (auto account_id = root->getString("account_id")) {
-      result.account_id = *account_id;
-    }
-    if (auto message = root->getString("message")) {
-      result.message = *message;
-    }
-    // The org's token only (MR006); the legacy `llm_api_key` beside it is not read (relay 1.0 removes it, RC018).
-    if (auto llm_token = root->getString("llm_token"); llm_token && takes_llm_key_.load(std::memory_order_relaxed)) {
-      result.llm_token = *llm_token;
-      result.llm_token_expires_at = root->getString("llm_token_expires_at").value_or("");
-    }
-    if (auto expires_at = root->getString("expires_at")) {
-      result.expires_at = *expires_at;
-    }
-    result.registration_id = root->getString("registration_id").value_or("");
-    result.account_card_status = root->getString("account_card_status").value_or("");
-    result.kem_bound = root->getIf<bool>("kem_bound").value_or(false);
-  }
-  return result;
+  return RelayRegistrationClient::FinishRegistration(challenge, public_key_b64, nickname, signed_finish,
+                                                     kem_public_key_b64, kem_binding_b64, peer_id, multiaddrs, publish);
 }
 
 Roe<RegistrationResult> HttpRegistrationClient::UpdateNickname(const std::string& new_nickname,
@@ -596,20 +483,7 @@ Roe<RegistrationResult> HttpRegistrationClient::UpdateNickname(const std::string
   if (base_url_.empty()) {
     return Error("Registration base_url not configured");
   }
-  Object body;
-  body.set("account_id", account_id);
-  body.set("nickname", new_nickname);
-  PutSignedRelayCommand(body, signed_update);
-  const auto response = HttpClient::Post(base_url_ + "/v1/profile/nickname", DumpJson(body),
-                                         WithRelayClientHeader({{"Content-Type", "application/json"}}),
-                                         kMaxHttpClientBodyBytes, {}, public_only_);
-  if (!response) {
-    return response.error();
-  }
-  if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    return RegistryRefusal(audience_.get(), "Nickname update", response.value());
-  }
-  return RegistrationResult{.success = true, .message = "Nickname updated"};
+  return RelayRegistrationClient::UpdateNickname(new_nickname, signed_update, account_id);
 }
 
 Roe<void> HttpRegistrationClient::RevokeRegistration(const std::string& account_id, const std::string& registration_id,
@@ -617,21 +491,7 @@ Roe<void> HttpRegistrationClient::RevokeRegistration(const std::string& account_
   if (base_url_.empty()) {
     return Error("Registration base_url not configured");
   }
-  Object body;
-  body.set("account_id", account_id);
-  body.set("registration_id", registration_id);
-  PutSignedRelayCommand(body, signed_revoke);
-  // Called on the way into a profile reset: keep a stuck network from holding the UI for long.
-  const auto response = HttpClient::Post(
-      base_url_ + "/v1/register/revoke", DumpJson(body), WithRelayClientHeader({{"Content-Type", "application/json"}}),
-      kMaxHttpClientBodyBytes, HttpTimeout{.total_s = 10, .connect_s = 5}, public_only_);
-  if (!response) {
-    return response.error();
-  }
-  if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    return RegistryRefusal(audience_.get(), "Registration revoke", response.value());
-  }
-  return {};
+  return RelayRegistrationClient::RevokeRegistration(account_id, registration_id, signed_revoke);
 }
 
 void HttpRegistrationClient::SetLlmTokenUrl(std::string url) {
@@ -664,7 +524,7 @@ Roe<LlmTokenRenewal> HttpRegistrationClient::RenewLlmToken(const std::string& ac
     return response.error();
   }
   if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    return RegistryRefusal(audience_.get(), "LLM token renew", response.value());
+    return RegistryRefusal(Audience(), "LLM token renew", response.value());
   }
   auto root = TryParseObject(response.value().body);
   auto token = root ? root->getString("llm_token") : std::nullopt;
