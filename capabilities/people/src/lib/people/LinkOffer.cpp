@@ -1,6 +1,7 @@
 #include "lib/people/LinkOffer.h"
 
 #include "common/PbrCompat.h"
+#include "common/Utilities.h"
 
 namespace pbr {
 
@@ -18,15 +19,16 @@ Roe<LinkOffer::Shown> LinkOffer::Begin(const int64_t now_ms) {
   keys_ = std::move(*keys);
   offer_ = std::move(*offer);
   expires_at_ms_ = now_ms + kLinkWindowMs;
+  live_until_mono_ms_ = MonoNowLocked() + kLinkWindowMs;
   return Shown{.offer = offer_,
                .text = LinkPayloadText(kLinkOfferTextPrefix, offer_),
                .code = LinkConfirmationCode(offer_),
                .expires_at_ms = expires_at_ms_};
 }
 
-std::optional<LinkOffer::Shown> LinkOffer::Current(const int64_t now_ms) {
+std::optional<LinkOffer::Shown> LinkOffer::Current() {
   std::lock_guard lock(mutex_);
-  if (!LiveLocked(now_ms)) {
+  if (!LiveLocked()) {
     return std::nullopt;
   }
   return Shown{.offer = offer_,
@@ -37,7 +39,7 @@ std::optional<LinkOffer::Shown> LinkOffer::Current(const int64_t now_ms) {
 
 Roe<LinkBundle> LinkOffer::Open(const std::span<const uint8_t> reply, const int64_t now_ms) {
   std::lock_guard lock(mutex_);
-  if (!LiveLocked(now_ms)) {
+  if (!LiveLocked()) {
     return MakeLinkError(LinkError::Expired, "link: no one-time key (gone, or its 15 minutes passed)");
   }
   return OpenLinkReply(offer_, keys_, reply, now_ms);
@@ -52,13 +54,23 @@ void LinkOffer::ForgetLocked() {
   keys_.Wipe();
   offer_.clear();
   expires_at_ms_ = 0;
+  live_until_mono_ms_ = 0;
 }
 
-bool LinkOffer::LiveLocked(const int64_t now_ms) {
+void LinkOffer::SetMonotonicClockForTest(std::function<int64_t()> clock) {
+  std::lock_guard lock(mutex_);
+  mono_clock_ = std::move(clock);
+}
+
+int64_t LinkOffer::MonoNowLocked() const {
+  return mono_clock_ ? mono_clock_() : util::MonotonicNowMs();
+}
+
+bool LinkOffer::LiveLocked() {
   if (keys_.empty()) {
     return false;
   }
-  if (now_ms >= expires_at_ms_) {
+  if (MonoNowLocked() >= live_until_mono_ms_) {
     ForgetLocked();
     return false;
   }
