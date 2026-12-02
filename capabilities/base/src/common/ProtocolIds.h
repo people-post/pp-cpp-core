@@ -17,6 +17,8 @@ inline constexpr const char* kRpcHistoryProtocolId = "/pp/rpc/history/1.0.0";
 inline constexpr const char* kRpcPeerAnnounceProtocolId = "/pp/rpc/peer-announce/1.0.0";
 /** rpc-kind live broadcast ticket + ladder control (Spine F). */
 inline constexpr const char* kRpcBroadcastProtocolId = "/pp/rpc/broadcast/1.0.0";
+/** rpc-kind relay protocol's Amp binding (pp-specs contracts/relay/AMP.md): a node relay's calls and `watch`. */
+inline constexpr const char* kRpcRelayProtocolId = "/pp/rpc/relay/1.0.0";
 /** blob-kind peer-direct attachment blobs (R019). */
 inline constexpr const char* kBlobProtocolId = "/pp/blob/1.0.0";
 /** realtime-kind call media (domain/call_media). */
