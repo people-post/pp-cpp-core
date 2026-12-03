@@ -164,7 +164,7 @@ check_absent "ai must not include messaging/PeopleDiscoveryBlocks.h (use common/
 check_absent "ai must not include base/net/ (use common/net/HttpTransport + feature wiring)" \
   '#include "lib/net/' src/lib/ai
 check_absent "messaging must not include people/MeshHopPolicy.h (use mesh/types/MeshHopTypes.h)" \
-  '#include "lib/people/MeshHopPolicy.h"' src/lib/messaging
+  '#include "core/people/MeshHopPolicy.h"' src/lib/messaging
 check_absent "net must not include base/messaging/RelayStreamKey.h (use common/chat/)" \
   '#include "base/messaging/RelayStreamKey.h"' src/lib/net
 check_absent "net must not include messaging/RelayStreamKey.h (use common/chat/)" \
@@ -251,7 +251,7 @@ do
   fi
 done
 
-# net's certificate folder (pp_lib_net_certificate) is network-free: an offline signer links it (pp-ledger-apps'
+# net's certificate folder (pp_core_net_cert) is network-free: an offline signer links it (pp-ledger-apps'
 # Signer). Its links are checked at configure (cmake/PpLinkClosure.cmake); its includes here: of lib/net/ only itself,
 # no curl, TLS, socket or curl-error header.
 while IFS= read -r tree; do

@@ -53,16 +53,19 @@ ALLOWLIST = Path(__file__).with_name("capability_edges_allowlist.txt")
 
 # Capability → its paths under src/ (the longest matching prefix wins). DESIGN § Capabilities in the tree.
 GROUPS: dict[str, list[str]] = {
-    # Mechanisms every capability uses (runtime core and crypto leave for pp-cpp-common / pp-cpp-crypto, P2).
-    "base": ["common", "foundation"],
-    # The product base the apps use (CR015, CR028): the build's identity, the platform core, the data layout.
-    "product": ["foundation/data", "foundation/platform", "foundation/i18n", "foundation/product"],
+    # src/core/<module>/ (CS005). The longest prefix wins, so core/types is base, not a shorter core/.
+    "base": [
+        "core/types", "core/base", "core/error", "core/runtime", "core/diagnostics",
+        "core/sockets", "core/tls", "core/crypto",
+    ],
+    # The product base the apps use (CR015, CR028): paths, profiles, the build's identity, platform hooks.
+    "product": ["core/product"],
     # Identity (CR008): keys, cards, contacts, devices, the locker format.
-    "people": ["lib/people", "domain/peers", "common/directory"],
+    "people": ["core/people"],
     # The backend client (CR008): registration, directory, blobs, push. Deployment-specific.
-    "net": ["lib/net", "domain/registration"],
+    "net": ["core/net"],
     # Node services: what a node hosts, its DHT and directory config, its own directory row (CR017).
-    "node": ["domain/node"],
+    "node": ["core/node"],
 }
 
 # What each capability may include besides itself (pp-browser projects/capability-repos DESIGN § Target).
@@ -154,7 +157,7 @@ def count_edges_under(base: Path, edges: Counter, sites: dict[tuple[str, str], l
 
 
 TARGET_DEF = re.compile(
-    r"\b(?:pp_browser_add_\w+_library|add_library|add_executable)\(\s*([A-Za-z0-9_\-]+)")
+    r"\b(?:pp_core_add_\w+_library|add_library|add_executable)\(\s*([A-Za-z0-9_\-]+)")
 TARGET_NAME = re.compile(r"\b(pp[_-][A-Za-z0-9_\-]+)")
 QUOTED = re.compile(r'"[^"]*"')
 # Convenience bundles (src/CMakeLists.txt, src/lib/CMakeLists.txt): everything below the app, so the app's.
@@ -268,7 +271,7 @@ def standalone_mismatches() -> list[str]:
     table = {m.group(1): set(m.group(2).replace('""', "").split())
              for m in STANDALONE_BELOW.finditer(STANDALONE.read_text())}
     out = []
-    folders = sorted(folder.name for folder in CAPABILITIES.iterdir() if (folder / "src").is_dir())
+    folders = ["base", "product", "people", "net", "node"]
     for name in folders:
         if name not in table:
             out.append(f"{name}: no PP_CAPABILITY_BELOW_{name}")

@@ -1,0 +1,1 @@
+pp_core_add_base_folder_tests(pp_core_sockets pp_core_sockets_test LINK_LIBS Threads::Threads)

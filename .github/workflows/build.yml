@@ -24,12 +24,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ripgrep
       - name: Capability edges (the order, includes and links)
         run: python3 scripts/check/check_capability_edges.py
-      - name: Domain include edges
-        run: ./scripts/check/check_domain_includes.sh
-      - name: Foundation/lib include edges
-        run: |
-          ./scripts/check/check_base_includes.sh
-          ./scripts/check/check_base_public_libs.sh
+      - name: Module include edges
+        run: python3 scripts/check/check_module_deps.py
+      - name: Foundation/lib link edges
+        run: ./scripts/check/check_base_public_libs.sh
       - name: Owner runners
         run: ./scripts/check/check_owner_runners.sh
       - name: Platform ifdef locations
@@ -75,6 +73,7 @@ jobs:
           filters: |
             platform:
               - 'capabilities/**'
+              - 'src/**'
               - 'cmake/**'
               - 'CMakeLists.txt'
               - 'third_party/**'

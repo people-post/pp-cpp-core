@@ -6,7 +6,7 @@
 #   pp_assert_network_free(<target> [REASON <text>])
 #     fails configure when <target> links any network code: curl, TLS, sockets, the Amp links, the mesh host or a
 #     ledger client (the mesh's value types, pp_mesh_types, are not network code). An offline signer links only such
-#     targets (pp-ledger-apps AD005); pp_lib_net_certificate is one.
+#     targets (pp-ledger-apps AD005); pp_core_net_cert is one.
 include_guard(GLOBAL)
 
 function(_pp_link_names value out)

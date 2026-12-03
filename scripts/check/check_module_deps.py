@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Module include edges for src/core (cpp-source-layout CS001, CS003).
+
+A module may include itself and the modules below it. people/types includes only
+types/ headers and the libraries' vocabulary. Nothing outside a module's hub/
+includes that hub/. The allowlist only shrinks.
+
+  python3 scripts/check/check_module_deps.py
+  python3 scripts/check/check_module_deps.py --list
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "src" / "core"
+
+# Later modules may include earlier ones. product sits beside people (CS004).
+ORDER = (
+    "types",
+    "base",
+    "error",
+    "sockets",
+    "diagnostics",
+    "runtime",
+    "tls",
+    "crypto",
+    "people",
+    "product",
+    "net",
+    "node",
+)
+RANK = {name: index for index, name in enumerate(ORDER)}
+# product may not include people, and people may not include product.
+BESIDE = {("people", "product"), ("product", "people")}
+
+INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
+SOURCE = {".h", ".hpp", ".cpp", ".cc", ".mm"}
+
+
+def module_of(rel: str) -> str | None:
+    head = rel.split("/", 1)[0]
+    return head if head in RANK else None
+
+
+def main() -> int:
+    edges: dict[tuple[str, str], list[str]] = {}
+    types_leaks: list[str] = []
+    hub_leaks: list[str] = []
+    for path in sorted(SRC.rglob("*")):
+        if path.suffix not in SOURCE:
+            continue
+        rel = path.relative_to(SRC).as_posix()
+        source = module_of(rel)
+        if source is None:
+            continue
+        in_types = "/types/" in f"/{rel}" or rel.startswith(f"{source}/types/")
+        in_hub = "/hub/" in f"/{rel}"
+        for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+            match = INCLUDE.match(line)
+            if not match:
+                continue
+            include = match.group(1)
+            if include.startswith("core/"):
+                target = module_of(include[len("core/") :])
+                where = f"{path.relative_to(ROOT).as_posix()}:{number}: {include}"
+                if target and target != source:
+                    edges.setdefault((source, target), []).append(where)
+                # SecretText is the value that cannot be logged (CS004 puts Secret in base/).
+                # LocalIdentity embeds it, and net reads that header without the people library.
+                secret_in_identity = (
+                    include == "core/base/Secret.h" and rel == "people/types/IdentityTypes.h"
+                )
+                if (
+                    in_types
+                    and "/tests/" not in rel
+                    and target
+                    and target != "types"
+                    and not secret_in_identity
+                    and not (source != "types" and include.startswith(f"core/{source}/types/"))
+                ):
+                    types_leaks.append(where)
+                if "/hub/" in include and not in_hub:
+                    hub_leaks.append(where)
+    if "--list" in sys.argv:
+        for (source, target), sites in sorted(edges.items()):
+            print(f"{source} -> {target} {len(sites)}")
+        return 0
+
+    failed = False
+    for (source, target), sites in sorted(edges.items()):
+        if (source, target) in BESIDE or RANK[target] >= RANK[source]:
+            failed = True
+            print(f"FAIL: {source} -> {target} ({len(sites)} includes); a module includes only what is below it:")
+            for site in sites:
+                print(f"  {site}")
+    for site in types_leaks:
+        failed = True
+        print(f"FAIL: types/ includes an implementation header: {site}")
+    for site in hub_leaks:
+        failed = True
+        print(f"FAIL: hub/ included from outside hub/: {site}")
+    if failed:
+        return 1
+    print(f"module deps: ok ({sum(len(v) for v in edges.values())} cross-module includes)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

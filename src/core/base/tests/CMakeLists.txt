@@ -1,0 +1,2 @@
+include(PpCoreBase)
+pp_core_add_base_folder_tests(pp_core_base pp_core_base_test)

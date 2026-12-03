@@ -1,0 +1,10 @@
+# The crypto tests, and the signed-format vectors they read from pp-specs at its pinned tag
+# (PP_SPECS_VECTORS_DIR, cmake/PpSpecs.cmake). pp-cpp-crypto v2.0.0 keeps no alg-id vector copy of its own.
+pp_core_add_foundation_folder_tests(
+  pp_core_crypto
+  pp_core_crypto_test
+  PRIVATE_DEFINITIONS
+    PP_EXT_AREA_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/ext_area_vectors.json"
+    PP_ALG_ID_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/alg_id_vectors.json"
+    PP_KEM_BINDING_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/kem_binding_vectors.json"
+    PP_LINK_HANDSHAKE_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/link_handshake_vectors.json")

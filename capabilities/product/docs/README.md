@@ -4,13 +4,13 @@ The headless part of the product's base that both apps use identically (capabili
 
 | Folder | Target | Contents |
 |--------|--------|----------|
-| [`src/foundation/product/`](../src/foundation/product/) | `pp_foundation_product` | The build's identity: its version (`AppVersion.h`), the commit and tag (`BuildInfo.h`), the dev-tool switches (`DevTools.h`) |
-| [`src/foundation/platform/`](../src/foundation/platform/) | `pp_product_platform` | The backends a build can run and what is compiled in for them: origins, relay ids, relay certificates, the tester gate, `relay.content_sha256` (`DeploymentProfile.h`, `BackendTable.h`); the platform (`Platform.h`), its paths (`IPathProvider.h`, `DesktopPathProvider.h`), the log defaults; the executable's path, the data-folder lock, process stats, thread names (`os/`) |
-| [`src/foundation/data/`](../src/foundation/data/) | `pp_product_data` | Where the apps keep their files (`AppPaths.h`), the profiles and their manifests, the mesh role, and the config file's sections both apps read (`ConfigSectionsJson.h`: mesh, service endpoints, a custom backend's services) |
+| [`src/foundation/product/`](../src/foundation/product/) | `pp_core_product` | The build's identity: its version (`AppVersion.h`), the commit and tag (`BuildInfo.h`), the dev-tool switches (`DevTools.h`) |
+| [`src/foundation/platform/`](../src/foundation/platform/) | `pp_core_platform` | The backends a build can run and what is compiled in for them: origins, relay ids, relay certificates, the tester gate, `relay.content_sha256` (`DeploymentProfile.h`, `BackendTable.h`); the platform (`Platform.h`), its paths (`IPathProvider.h`, `DesktopPathProvider.h`), the log defaults; the executable's path, the data-folder lock, process stats, thread names (`os/`) |
+| [`src/foundation/data/`](../src/foundation/data/) | `pp_core_product_data` | Where the apps keep their files (`AppPaths.h`), the profiles and their manifests, the mesh role, and the config file's sections both apps read (`ConfigSectionsJson.h`: mesh, service endpoints, a custom backend's services) |
 
 **Not here** (the desktop app's, in [`src/foundation/`](https://github.com/people-post/pp-browser/blob/main/src/foundation/README.md)): its config (`AppConfig`, `Config`, `ConfigJson`), preferences and session, its text catalogs, its name and slug (`ProductBranding.h`), and the platform hooks only the app uses (assets, credentials, the GUI platform). pp-node's config is its own (`apps/node/src/app/node/NodeConfig.h`), read from the same file keys with the same rules.
 
-**Paths:** includes read as before (`"foundation/platform/DeploymentProfile.h"`). Its tests carry the CTest label `capability:product`; the platform ones run headless now, as pp-node's build does.
+**Paths:** includes read as before (`"core/product/DeploymentProfile.h"`). Its tests carry the CTest label `capability:product`; the platform ones run headless now, as pp-node's build does.
 
 **Below it:** the base.
 
