@@ -1,4 +1,5 @@
 include(PpCoreCapability)
+include(PpCoreBase)
 pp_core_capability(people)
 
 add_library(pp_core_people_types STATIC

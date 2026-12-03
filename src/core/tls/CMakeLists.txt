@@ -1,4 +1,5 @@
 include(PpCoreCapability)
+include(PpCoreBase)
 pp_core_capability(base)
 
 # The platform's TLS trust for curl (CR015: a mechanism capabilities need, in the base): iOS verifies the peer

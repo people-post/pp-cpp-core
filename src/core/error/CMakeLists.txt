@@ -1,4 +1,5 @@
 include(PpCoreCapability)
+include(PpCoreBase)
 pp_core_capability(base)
 
 pp_core_add_foundation_library(pp_core_error

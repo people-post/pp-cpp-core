@@ -1,4 +1,5 @@
 include(PpCoreCapability)
+include(PpCoreBase)
 pp_core_capability(base)
 
 # Headless-safe runtime: pp-cpp-common's AppRuntime (worker pool, coordinator, UI mailbox, owner
