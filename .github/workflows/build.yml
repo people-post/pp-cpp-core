@@ -235,6 +235,13 @@ jobs:
           fi
           ctest --test-dir build -C Release -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
 
+      # An app's release build configures with the tests off, and a helper defined only for the tests' sake once broke
+      # it (v1.0.0: pp_core_add_foundation_library unknown). Configure that way too, on Linux.
+      - name: Configure without tests
+        if: runner.os == 'Linux'
+        shell: bash
+        run: cmake -S . -B build-no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_BROWSER_BUILD_TESTS=OFF
+
       - name: ccache stats (post-build)
         if: always()
         shell: bash

@@ -17,6 +17,7 @@ pp_core_add_lib_library(pp_core_net_cert
     pp_core_crypto
     pp_core_people)
 include(PpLinkClosure)
+include(PpCoreBase)
 pp_assert_network_free(pp_core_net_cert REASON "an offline signer links it")
 
 if(PP_BROWSER_BUILD_TESTS)

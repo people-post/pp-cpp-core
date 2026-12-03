@@ -1,4 +1,5 @@
 include(PpCoreCapability)
+include(PpCoreBase)
 pp_core_capability(base)
 
 # Plain TCP sockets (capability-repos CR027): listen, accept, connect to loopback, send, receive, poll. pp-node's status

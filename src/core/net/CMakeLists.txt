@@ -60,6 +60,7 @@ if(PP_BROWSER_BUILD_TESTS)
 endif()
 
 include(PpCoreDomain)
+include(PpCoreBase)
 pp_core_add_domain_library(pp_core_net_registration
   SOURCES
     RegistrationClient.cpp
