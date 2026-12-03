@@ -16,7 +16,7 @@ the order here.
 Usage: scripts/check/check_capability_edges.py [--list | --lib-edges]
   --list       prints every cross-capability edge (includes, then links)
   --lib-edges  prints the src/lib module pairs one may include from the other ("from->to"): different
-               capabilities, in the order (CR013) — what check_base_includes.sh lets lib peers include
+               capabilities, in the order (CR013) — what check_module_deps.py lets modules include
 """
 
 from __future__ import annotations

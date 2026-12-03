@@ -1,8 +1,8 @@
 # people — capability docs
 
-Identity: keys, account cards, contacts, devices and the account locker's format, with the phone book's vocabulary (`common/directory`).
+Identity: keys, account cards, contacts, devices and the account locker's format, with the phone book's vocabulary (`people/types/`).
 
-**Paths** (under this folder; includes read as before, e.g. `"lib/people/…"`): [`src/lib/people/`](../src/lib/people/), [`src/domain/peers/`](../src/domain/peers/), [`src/common/directory/`](../src/common/directory/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt); its tests carry the CTest label `capability:people`.
+**Paths:** [`people/`](../../src/core/people/) (the vocabulary in [`people/types/`](../../src/core/people/types/); the peers' target `pp_core_people_peers` has its tests in [`people/peers/tests/`](../../src/core/people/peers/tests/)), included as `"core/people/…"`. Its targets are in [`CMakeLists.txt`](../../src/core/people/CMakeLists.txt); its tests carry the CTest label `capability:people`.
 
 **Below it:** the base ([capability-repos DESIGN § Target](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DESIGN.md#target), [SRC_LAYOUT § Capabilities (across layers)](https://github.com/people-post/pp-browser/blob/main/docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)).
 
@@ -13,4 +13,4 @@ Identity: keys, account cards, contacts, devices and the account locker's format
 - Projects: [multi-device-account](https://github.com/people-post/pp-browser/tree/main/projects/multi-device-account), [multi-relay](https://github.com/people-post/pp-browser/tree/main/projects/multi-relay)
 - Decisions: [CR008](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr008--identity-is-people-the-backend-client-is-net-pricing-is-part-of-messaging), [CR013](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr013--lib-peers-follow-the-capability-order), [CR022](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr022--capabilities-move-into-capabilitiesname-before-any-repo-split)
 
-This folder holds the capability's own docs and leaves with its code when the capability leaves pp-browser ([CR025](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr025--documentation-lives-with-what-it-describes-pp-specs-public-holds-shared-contracts-vectors-and-cross-repo-programs), [CR005](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr005--move-a-capability-only-when-a-second-app-needs-it)). The contracts and projects above stay where they are until then; shared ones go to pp-specs after release 1.
+These are the capability's own docs; they leave with its code when the capability leaves pp-browser ([CR025](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr025--documentation-lives-with-what-it-describes-pp-specs-public-holds-shared-contracts-vectors-and-cross-repo-programs), [CR005](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr005--move-a-capability-only-when-a-second-app-needs-it)). The contracts and projects above stay where they are until then; shared ones go to pp-specs after release 1.

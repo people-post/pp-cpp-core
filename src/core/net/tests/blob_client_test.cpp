@@ -11,9 +11,9 @@ namespace {
 
 /** The endpoints a config names (relay, directory, registration). */
 struct Endpoints {
-  pp::core::ServiceEndpointConfig relay;
-  pp::core::DirectoryConfig directory;
-  pp::core::ServiceEndpointConfig registration;
+  ServiceEndpointConfig relay;
+  DirectoryConfig directory;
+  ServiceEndpointConfig registration;
 };
 
 TEST(BlobClientTest, MockUploadRelayBlobBytesPresignPutRetain) {

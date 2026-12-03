@@ -34,7 +34,7 @@ namespace {
 
 /** A refused registry or device call (RegistryRefusal). */
 Error RegistryRefusal(IRelayAudience* audience, const std::string& action, const HttpResponse& response) {
-  return pp::core::RegistryRefusal(audience, action, response.status_code, response.body);
+  return RegistryRefusal(audience, action, response.status_code, response.body);
 }
 
 } // namespace

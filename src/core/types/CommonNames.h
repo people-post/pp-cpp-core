@@ -29,7 +29,7 @@
 #include <functional>
 
 // pp-cpp-common's runtime (common/runtime/), declared only: a TU that uses one includes its header,
-// and the names below make `AppRuntime` etc. resolve inside pbr without every TU including the runtime.
+// and the names below make `AppRuntime` etc. resolve inside pp::core without every TU including the runtime.
 namespace pp {
 class AppRuntime;
 struct AppRuntimeConfig;

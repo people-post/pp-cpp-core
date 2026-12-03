@@ -6,11 +6,11 @@ a capability lives in the lowest repo all its users already pin, and these five 
 
 | Capability | What | Used by |
 |------------|------|---------|
-| [`base`](capabilities/base/) | The shared vocabulary and mechanisms: runtime, TLS, errors, diagnostics, crypto formats, identity | everything |
-| [`product`](capabilities/product/docs/README.md) | The headless product base the apps use: backends and what is compiled in for them, paths, profiles, the build's identity | apps only |
-| [`people`](capabilities/people/docs/README.md) | Identity: keys, cards, contacts, devices, the locker format | pp-browser, pp-node, the operator app |
-| [`net`](capabilities/net/docs/README.md) | The backend client: registration, directory, blobs, push; relay certificates and pins | pp-browser, pp-node, the operator app |
-| [`node`](capabilities/node/docs/README.md) | Node services: what a node hosts, its DHT and directory config, its own directory row | pp-browser (its mesh as a node), pp-node |
+| [`base`](docs/capabilities/base.md) | The shared vocabulary and mechanisms: runtime, TLS, errors, diagnostics, crypto formats, identity | everything |
+| [`product`](docs/capabilities/product.md) | The headless product base the apps use: backends and what is compiled in for them, paths, profiles, the build's identity | apps only |
+| [`people`](docs/capabilities/people.md) | Identity: keys, cards, contacts, devices, the locker format | pp-browser, pp-node, the operator app |
+| [`net`](docs/capabilities/net.md) | The backend client: registration, directory, blobs, push; relay certificates and pins | pp-browser, pp-node, the operator app |
+| [`node`](docs/capabilities/node.md) | Node services: what a node hosts, its DHT and directory config, its own directory row | pp-browser (its mesh as a node), pp-node |
 
 The code is `src/core/<module>/` (`"core/<module>/…"`, namespace `pp::core`). Headers sit beside their sources for
 this release; public headers move to `include/core/` module by module after. The order (what each module builds on)
@@ -39,7 +39,7 @@ phones build these through an app. It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-
 
 ## History
 
-The folders came from pp-browser with their history since they moved into `capabilities/` (capability-repos CR022);
+The code came from pp-browser with its history since it moved into `capabilities/` (capability-repos CR022), and is in `src/core/` since v1.0.0;
 their earlier history, under `src/`, is in pp-browser's. The cmake helpers are `pp_core_*`.
 
 ## Releases

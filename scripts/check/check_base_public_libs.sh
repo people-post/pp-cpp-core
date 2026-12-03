@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Guard lib peer CMake PUBLIC_LIBS edges (North Star).
-# Mirrors scripts/check/check_base_includes.sh: a lib peer links another only down the capability order
+# The link side of scripts/check/check_module_deps.py: a lib peer links another only down the capability order
 # (projects/capability-repos CR013); the pairs come from check_capability_edges.py --lib-edges.
 set -euo pipefail
 
