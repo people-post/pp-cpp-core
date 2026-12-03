@@ -19,6 +19,15 @@ function(pp_core_enable_googletest)
     EXCLUDE_FROM_ALL)
 endfunction()
 
+# The one way a test folder comes in (cpp-source-layout CS008): added only with the tests on, so a configure with them
+# off (an app's release and phone builds) never meets a test target. scripts/check/check_test_subdirs.py refuses a bare
+# add_subdirectory(... tests).
+function(pp_add_test_subdirectory dir)
+  if(PP_BROWSER_BUILD_TESTS)
+    add_subdirectory(${dir} ${ARGN})
+  endif()
+endfunction()
+
 # Layer CMakeLists register colocated test dirs; root adds them after libs exist.
 # Base and feature modules may also add tests/ directly from their CMakeLists.
 function(pp_core_register_tests)

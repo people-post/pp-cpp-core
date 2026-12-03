@@ -34,5 +34,5 @@ target_link_libraries(pp_core_diagnostics PRIVATE ZLIB::ZLIB)
 target_link_libraries(pp_core_diagnostics PRIVATE ${CMAKE_DL_LIBS})
 
 if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

@@ -20,9 +20,9 @@ if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_BROWSER_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
       "Minimum macOS version for linked binaries" FORCE)
   endif()
-  project(pp-cpp-core VERSION 1.0.2 LANGUAGES CXX C OBJCXX)
+  project(pp-cpp-core VERSION 1.1.0 LANGUAGES CXX C OBJCXX)
 else()
-  project(pp-cpp-core VERSION 1.0.2 LANGUAGES CXX C)
+  project(pp-cpp-core VERSION 1.1.0 LANGUAGES CXX C)
 endif()
 if(CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
   message(FATAL_ERROR "pp-cpp-core builds on its own on the desktop systems: build ${CMAKE_SYSTEM_NAME} through an app")
@@ -36,8 +36,9 @@ if(MSVC)
   add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>")
 endif()
 
-# Headless: nothing here draws (an app's GUI, and media's devices, are the app's).
-set(PP_BROWSER_HEADLESS ON CACHE BOOL "pp-cpp-core is headless" FORCE)
+# Headless by default: nothing here draws (an app's GUI, and media's devices, are the app's). OFF configures what an
+# app's build adds (the non-headless modules, e.g. people's peers), which CI checks too (cpp-source-layout CS010).
+set(PP_BROWSER_HEADLESS ON CACHE BOOL "pp-cpp-core is headless (OFF: what an app's build adds)")
 # The version an app's build names (capabilities/product); here, for the tests, a placeholder.
 set(PP_BROWSER_VERSION "0.0.0" CACHE STRING "The app's version (an app passes its own)")
 set(PP_CAPABILITIES_DEFAULT "product;node")

@@ -35,7 +35,7 @@ pp_core_add_foundation_library(pp_core_crypto
     sodium)
 
 if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()
 
 # Local dev builds only: bake a profile PIN in so the unlock prompt is skipped on every launch

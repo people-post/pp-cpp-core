@@ -23,7 +23,7 @@ else()
 endif()
 
 if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()
 
 if(PP_BROWSER_HEADLESS)
