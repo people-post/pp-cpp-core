@@ -1,4 +1,4 @@
-#include "core/product/DesktopPathProvider.h"
+#include "core/product/internal/DesktopPathProvider.h"
 
 #include <gtest/gtest.h>
 

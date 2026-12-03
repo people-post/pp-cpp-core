@@ -8,7 +8,7 @@
 #include "core/crypto/MlDsa.h"
 #include "core/crypto/RecoverySeed.h"
 #include "core/people/IdentityStore.h"
-#include "core/people/LinkDeviceExchange.h"
+#include "core/people/internal/LinkDeviceExchange.h"
 #include "core/people/LinkOffer.h"
 
 #include <filesystem>

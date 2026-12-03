@@ -1,4 +1,4 @@
-#include "core/people/LinkDeviceExchange.h"
+#include "core/people/internal/LinkDeviceExchange.h"
 
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoUtil.h"

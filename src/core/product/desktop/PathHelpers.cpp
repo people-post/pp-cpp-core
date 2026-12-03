@@ -1,4 +1,4 @@
-#include "core/product/desktop/PathProviderImpl.h"
+#include "core/product/internal/desktop/PathProviderImpl.h"
 
 #include <cstdlib>
 #include <filesystem>

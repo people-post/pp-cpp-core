@@ -5,7 +5,7 @@
 #include "core/crypto/DataKeyVault.h"
 #include "core/crypto/ProfileSecretsEngine.h"
 #include "core/people/IdentityStore.h"
-#include "core/people/LinkDeviceExchange.h"
+#include "core/people/internal/LinkDeviceExchange.h"
 
 #include "common/Error.h"
 

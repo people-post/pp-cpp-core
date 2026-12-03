@@ -4,7 +4,7 @@
 
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 
-#include "core/tls/OsTlsPlatformCurl.h"
+#include "core/tls/internal/OsTlsPlatformCurl.h"
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>

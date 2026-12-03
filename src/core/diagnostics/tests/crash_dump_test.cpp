@@ -1,4 +1,4 @@
-#include "core/diagnostics/CrashBreadcrumbs.h"
+#include "core/diagnostics/internal/CrashBreadcrumbs.h"
 #include "core/diagnostics/CrashDump.h"
 #include "core/diagnostics/CrashReportEnvelope.h"
 

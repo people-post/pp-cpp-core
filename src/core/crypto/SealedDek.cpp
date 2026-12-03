@@ -1,4 +1,4 @@
-#include "core/crypto/SealedDek.h"
+#include "core/crypto/internal/SealedDek.h"
 
 #include "common/AtomicFileWrite.h"
 #include "core/base/BoundedRead.h"

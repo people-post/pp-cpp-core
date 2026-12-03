@@ -3,7 +3,7 @@
 #include "core/net/RelayAudience.h"
 #include "core/net/certificate/RelayCertificate.h"
 #include "core/net/RelayIdentity.h"
-#include "core/net/RelayPinStore.h"
+#include "core/net/internal/RelayPinStore.h"
 #include "common/Module.h"
 
 #include "core/crypto/RelayId.h"

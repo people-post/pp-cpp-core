@@ -1,6 +1,6 @@
 #if defined(__ANDROID__)
 
-#include "core/tls/OsTlsCaPath.h"
+#include "core/tls/internal/OsTlsCaPath.h"
 
 #include <unistd.h>
 

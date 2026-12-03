@@ -1,6 +1,6 @@
-#include "core/product/ExecutablePath.h"
+#include "core/product/internal/ExecutablePath.h"
 
-#include "core/product/os/OsExecutablePath.h"
+#include "core/product/internal/os/OsExecutablePath.h"
 
 namespace pp::core {
 

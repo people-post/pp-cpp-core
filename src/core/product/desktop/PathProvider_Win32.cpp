@@ -1,9 +1,9 @@
 #if defined(_WIN32)
 
-#include "core/product/desktop/PathProviderImpl.h"
+#include "core/product/internal/desktop/PathProviderImpl.h"
 
 #include "core/product/DeploymentProfile.h"
-#include "core/product/ExecutablePath.h"
+#include "core/product/internal/ExecutablePath.h"
 
 #include <filesystem>
 

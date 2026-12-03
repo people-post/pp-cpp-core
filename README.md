@@ -13,8 +13,9 @@ a capability lives in the lowest repo all its users already pin, and these five 
 | [`node`](docs/capabilities/node.md) | Node services: what a node hosts, its DHT and directory config, its own directory row | pp-browser (its mesh as a node), pp-node |
 
 The code is `src/core/<module>/` (`"core/<module>/…"`, namespace `pp::core`). Headers sit beside their sources for
-this release; public headers move to `include/core/` module by module after. The order (what each module builds on)
-is [`cmake/PpCapabilitiesRoot.cmake`](cmake/PpCapabilitiesRoot.cmake) and the gates
+this release; public headers move to `include/core/` module by module after. A module's `internal/` headers are its
+own: no other module, and no app, includes them (`check_module_deps.py` checks the modules; the path says it to the
+apps). The order (what each module builds on) is [`cmake/PpCapabilitiesRoot.cmake`](cmake/PpCapabilitiesRoot.cmake) and the gates
 [`scripts/check/check_capability_edges.py`](scripts/check/check_capability_edges.py) and
 [`scripts/check/check_module_deps.py`](scripts/check/check_module_deps.py), which CI runs. CTest label
 `capability:<name>`.

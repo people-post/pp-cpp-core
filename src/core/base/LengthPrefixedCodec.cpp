@@ -1,4 +1,4 @@
-#include "core/base/LengthPrefixedCodec.h"
+#include "core/base/internal/LengthPrefixedCodec.h"
 
 #include <cstring>
 

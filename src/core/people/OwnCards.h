@@ -3,7 +3,7 @@
 #include "core/people/types/KeyCard.h"
 #include "core/people/AccountKeyResolver.h"
 #include "core/people/AccountCard.h"
-#include "core/people/AmpRelays.h"
+#include "core/people/internal/AmpRelays.h"
 #include "core/people/IdentityStore.h"
 
 #include "common/Error.h"

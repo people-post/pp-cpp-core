@@ -2,7 +2,7 @@
 // receives on over Amp, `u8 n ‖ n × (relay id ‖ u8 h ‖ h × LenUtf8 hint)`, and how contacts deliver, `u8 mode`; both
 // non-critical.
 
-#include "core/people/AmpRelays.h"
+#include "core/people/internal/AmpRelays.h"
 
 #include "core/people/tests/TestAccount.h"
 

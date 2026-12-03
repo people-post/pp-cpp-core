@@ -1,4 +1,4 @@
-#include "core/net/RelayRegistrationClient.h"
+#include "core/net/internal/RelayRegistrationClient.h"
 
 #include "core/error/AppError.h"
 

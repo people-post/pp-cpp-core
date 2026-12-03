@@ -1,4 +1,4 @@
-#include "core/net/RelayPinStore.h"
+#include "core/net/internal/RelayPinStore.h"
 
 #include "core/net/certificate/RelayOrigins.h"
 

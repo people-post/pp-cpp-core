@@ -4,7 +4,7 @@
 
 #if !defined(__ANDROID__) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
 
-#include "core/tls/OsTlsPlatformCurl.h"
+#include "core/tls/internal/OsTlsPlatformCurl.h"
 
 namespace pp::core::os {
 

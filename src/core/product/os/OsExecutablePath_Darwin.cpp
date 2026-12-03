@@ -1,6 +1,6 @@
 #if defined(__APPLE__)
 
-#include "core/product/os/OsExecutablePath.h"
+#include "core/product/internal/os/OsExecutablePath.h"
 
 #include <mach-o/dyld.h>
 

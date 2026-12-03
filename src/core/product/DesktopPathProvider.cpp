@@ -1,6 +1,6 @@
-#include "core/product/DesktopPathProvider.h"
+#include "core/product/internal/DesktopPathProvider.h"
 
-#include "core/product/desktop/PathProviderImpl.h"
+#include "core/product/internal/desktop/PathProviderImpl.h"
 
 namespace pp::core {
 

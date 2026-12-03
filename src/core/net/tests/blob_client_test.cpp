@@ -1,6 +1,6 @@
 #include "core/net/BlobClient.h"
 #include "core/net/HttpBlobClient.h"
-#include "core/net/OrgBackendClientFactory.h"
+#include "core/net/internal/OrgBackendClientFactory.h"
 #include "core/net/testing/MockOrgBackendClients.h"
 #include "core/error/AppError.h"
 

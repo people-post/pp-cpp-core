@@ -1,6 +1,6 @@
 #include "core/tls/CurlSsl.h"
 
-#include "core/tls/OsTlsPlatformCurl.h"
+#include "core/tls/internal/OsTlsPlatformCurl.h"
 
 #include <atomic>
 

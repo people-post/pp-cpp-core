@@ -10,7 +10,7 @@
 
 #include "core/types/CommonNames.h"
 
-#include "core/net/PublicOnlySocket.h"
+#include "core/net/internal/PublicOnlySocket.h"
 
 #include <curl/curl.h>
 

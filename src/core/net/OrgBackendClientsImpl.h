@@ -7,7 +7,7 @@
 #include "core/net/IPushDeviceClient.h"
 #include "core/net/RelayApiSignPayload.h"
 #include "core/net/OrgBackendClients.h"
-#include "core/net/RelayRegistrationClient.h"
+#include "core/net/internal/RelayRegistrationClient.h"
 
 #include <functional>
 #include <atomic>

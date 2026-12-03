@@ -1,8 +1,8 @@
 #if defined(__ANDROID__)
 
-#include "core/tls/OsTlsPlatformCurl.h"
+#include "core/tls/internal/OsTlsPlatformCurl.h"
 
-#include "core/tls/OsTlsCaPath.h"
+#include "core/tls/internal/OsTlsCaPath.h"
 
 #include <curl/curl.h>
 

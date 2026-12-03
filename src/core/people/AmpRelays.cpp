@@ -1,4 +1,4 @@
-#include "core/people/AmpRelays.h"
+#include "core/people/internal/AmpRelays.h"
 
 #include <set>
 #include <span>

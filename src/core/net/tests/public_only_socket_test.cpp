@@ -1,4 +1,4 @@
-#include "core/net/PublicOnlySocket.h"
+#include "core/net/internal/PublicOnlySocket.h"
 
 #include <gtest/gtest.h>
 

@@ -1,6 +1,6 @@
 #if defined(_WIN32)
 
-#include "core/product/os/OsExecutablePath.h"
+#include "core/product/internal/os/OsExecutablePath.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX

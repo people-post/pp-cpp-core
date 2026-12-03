@@ -1,4 +1,4 @@
-#include "core/diagnostics/CrashBreadcrumbs.h"
+#include "core/diagnostics/internal/CrashBreadcrumbs.h"
 
 #include "common/Logger.h"
 #include "core/types/CommonNames.h"

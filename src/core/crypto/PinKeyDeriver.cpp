@@ -1,4 +1,4 @@
-#include "core/crypto/PinKeyDeriver.h"
+#include "core/crypto/internal/PinKeyDeriver.h"
 
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoUtil.h"

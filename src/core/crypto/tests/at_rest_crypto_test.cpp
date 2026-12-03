@@ -4,7 +4,7 @@
 #include "core/crypto/EncryptedPayload.h"
 #include "core/crypto/FileCipher.h"
 #include "core/crypto/MessageCipher.h"
-#include "core/crypto/PinKeyDeriver.h"
+#include "core/crypto/internal/PinKeyDeriver.h"
 #include "core/error/AppError.h"
 
 #include <filesystem>

@@ -1,6 +1,6 @@
 #include "core/crypto/BiometricUnlock.h"
 
-#include "core/crypto/SealedDek.h"
+#include "core/crypto/internal/SealedDek.h"
 
 #include <system_error>
 #include <utility>

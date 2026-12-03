@@ -1,7 +1,7 @@
 // Registering over a transport (RelayRegistrationClient): each step its op (pp-specs contracts/relay/AMP.md) with its
 // HTTPS body, and the answers read the same on both bindings; HttpRegistrationClient is it on HTTPS.
 
-#include "core/net/RelayRegistrationClient.h"
+#include "core/net/internal/RelayRegistrationClient.h"
 
 #include "core/net/HttpRelayTransport.h"
 #include "core/net/OrgBackendClientsImpl.h"

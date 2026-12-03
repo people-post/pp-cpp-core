@@ -1,6 +1,6 @@
 #if !defined(_WIN32) && !defined(__APPLE__)
 
-#include "core/product/os/OsExecutablePath.h"
+#include "core/product/internal/os/OsExecutablePath.h"
 
 #include <unistd.h>
 

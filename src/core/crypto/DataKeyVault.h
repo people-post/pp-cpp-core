@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/crypto/CryptoTypes.h"
-#include "core/crypto/PinKeyDeriver.h"
+#include "core/crypto/internal/PinKeyDeriver.h"
 
 #include "common/Error.h"
 

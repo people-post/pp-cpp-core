@@ -5,7 +5,7 @@
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/HybridKem.h"
 
-#include "core/people/AmpRelays.h"
+#include "core/people/internal/AmpRelays.h"
 #include "core/people/OwnedRelays.h"
 #include "core/people/tests/TestAccount.h"
 

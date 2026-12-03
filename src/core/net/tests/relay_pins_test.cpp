@@ -1,5 +1,5 @@
 #include "core/net/RelayIdentity.h"
-#include "core/net/RelayPinStore.h"
+#include "core/net/internal/RelayPinStore.h"
 #include "core/net/RelayPins.h"
 #include "core/net/testing/TestRelayCertificates.h"
 

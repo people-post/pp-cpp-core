@@ -3,7 +3,8 @@
 
 A module may include itself and the modules below it. people/types includes only
 types/ headers and the libraries' vocabulary. Nothing outside a module's hub/
-includes that hub/. The allowlist only shrinks.
+includes that hub/. A module's internal/ headers are its own: no other module includes them
+(consumers see the same "internal/" in the path). The allowlist only shrinks.
 
   python3 scripts/check/check_module_deps.py
   python3 scripts/check/check_module_deps.py --list
@@ -50,6 +51,7 @@ def main() -> int:
     edges: dict[tuple[str, str], list[str]] = {}
     types_leaks: list[str] = []
     hub_leaks: list[str] = []
+    internal_leaks: list[str] = []
     for path in sorted(SRC.rglob("*")):
         if path.suffix not in SOURCE:
             continue
@@ -85,6 +87,8 @@ def main() -> int:
                     types_leaks.append(where)
                 if "/hub/" in include and not in_hub:
                     hub_leaks.append(where)
+                if "/internal/" in include and target != source:
+                    internal_leaks.append(where)
     if "--list" in sys.argv:
         for (source, target), sites in sorted(edges.items()):
             print(f"{source} -> {target} {len(sites)}")
@@ -103,6 +107,9 @@ def main() -> int:
     for site in hub_leaks:
         failed = True
         print(f"FAIL: hub/ included from outside hub/: {site}")
+    for site in internal_leaks:
+        failed = True
+        print(f"FAIL: another module's internal/ header: {site}")
     if failed:
         return 1
     print(f"module deps: ok ({sum(len(v) for v in edges.values())} cross-module includes)")

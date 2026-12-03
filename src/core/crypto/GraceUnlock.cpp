@@ -1,7 +1,7 @@
 #include "core/crypto/GraceUnlock.h"
 
 #include "core/crypto/CryptoConstants.h"
-#include "core/crypto/SealedDek.h"
+#include "core/crypto/internal/SealedDek.h"
 
 #include <algorithm>
 #include <limits>

@@ -1,5 +1,5 @@
 #include "core/crypto/MlDsa.h"
-#include "core/crypto/PeerIdForm.h"
+#include "core/crypto/internal/PeerIdForm.h"
 
 #include "crypto/PeerId.h"
 
