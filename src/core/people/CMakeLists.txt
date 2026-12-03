@@ -80,5 +80,7 @@ if(NOT PP_BROWSER_HEADLESS)
       pp_core_people
       pp_mesh
       pp_core_runtime)
-  add_subdirectory(peers/tests)
+  if(PP_BROWSER_BUILD_TESTS)
+    add_subdirectory(peers/tests)
+  endif()
 endif()
