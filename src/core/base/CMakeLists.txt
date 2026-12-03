@@ -14,5 +14,5 @@ target_link_libraries(pp_core_base PUBLIC pp_core_types pp_crypto)
 pp_core_apply_warnings(pp_core_base)
 
 if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

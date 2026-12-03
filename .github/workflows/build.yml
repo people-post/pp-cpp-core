@@ -26,6 +26,8 @@ jobs:
         run: python3 scripts/check/check_capability_edges.py
       - name: Module include edges
         run: python3 scripts/check/check_module_deps.py
+      - name: Test folders (only through pp_add_test_subdirectory)
+        run: python3 scripts/check/check_test_subdirs.py
       - name: Foundation/lib link edges
         run: ./scripts/check/check_base_public_libs.sh
       - name: Owner runners
@@ -235,12 +237,6 @@ jobs:
           fi
           ctest --test-dir build -C Release -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
 
-      # An app's release build configures with the tests off, and a helper defined only for the tests' sake once broke
-      # it (v1.0.0: pp_core_add_foundation_library unknown). Configure that way too, on Linux.
-      - name: Configure without tests
-        if: runner.os == 'Linux'
-        shell: bash
-        run: cmake -S . -B build-no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_BROWSER_BUILD_TESTS=OFF
 
       - name: ccache stats (post-build)
         if: always()
@@ -257,8 +253,48 @@ jobs:
   # The one check branch protection requires: every job passed or was skipped as planned. A build the changes job skips
   # reports no check of its own (a docs-only PR builds nothing, a scripts-only one Linux alone), so branch protection
   # asks for this one instead of each build, as in pp-dude.
+  # Every mode this repository supports, configured (not built), before a tag (cpp-source-layout CS010): each of
+  # v1.0.0's and v1.0.1's failures was a configure error in a mode the build job never ran, found by an app's CI.
+  configure-modes:
+    needs: changes
+    if: needs.changes.outputs.build_os != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config python3
+      - name: Configure each mode
+        shell: bash
+        run: |
+          # name and arguments; the libraries are fetched once, into one folder all modes share.
+          modes=(
+            "headless, tests:-DPP_BROWSER_BUILD_TESTS=ON"
+            "headless, no tests (a node's release):-DPP_BROWSER_BUILD_TESTS=OFF"
+            "an app's, tests:-DPP_BROWSER_HEADLESS=OFF -DPP_BROWSER_BUILD_TESTS=ON"
+            "an app's, no tests (its release and phones):-DPP_BROWSER_HEADLESS=OFF -DPP_BROWSER_BUILD_TESTS=OFF"
+            "one capability (people):-DPP_CAPABILITIES=people"
+          )
+          failed=0
+          for i in "${!modes[@]}"; do
+            name="${modes[$i]%%:*}"
+            read -r -a args <<< "${modes[$i]#*:}"
+            echo "::group::${name}"
+            if cmake -S . -B "build-mode-$i" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DFETCHCONTENT_BASE_DIR="$PWD/build-mode-deps" "${args[@]}"; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::configure failed: ${name}"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
   required:
-    needs: [lint, changes, build]
+    needs: [lint, changes, build, configure-modes]
     if: always()
     runs-on: ubuntu-24.04
     steps:

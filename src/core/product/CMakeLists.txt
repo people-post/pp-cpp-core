@@ -232,5 +232,5 @@ pp_core_add_foundation_library(pp_core_product_data
     pp_core_platform)
 
 if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

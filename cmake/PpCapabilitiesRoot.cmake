@@ -66,6 +66,13 @@ endforeach()
 include(Platform)
 include(PpCoreWarnings)
 include(PpCoreCapability)
+# Every helper this repository defines, loaded once and unconditionally (cpp-source-layout CS007): no folder relies on
+# another having loaded a module first, whatever is on (v1.0.0 defined pp_core_add_foundation_library only with the
+# tests on). Folders may still include one for readability.
+include(PpCoreBase)
+include(PpCoreDomain)
+include(PpCoreTesting)
+include(PpLinkClosure)
 include(PpPins)
 include(PpCppCommon)
 include(PpCppCrypto)

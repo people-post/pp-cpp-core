@@ -13,5 +13,5 @@ target_link_libraries(pp_core_types PUBLIC pp_common pp_crypto pp_mesh_types)
 pp_core_apply_warnings(pp_core_types)
 
 if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

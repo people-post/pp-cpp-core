@@ -14,5 +14,5 @@ pp_core_add_domain_library(pp_core_node
     pp_core_runtime)
 
 if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

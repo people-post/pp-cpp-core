@@ -65,7 +65,7 @@ if(PP_BROWSER_BUILD_TESTS)
       testing/InMemoryPeerCards.cpp
     PUBLIC_LIBS
       pp_core_people)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()
 
 if(NOT PP_BROWSER_HEADLESS)
@@ -81,6 +81,6 @@ if(NOT PP_BROWSER_HEADLESS)
       pp_mesh
       pp_core_runtime)
   if(PP_BROWSER_BUILD_TESTS)
-    add_subdirectory(peers/tests)
+    pp_add_test_subdirectory(peers/tests)
   endif()
 endif()
