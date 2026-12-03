@@ -1,0 +1,17 @@
+#include "core/people/RetiredKeychainBackup.h"
+
+namespace pp::core {
+
+namespace {
+/** The Keychain item name earlier builds wrote the account backup under; goes with the cleanup at 1.2.0 (at-rest A011). */
+constexpr const char kRetiredBackupItemName[] = "account-backup";
+} // namespace
+
+Roe<void> RemoveRetiredKeychainBackup(ISecureBlobStore& keychain) {
+  if (!keychain.Supported()) {
+    return {};
+  }
+  return keychain.Delete(kRetiredBackupItemName);
+}
+
+} // namespace pp::core

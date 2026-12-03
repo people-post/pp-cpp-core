@@ -1,0 +1,37 @@
+#include "core/net/BlobQuota.h"
+#include "core/net/BlobClient.h"
+#include "core/error/AppError.h"
+#include "core/net/testing/MockOrgBackendClients.h"
+
+#include <gtest/gtest.h>
+#include "core/types/CommonNames.h"
+
+namespace pp::core {
+namespace {
+
+TEST(BlobQuotaTest, IsBlobQuotaErrorDetectsQuotaExceeded) {
+  const Error quota = AppError::Blob(Err::Blob::QuotaExceeded, "Small file quota exceeded");
+  EXPECT_TRUE(IsBlobQuotaError(quota));
+  EXPECT_FALSE(IsBlobQuotaError(AppError::Network(Err::Network::HttpError, "HTTP 500")));
+}
+
+TEST(BlobQuotaTest, EmptyAccountIdRejected) {
+  MockBlobClient blob;
+  auto plan = PlanOldestRelayFileDeletion(blob, "", 1);
+  ASSERT_FALSE(static_cast<bool>(plan));
+  EXPECT_NE(plan.error().message.find("Register"), std::string::npos);
+}
+
+TEST(BlobQuotaTest, UploadRelayBlobBytesSurfacesQuotaErrorFromPresign) {
+  MockBlobClient blob;
+  blob.SetPresignError(AppError::Blob(Err::Blob::QuotaExceeded, "Small file quota exceeded"));
+
+  auto uploaded = UploadRelayBlobBytes(blob, "account:u1", "application/octet-stream", BlobPurpose::File, "body");
+  ASSERT_FALSE(static_cast<bool>(uploaded));
+  EXPECT_TRUE(IsBlobQuotaError(uploaded.error()));
+  EXPECT_EQ(blob.PresignCallCount(), 1u);
+  EXPECT_TRUE(blob.UploadedBodies().empty());
+}
+
+} // namespace
+} // namespace pp::core

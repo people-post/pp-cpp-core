@@ -6,22 +6,25 @@ a capability lives in the lowest repo all its users already pin, and these five 
 
 | Capability | What | Used by |
 |------------|------|---------|
-| [`base`](capabilities/base/) | The shared vocabulary and mechanisms: runtime, TLS, errors, diagnostics, crypto formats, identity | everything |
-| [`product`](capabilities/product/docs/README.md) | The headless product base the apps use: backends and what is compiled in for them, paths, profiles, the build's identity | apps only |
-| [`people`](capabilities/people/docs/README.md) | Identity: keys, cards, contacts, devices, the locker format | pp-browser, pp-node, the operator app |
-| [`net`](capabilities/net/docs/README.md) | The backend client: registration, directory, blobs, push; relay certificates and pins | pp-browser, pp-node, the operator app |
-| [`node`](capabilities/node/docs/README.md) | Node services: what a node hosts, its DHT and directory config, its own directory row | pp-browser (its mesh as a node), pp-node |
+| [`base`](docs/capabilities/base.md) | The shared vocabulary and mechanisms: runtime, TLS, errors, diagnostics, crypto formats, identity | everything |
+| [`product`](docs/capabilities/product.md) | The headless product base the apps use: backends and what is compiled in for them, paths, profiles, the build's identity | apps only |
+| [`people`](docs/capabilities/people.md) | Identity: keys, cards, contacts, devices, the locker format | pp-browser, pp-node, the operator app |
+| [`net`](docs/capabilities/net.md) | The backend client: registration, directory, blobs, push; relay certificates and pins | pp-browser, pp-node, the operator app |
+| [`node`](docs/capabilities/node.md) | Node services: what a node hosts, its DHT and directory config, its own directory row | pp-browser (its mesh as a node), pp-node |
 
-Each capability is a folder with its targets, tests (CTest label `capability:<name>`) and docs; the order (what each
-builds on) is [`cmake/PpCapabilitiesRoot.cmake`](cmake/PpCapabilitiesRoot.cmake) and the gate
-[`scripts/check/check_capability_edges.py`](scripts/check/check_capability_edges.py), which CI runs. Includes read as
-in the app (`"lib/net/…"`, `"foundation/platform/…"`).
+The code is `src/core/<module>/` (`"core/<module>/…"`, namespace `pp::core`). Headers sit beside their sources for
+this release; public headers move to `include/core/` module by module after. A module's `internal/` headers are its
+own: no other module, and no app, includes them (`check_module_deps.py` checks the modules; the path says it to the
+apps). The order (what each module builds on) is [`cmake/PpCapabilitiesRoot.cmake`](cmake/PpCapabilitiesRoot.cmake) and the gates
+[`scripts/check/check_capability_edges.py`](scripts/check/check_capability_edges.py) and
+[`scripts/check/check_module_deps.py`](scripts/check/check_module_deps.py), which CI runs. CTest label
+`capability:<name>`.
 
 ## Using it
 
 An app pins a release tag (`pp_pin(pp-cpp-core TAG vX.Y.Z)` in its pin list), adds this repo's `cmake/` to its module
-path and the folders it picks (`capabilities/<name>`), in the order, and names its root `PP_APP_ROOT` (its assets,
-relay certificates and commit, which `product` reads). The app's pin list owns every library's version.
+path and includes `PpCapabilitiesRoot`. It names its root `PP_APP_ROOT` (its assets, relay certificates and commit,
+which `product` reads). The app's pin list owns every library's version.
 
 ## Building it on its own
 
@@ -37,8 +40,8 @@ phones build these through an app. It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-
 
 ## History
 
-The folders came from pp-browser with their history since they moved into `capabilities/` (capability-repos CR022);
-their earlier history, under `src/`, is in pp-browser's. The cmake helpers keep their `pp_browser_*` names for now.
+The code came from pp-browser with its history since it moved into `capabilities/` (capability-repos CR022), and is in `src/core/` since v1.0.0;
+their earlier history, under `src/`, is in pp-browser's. The cmake helpers are `pp_core_*`.
 
 ## Releases
 

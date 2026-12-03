@@ -12,7 +12,7 @@ function(pp_core_require_vendored name)
   endif()
 endfunction()
 
-# curl and zlib here; googletest in PpBrowserTesting.cmake.
+# curl and zlib here; googletest in PpCoreTesting.cmake.
 # JSON document tree comes from FetchContent pp-cpp-common (Value/Object).
 # libsodium + ML-KEM/ML-DSA + BoringSSL come from FetchContent pp-cpp-crypto (pinned tag).
 
@@ -29,7 +29,7 @@ function(pp_core_add_vendored name)
 endfunction()
 
 # BoringSSL comes from pp-cpp-crypto (the link AEAD's engine); curl's FindOpenSSL takes these aliases.
-function(pp_browser_alias_boringssl)
+function(pp_core_alias_boringssl)
   if(NOT TARGET crypto OR NOT TARGET ssl OR NOT PP_CRYPTO_BORINGSSL_INCLUDE_DIR)
     message(FATAL_ERROR "pp-cpp-crypto did not define BoringSSL (targets crypto / ssl); include PpCppCrypto first")
   endif()
@@ -69,7 +69,7 @@ if(NOT TARGET ZLIB::ZLIB)
 endif()
 
 # --- BoringSSL (pp-cpp-crypto's; curl's TLS on Linux, Android and iOS; Windows uses Schannel, macOS SecureTransport) ---
-pp_browser_alias_boringssl()
+pp_core_alias_boringssl()
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 

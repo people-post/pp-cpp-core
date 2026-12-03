@@ -1,0 +1,2 @@
+include(PpCoreBase)
+pp_core_add_foundation_folder_tests(pp_core_product_data pp_core_product_test)

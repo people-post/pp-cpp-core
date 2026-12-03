@@ -6,7 +6,7 @@
 
 option(PP_BROWSER_COMPILER_CACHE "Use ccache (falling back to sccache on Windows) when available" OFF)
 
-function(pp_browser_configure_compiler_cache)
+function(pp_core_configure_compiler_cache)
   if(NOT PP_BROWSER_COMPILER_CACHE)
     return()
   endif()
@@ -29,7 +29,7 @@ function(pp_browser_configure_compiler_cache)
   message(STATUS "Compiler cache: ${PP_BROWSER_COMPILER_CACHE_NAME} (${PP_BROWSER_COMPILER_CACHE_BIN})")
 endfunction()
 
-function(pp_browser_finalize_compiler_cache)
+function(pp_core_finalize_compiler_cache)
   if(NOT PP_BROWSER_COMPILER_CACHE)
     return()
   endif()

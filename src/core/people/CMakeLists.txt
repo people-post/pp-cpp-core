@@ -1,0 +1,83 @@
+include(PpCoreCapability)
+pp_core_capability(people)
+
+add_library(pp_core_people_types STATIC
+  types/DirectoryJson.cpp
+  types/KeyCard.cpp
+  types/PeopleDiscoveryBlocks.cpp)
+add_library(pp::core_people_types ALIAS pp_core_people_types)
+target_include_directories(pp_core_people_types PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
+target_link_libraries(pp_core_people_types PUBLIC pp_core_base)
+pp_core_apply_warnings(pp_core_people_types)
+
+set(PP_DOMAIN_PEOPLE_SOURCES
+  AvatarGlyph.cpp
+  ProfileIconCache.cpp
+  AccountStateCodec.cpp
+  ContactJson.cpp
+  ContactIdentity.cpp
+  DirectoryAnswers.cpp
+  DirectoryHitRank.cpp
+  ContactReachability.cpp
+  ContactsStore.cpp
+  ContactAddressDisclosure.cpp
+  IdentityStore.cpp
+  LinkDeviceCoordinator.cpp
+  LinkDeviceExchange.cpp
+  LinkOffer.cpp
+  AccountLocker.cpp
+  ContactClock.cpp
+  RetiredKeychainBackup.cpp
+  MeshHopPolicy.cpp
+  MeshNodeReputation.cpp
+  LastGoodRelayStore.cpp
+  RelayGrantSigner.cpp
+  RelaySetRules.cpp
+  OwnedRelays.cpp
+  AmpRelays.cpp
+  PeerAccountBook.cpp
+  PeopleLookupFailure.cpp
+  PeerDisplayLabel.cpp
+  RegistrationStatus.cpp
+  AccountCard.cpp
+  CardKeys.cpp
+  DevicePeerId.cpp
+  PeerCards.cpp
+  AccountCardRequest.cpp
+  PeerKemKeyStore.cpp
+  PeerSigningKeyStore.cpp
+)
+
+pp_core_add_lib_library(pp_core_people
+  SOURCES ${PP_DOMAIN_PEOPLE_SOURCES}
+  PUBLIC_LIBS
+    pp_core_people_types
+    pp_core_error
+    pp_core_crypto
+    pp_crypto
+    sodium)
+
+if(PP_BROWSER_BUILD_TESTS)
+  # People's stores in memory (peer cards): test binaries only, never linked into the app or pp-node.
+  pp_core_add_lib_library(pp_core_people_testing
+    SOURCES
+      testing/InMemoryPeerCards.cpp
+    PUBLIC_LIBS
+      pp_core_people)
+  add_subdirectory(tests)
+endif()
+
+if(NOT PP_BROWSER_HEADLESS)
+  include(PpCoreDomain)
+  pp_core_add_domain_library(pp_core_people_peers
+    SOURCES
+      DirectoryShadowCache.cpp
+      AccountKeyResolver.cpp
+      AccountCardPolicy.cpp
+      OwnCards.cpp
+    PUBLIC_LIBS
+      pp_core_people
+      pp_mesh
+      pp_core_runtime)
+  add_subdirectory(peers/tests)
+endif()
