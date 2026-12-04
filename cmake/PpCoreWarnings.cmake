@@ -2,7 +2,7 @@
 # app, render/libp2p integration). Does not apply to third_party/ or to the
 # RmlUi / libp2p forks (those use their own options).
 
-option(PP_BROWSER_WARNINGS_AS_ERRORS
+option(PP_WARNINGS_AS_ERRORS
   "Treat compiler warnings as errors for first-party pp-browser targets" ON)
 
 function(pp_core_apply_warnings target)
@@ -22,7 +22,7 @@ function(pp_core_apply_warnings target)
     # - C4458 hide class member — GCC does not enable -Wshadow by default
     target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_options(${target} PRIVATE /W4 /wd4100 /wd4458)
-    if(PP_BROWSER_WARNINGS_AS_ERRORS)
+    if(PP_WARNINGS_AS_ERRORS)
       target_compile_options(${target} PRIVATE /WX)
     endif()
   elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU|AppleClang")
@@ -34,7 +34,7 @@ function(pp_core_apply_warnings target)
       -Wextra
       -Wno-missing-field-initializers
       -Wno-unused-parameter)
-    if(PP_BROWSER_WARNINGS_AS_ERRORS)
+    if(PP_WARNINGS_AS_ERRORS)
       target_compile_options(${target} PRIVATE -Werror)
     endif()
   endif()

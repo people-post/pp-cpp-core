@@ -5,8 +5,8 @@ get_filename_component(PP_CORE_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # A module under src/core/<module>/ (CS005: headers beside sources, included as "core/<module>/…").
 # pp_core_capability(<name>) labels that module's tests capability:<name>. The include root is this repo's src/.
 macro(pp_core_capability name)
-  set(PP_BROWSER_CAPABILITY ${name})
-  set(PP_BROWSER_CAPABILITY_SRC "${PP_CORE_ROOT}/src")
+  set(PP_CAPABILITY ${name})
+  set(PP_CAPABILITY_SRC "${PP_CORE_ROOT}/src")
 endmacro()
 
 # Every core target includes "core/…" from this repo's src/. An app's own sources stay on PP_APP_ROOT/src.

@@ -221,7 +221,7 @@ jobs:
 
       - name: Configure
         shell: bash
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_BROWSER_COMPILER_CACHE=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON
 
       - name: Build
         shell: bash
@@ -271,10 +271,10 @@ jobs:
         run: |
           # name and arguments; the libraries are fetched once, into one folder all modes share.
           modes=(
-            "headless, tests:-DPP_BROWSER_BUILD_TESTS=ON"
-            "headless, no tests (a node's release):-DPP_BROWSER_BUILD_TESTS=OFF"
-            "an app's, tests:-DPP_BROWSER_HEADLESS=OFF -DPP_BROWSER_BUILD_TESTS=ON"
-            "an app's, no tests (its release and phones):-DPP_BROWSER_HEADLESS=OFF -DPP_BROWSER_BUILD_TESTS=OFF"
+            "headless, tests:-DPP_BUILD_TESTS=ON"
+            "headless, no tests (a node's release):-DPP_BUILD_TESTS=OFF"
+            "an app's, tests:-DPP_HEADLESS=OFF -DPP_BUILD_TESTS=ON"
+            "an app's, no tests (its release and phones):-DPP_HEADLESS=OFF -DPP_BUILD_TESTS=OFF"
             "one capability (people):-DPP_CAPABILITIES=people"
           )
           failed=0
@@ -291,6 +291,19 @@ jobs:
               failed=1
             fi
           done
+          # The old option names, read for one release (cpp-source-layout CS011): they reach the new ones.
+          echo "::group::old option names (PP_BROWSER_*)"
+          if cmake -S . -B build-mode-old -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DFETCHCONTENT_BASE_DIR="$PWD/build-mode-deps" -DPP_BROWSER_BUILD_TESTS=OFF -DPP_BROWSER_HEADLESS=OFF \
+              && grep -q '^PP_BUILD_TESTS:[A-Z]*=OFF$' build-mode-old/CMakeCache.txt \
+              && grep -q '^PP_HEADLESS:[A-Z]*=OFF$' build-mode-old/CMakeCache.txt \
+              && ! grep -q '^PP_BROWSER_' build-mode-old/CMakeCache.txt; then
+            echo "::endgroup::"
+          else
+            echo "::endgroup::"
+            echo "::error::the old option names did not reach the new ones"
+            failed=1
+          fi
           exit "$failed"
 
   required:

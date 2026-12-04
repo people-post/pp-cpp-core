@@ -18,6 +18,6 @@ if(WIN32)
   target_link_libraries(pp_core_sockets PUBLIC ws2_32)
 endif()
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   pp_add_test_subdirectory(tests)
 endif()

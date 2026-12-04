@@ -38,8 +38,8 @@ pp_core_add_foundation_library(pp_core_product
     "${PP_BUILD_INFO_GENERATED}")
 add_dependencies(pp_core_product pp_build_info_generate)
 target_compile_definitions(pp_core_product PUBLIC
-  "PP_BROWSER_RELEASE_VERSION=\"${PP_BROWSER_RELEASE_VERSION}\""
-  "PP_BROWSER_VERSION=\"${PP_BROWSER_VERSION}\"")
+  "PP_BROWSER_RELEASE_VERSION=\"${PP_RELEASE_VERSION}\""
+  "PP_BROWSER_VERSION=\"${PP_VERSION}\"")
 
 # The app this build is for: its assets and its relays' certificates are its own (capability-repos CR027: this folder
 # goes to pp-cpp-core, the app that builds it names its root). Default: the configure's top source dir.
@@ -63,14 +63,14 @@ set(_pp_core_platform_sources
   os/OsThreadName_Posix.cpp
   os/OsDirLock_Posix.cpp
 )
-if(PP_BROWSER_DESKTOP_OS STREQUAL "WIN32")
+if(PP_DESKTOP_OS STREQUAL "WIN32")
   list(APPEND _pp_core_platform_sources
     os/OsThreadName_Win32.cpp
     os/OsDirLock_Win32.cpp
     os/OsExecutablePath_Win32.cpp
     os/OsProcessStats_Default.cpp
     desktop/PathProvider_Win32.cpp)
-elseif(PP_BROWSER_DESKTOP_OS STREQUAL "DARWIN")
+elseif(PP_DESKTOP_OS STREQUAL "DARWIN")
   list(APPEND _pp_core_platform_sources
     os/OsExecutablePath_Darwin.cpp
     os/OsProcessStats_Default.cpp
@@ -93,7 +93,7 @@ pp_core_add_foundation_library(pp_core_platform
 # target that compiles it, not only on the app target (which links this lib).
 # Without them the packaged branch is compiled out and assets resolve relative
 # to the working directory, so a launched PP.app finds no assets.
-if(PP_BROWSER_PACKAGED_BUILD OR PP_BROWSER_IS_MOBILE)
+if(PP_PACKAGED_BUILD OR PP_IS_MOBILE)
   target_compile_definitions(pp_core_platform PRIVATE PP_BROWSER_PACKAGED_BUILD=1)
 else()
   target_compile_definitions(pp_core_platform PRIVATE
@@ -141,7 +141,7 @@ target_compile_definitions(pp_core_platform PRIVATE
 # `custom-…` profile (DeploymentProfile.h BuildKind). OFF: a store build (release, release candidate) or a developer's.
 option(PP_TESTER_BUILD "Tester build: no production backend, tester profiles only (release-compatibility RC022)" OFF)
 if(PP_TESTER_BUILD)
-  if(PP_BROWSER_UI_DEMO)
+  if(PP_UI_DEMO)
     message(FATAL_ERROR "PP_TESTER_BUILD is ON: the UI demo app is a developer build of its own, not a tester build")
   endif()
   if(NOT "${PP_API_URL_PROD}" STREQUAL "")
@@ -231,6 +231,6 @@ pp_core_add_foundation_library(pp_core_product_data
   PUBLIC_LIBS
     pp_core_platform)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   pp_add_test_subdirectory(tests)
 endif()

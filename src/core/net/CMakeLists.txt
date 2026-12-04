@@ -49,7 +49,7 @@ else()
   target_sources(pp_core_net PRIVATE PublicOnlySocket_Posix.cpp)
 endif()
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # Mock backend clients: test binaries only, never linked into the app or pp-node.
   pp_core_add_lib_library(pp_core_net_testing
     SOURCES

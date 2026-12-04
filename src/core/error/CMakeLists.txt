@@ -13,6 +13,6 @@ pp_core_add_foundation_library(pp_core_error_curl
   PUBLIC_LIBS pp_core_error
   PRIVATE_LIBS CURL::libcurl)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   pp_add_test_subdirectory(tests)
 endif()
