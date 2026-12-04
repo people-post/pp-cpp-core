@@ -26,6 +26,10 @@ An app pins a release tag (`pp_pin(pp-cpp-core TAG vX.Y.Z)` in its pin list), ad
 path and includes `PpCapabilitiesRoot`. It names its root `PP_APP_ROOT` (its assets, relay certificates and commit,
 which `product` reads). The app's pin list owns every library's version.
 
+A build that only needs the card (pp-specs `contracts/sharing`), such as pp-ledger's `pp-client`, includes
+`cmake/PpCoreCard.cmake` instead, after its own pp-cpp-common and pp-cpp-crypto: it adds `pp_core_people_card` and the
+modules it links, with no pp-cpp-amp, pp-cpp-mesh, curl or OpenSSL. `cmake/consumers/card` is such a build, run by CI.
+
 ## Building it on its own
 
 ```bash
