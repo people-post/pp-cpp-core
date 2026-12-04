@@ -3,7 +3,7 @@
 # to build, fetched only when the tests are (cmake/PpPins.cmake has the tag; -DPP_SPECS_SOURCE_DIR=… or sibling mode
 # reads a local checkout). Sets PP_SPECS_VECTORS_DIR, the folder the tests' PP_<NAME>_VECTORS_PATH name.
 
-if(NOT PP_BROWSER_BUILD_TESTS)
+if(NOT PP_BUILD_TESTS)
   return()
 endif()
 

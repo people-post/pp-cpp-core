@@ -7,9 +7,9 @@ pp_core_capability(base)
 # desktop keeps curl's own. Net's HTTP client and the app's AI clients use it, with the relay-call policies
 # (ContentSha256Policy, RelayClientHeader).
 set(_pp_tls_sources CurlSsl.cpp ContentSha256Policy.cpp RelayClientHeader.cpp)
-if(PP_BROWSER_IS_ANDROID)
+if(PP_IS_ANDROID)
   list(APPEND _pp_tls_sources OsTlsPlatformCurl_Android.cpp OsTlsCaPath_Android.cpp)
-elseif(PP_BROWSER_IS_IOS)
+elseif(PP_IS_IOS)
   list(APPEND _pp_tls_sources OsTlsPlatformCurl_Ios.cpp OsTlsCaPath_Default.cpp)
 else()
   list(APPEND _pp_tls_sources OsTlsPlatformCurl_Default.cpp OsTlsCaPath_Default.cpp)
@@ -21,12 +21,12 @@ pp_core_add_foundation_library(pp_core_tls
 
 # PP_BROWSER_CA_BUNDLE (the app lab's TLS relays) swaps curl's trust roots, so only Debug desktop builds read it:
 # a release build must not let its environment choose whom it trusts.
-if(NOT PP_BROWSER_IS_ANDROID AND NOT PP_BROWSER_IS_IOS)
+if(NOT PP_IS_ANDROID AND NOT PP_IS_IOS)
   target_compile_definitions(pp_core_tls PRIVATE $<$<CONFIG:Debug>:PP_BROWSER_DEV_CA_BUNDLE=1>)
 endif()
 
 # iOS: the SecTrust verify callback compiles against BoringSSL's headers (B8).
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   target_link_libraries(pp_core_tls PUBLIC
     OpenSSL::SSL
     OpenSSL::Crypto

@@ -13,7 +13,7 @@ pp_core_add_foundation_library(pp_core_diagnostics
   PUBLIC_LIBS
     pp_core_runtime)
 # Peak resident memory for metrics (OsPeakRss): getrusage on POSIX, unknown elsewhere.
-if(PP_BROWSER_DESKTOP_OS STREQUAL "WIN32")
+if(PP_DESKTOP_OS STREQUAL "WIN32")
   target_sources(pp_core_diagnostics PRIVATE OsPeakRss_Default.cpp)
 else()
   target_sources(pp_core_diagnostics PRIVATE OsPeakRss_Posix.cpp)
@@ -22,7 +22,7 @@ endif()
 # Windows.
 if(APPLE)
   target_sources(pp_core_diagnostics PRIVATE OsCurrentMemory_Darwin.cpp)
-elseif(PP_BROWSER_DESKTOP_OS STREQUAL "WIN32")
+elseif(PP_DESKTOP_OS STREQUAL "WIN32")
   target_sources(pp_core_diagnostics PRIVATE OsCurrentMemory_Win32.cpp)
   target_link_libraries(pp_core_diagnostics PRIVATE psapi)
 else()
@@ -33,6 +33,6 @@ target_link_libraries(pp_core_diagnostics PRIVATE ZLIB::ZLIB)
 # dladdr (CrashDump image_base) — libdl on older glibc.
 target_link_libraries(pp_core_diagnostics PRIVATE ${CMAKE_DL_LIBS})
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   pp_add_test_subdirectory(tests)
 endif()

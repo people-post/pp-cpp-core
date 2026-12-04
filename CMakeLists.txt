@@ -12,17 +12,17 @@ cmake_minimum_required(VERSION 3.24)
 set(_pp_root "${CMAKE_CURRENT_SOURCE_DIR}")
 list(APPEND CMAKE_MODULE_PATH "${_pp_root}/cmake")
 include(CompilerCache)
-pp_core_configure_compiler_cache()
+pp_configure_compiler_cache()
 
 if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
-  set(PP_BROWSER_MACOS_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version (CMAKE_OSX_DEPLOYMENT_TARGET)")
+  set(PP_MACOS_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version (CMAKE_OSX_DEPLOYMENT_TARGET)")
   if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_BROWSER_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
       "Minimum macOS version for linked binaries" FORCE)
   endif()
-  project(pp-cpp-core VERSION 1.1.0 LANGUAGES CXX C OBJCXX)
+  project(pp-cpp-core VERSION 2.1.0 LANGUAGES CXX C OBJCXX)
 else()
-  project(pp-cpp-core VERSION 1.1.0 LANGUAGES CXX C)
+  project(pp-cpp-core VERSION 2.1.0 LANGUAGES CXX C)
 endif()
 if(CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
   message(FATAL_ERROR "pp-cpp-core builds on its own on the desktop systems: build ${CMAKE_SYSTEM_NAME} through an app")
@@ -38,9 +38,9 @@ endif()
 
 # Headless by default: nothing here draws (an app's GUI, and media's devices, are the app's). OFF configures what an
 # app's build adds (the non-headless modules, e.g. people's peers), which CI checks too (cpp-source-layout CS010).
-set(PP_BROWSER_HEADLESS ON CACHE BOOL "pp-cpp-core is headless (OFF: what an app's build adds)")
+set(PP_HEADLESS ON CACHE BOOL "pp-cpp-core is headless (OFF: what an app's build adds)")
 # The version an app's build names (capabilities/product); here, for the tests, a placeholder.
-set(PP_BROWSER_VERSION "0.0.0" CACHE STRING "The app's version (an app passes its own)")
+set(PP_VERSION "0.0.0" CACHE STRING "The app's version (an app passes its own)")
 set(PP_CAPABILITIES_DEFAULT "product;node")
 set(PP_APP_ROOT "${_pp_root}")
 include(PpCapabilitiesRoot)

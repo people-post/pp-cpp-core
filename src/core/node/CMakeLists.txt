@@ -13,6 +13,6 @@ pp_core_add_domain_library(pp_core_node
     pp_core_people
     pp_core_runtime)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   pp_add_test_subdirectory(tests)
 endif()

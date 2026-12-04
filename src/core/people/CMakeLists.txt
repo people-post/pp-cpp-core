@@ -7,7 +7,7 @@ add_library(pp_core_people_types STATIC
   types/KeyCard.cpp
   types/PeopleDiscoveryBlocks.cpp)
 add_library(pp::core_people_types ALIAS pp_core_people_types)
-target_include_directories(pp_core_people_types PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
+target_include_directories(pp_core_people_types PUBLIC ${PP_CAPABILITY_SRC})
 target_link_libraries(pp_core_people_types PUBLIC pp_core_base)
 pp_core_apply_warnings(pp_core_people_types)
 
@@ -58,7 +58,7 @@ pp_core_add_lib_library(pp_core_people
     pp_crypto
     sodium)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # People's stores in memory (peer cards): test binaries only, never linked into the app or pp-node.
   pp_core_add_lib_library(pp_core_people_testing
     SOURCES
@@ -68,7 +68,7 @@ if(PP_BROWSER_BUILD_TESTS)
   pp_add_test_subdirectory(tests)
 endif()
 
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   include(PpCoreDomain)
   pp_core_add_domain_library(pp_core_people_peers
     SOURCES
@@ -80,7 +80,7 @@ if(NOT PP_BROWSER_HEADLESS)
       pp_core_people
       pp_mesh
       pp_core_runtime)
-  if(PP_BROWSER_BUILD_TESTS)
+  if(PP_BUILD_TESTS)
     pp_add_test_subdirectory(peers/tests)
   endif()
 endif()
