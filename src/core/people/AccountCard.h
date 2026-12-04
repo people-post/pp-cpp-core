@@ -72,9 +72,8 @@ inline constexpr char kAccountCardDomain[] = "pp-browser:account-card";
 
 /** At most this many devices per account (M021: every copy of a message costs one per device). */
 inline constexpr size_t kMaxAccountCardDevices = 5;
-/** Relay list bounds (MR004): at most this many relays, each origin at most this many bytes. */
+/** Relay list bounds (MR004): at most this many relays, each origin within IsCardRelayOrigin (core/crypto/RelayId.h). */
 inline constexpr size_t kMaxAccountCardRelays = 4;
-inline constexpr size_t kMaxCardRelayOriginBytes = 128;
 /** The largest floor a card may carry: the relay reads it as a JSON number, exact up to 2^53 - 1. */
 inline constexpr int64_t kMaxCardInitiationFloor = (int64_t{1} << 53) - 1;
 
@@ -87,11 +86,6 @@ std::vector<std::string> CardDevicePeerIds(const AccountCard& card);
  * its raw signing key's.
  */
 Roe<void> VerifyCardDevice(const AccountCardDevice& device);
-/**
- * One relay origin is within MR004's bounds: an absolute `https://` URL of at most 128 bytes with a host, and no query,
- * fragment, credentials, spaces or control characters.
- */
-bool IsCardRelayOrigin(const std::string& origin);
 /**
  * A relay list is within MR004's bounds: at most 4 entries, each IsCardRelayOrigin with a relay id (not none), no two
  * the same relay by origin (scheme and host compared without case, `:443` as no port, an empty path as `/`) or by

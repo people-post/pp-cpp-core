@@ -19,7 +19,6 @@ namespace pp::core {
 
 namespace {
 
-constexpr std::string_view kHttpsScheme = "https://";
 constexpr char kWhat[] = "account card";
 
 Roe<std::string> RequiredString(const Object& json, const char* key) {
@@ -245,72 +244,7 @@ SignedReceipt CheckCard(const AccountCard& card, const int64_t now_ms) {
   return CheckSemantics(card, now_ms);
 }
 
-std::string LowerAscii(std::string_view text) {
-  std::string out(text);
-  for (char& c : out) {
-    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  }
-  return out;
-}
-
-/** The host and port of an origin IsCardRelayOrigin accepts (between the scheme and the path). */
-std::string_view Authority(std::string_view origin) {
-  const std::string_view rest = origin.substr(kHttpsScheme.size());
-  return rest.substr(0, rest.find('/'));
-}
-
-/** An authority's port is empty or a number up to 65535, and its host is not empty (`[…]` for an IPv6 address). */
-bool WellFormedAuthority(std::string_view authority) {
-  if (authority.empty() || authority.find('@') != std::string_view::npos) {
-    return false;
-  }
-  size_t host_end = authority.size();
-  if (authority.front() == '[') {
-    host_end = authority.find(']');
-    if (host_end == std::string_view::npos || host_end < 2) {
-      return false;
-    }
-    ++host_end;
-  } else {
-    host_end = std::min(authority.find(':'), authority.size());
-  }
-  if (host_end == 0) {
-    return false;
-  }
-  const std::string_view port = authority.substr(host_end);
-  if (port.empty()) {
-    return true;
-  }
-  if (port.front() != ':' || port.size() < 2 || port.size() > 6 ||
-      !std::all_of(port.begin() + 1, port.end(), [](char c) { return c >= '0' && c <= '9'; })) {
-    return false;
-  }
-  return std::stoi(std::string(port.substr(1))) <= 65535;
-}
-
-/** Two origins name the same relay when their keys match: scheme and host without case, `:443` dropped, `/` path. */
-std::string CardRelayKey(std::string_view origin) {
-  std::string authority = LowerAscii(Authority(origin));
-  if (authority.size() > 4 && authority.ends_with(":443")) {
-    authority.resize(authority.size() - 4);
-  }
-  const std::string_view path = origin.substr(kHttpsScheme.size() + Authority(origin).size());
-  return authority + (path.empty() ? std::string("/") : std::string(path));
-}
-
 } // namespace
-
-bool IsCardRelayOrigin(const std::string& origin) {
-  if (origin.size() > kMaxCardRelayOriginBytes || origin.size() <= kHttpsScheme.size() ||
-      LowerAscii(std::string_view(origin).substr(0, kHttpsScheme.size())) != kHttpsScheme) {
-    return false;
-  }
-  const bool clean = std::none_of(origin.begin(), origin.end(), [](char c) {
-    const auto byte = static_cast<unsigned char>(c);
-    return byte <= 0x20 || byte == 0x7f || c == '?' || c == '#' || c == '\\';
-  });
-  return clean && WellFormedAuthority(Authority(origin));
-}
 
 Roe<void> VerifyCardRelays(const std::vector<AccountCardRelay>& relays) {
   if (relays.size() > kMaxAccountCardRelays) {
@@ -325,7 +259,7 @@ Roe<void> VerifyCardRelays(const std::vector<AccountCardRelay>& relays) {
     if (relay.relay_id.empty()) {
       return Error("account card: a relay names no relay id");
     }
-    if (!seen.insert(CardRelayKey(relay.origin)).second || !relay_ids.insert(relay.relay_id).second) {
+    if (!seen.insert(CardRelayOriginKey(relay.origin)).second || !relay_ids.insert(relay.relay_id).second) {
       return Error("account card: duplicate relay");
     }
   }

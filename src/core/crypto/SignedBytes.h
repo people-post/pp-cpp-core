@@ -56,6 +56,11 @@ public:
 
   /** Append the extension area, always the last field, and give the bytes (the writer is done: do not use it again). */
   ByteVector Finish(const pp::ExtArea& ext);
+  /**
+   * The bytes with no extension area, for a format whose signed bytes end without one (the card's entries, pp-specs
+   * contracts/sharing/CARD.md). The writer is done.
+   */
+  ByteVector FinishWithoutExt();
 
 private:
   std::ostringstream out_;
