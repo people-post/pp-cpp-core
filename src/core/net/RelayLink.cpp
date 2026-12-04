@@ -39,7 +39,7 @@ std::vector<std::string> RelayDialHints(const std::string& peer_id, const std::v
   return out;
 }
 
-Roe<std::string> EncodeRelayLink(const RelayLink& link) {
+Roe<std::string> EncodeRelayLink(const NodeRelayLink& link) {
   if (link.peer_id.empty() || link.relay_id.empty()) {
     return Error("relay link: a PeerId and a relay id are required");
   }
@@ -58,7 +58,7 @@ Roe<std::string> EncodeRelayLink(const RelayLink& link) {
   return std::string(kRelayLinkPrefix) + Base64UrlEncode(ByteVector(text.begin(), text.end()));
 }
 
-Roe<RelayLink> FindRelayLink(const std::string& text) {
+Roe<NodeRelayLink> FindRelayLink(const std::string& text) {
   const size_t at = text.find(kRelayLinkPrefix);
   if (at == std::string::npos) {
     return Error("No relay link");
@@ -76,7 +76,7 @@ Roe<RelayLink> FindRelayLink(const std::string& text) {
   if (!json) {
     return Error("Relay link is not JSON");
   }
-  RelayLink link;
+  NodeRelayLink link;
   link.peer_id = json->getString("peer_id").value_or("");
   const auto relay_id = RelayId::Parse(json->getString("relay_id").value_or(""));
   if (link.peer_id.empty() || !relay_id || relay_id->empty()) {

@@ -23,14 +23,14 @@ inline constexpr size_t kMaxRelayLinkAddrBytes = 256;
 /** The encoded JSON at most: a QR code a phone reads easily. */
 inline constexpr size_t kMaxRelayLinkJsonBytes = 1536;
 
-struct RelayLink {
+struct NodeRelayLink {
   /** The PeerId Amp dials, and the one the relay's certificate must certify. */
   std::string peer_id;
   RelayId relay_id;
   /** Address hints, as RelayDialHints gives them. */
   std::vector<std::string> addrs;
 
-  bool operator==(const RelayLink&) const = default;
+  bool operator==(const NodeRelayLink&) const = default;
 };
 
 /**
@@ -40,9 +40,9 @@ struct RelayLink {
 std::vector<std::string> RelayDialHints(const std::string& peer_id, const std::vector<std::string>& hints);
 
 /** `link` as text; its hints as RelayDialHints gives them. Refused: no PeerId, no relay id, or JSON over the bound. */
-Roe<std::string> EncodeRelayLink(const RelayLink& link);
+Roe<std::string> EncodeRelayLink(const NodeRelayLink& link);
 
 /** The first link in `text` (a chat line may wrap it in words); an error when there is none or it does not read. */
-Roe<RelayLink> FindRelayLink(const std::string& text);
+Roe<NodeRelayLink> FindRelayLink(const std::string& text);
 
 } // namespace pp::core
