@@ -282,6 +282,18 @@ TEST(CardTest, TheTextFormIsRefusedPastItsBoundBeforeDecoding) {
   EXPECT_EQ(at_bound.error().message.find("over 1536"), std::string::npos);
 }
 
+TEST(CardTest, ACardWithNoEntryLeftSaysWhyEachWasDropped) {
+  const std::string file = CardFileJson(Card{.name = "Ann", .entries = {SignedLedgerKey("Ann")}}).value();
+  Object renamed = ParseObject(file).value();
+  renamed.set("name", "Bob");
+  auto read = ReadCardFile(DumpJson(renamed), kNowMs);
+  ASSERT_FALSE(read);
+  EXPECT_EQ(read.error().message,
+            "no entry of the card checks out: entry 1 (ledger-key): the signature does not verify");
+  EXPECT_EQ(DescribeCardDropped({{.index = 0, .type = "ledger-key", .why = "a"}, {.index = 2, .type = "", .why = "b"}}),
+            "entry 1 (ledger-key): a; entry 3: b");
+}
+
 TEST(CardTest, TheFingerprintIsTheAccountIdsFirstBytes) {
   const Key& key = Holder();
   const std::string fingerprint = KeyFingerprint(key.pair.public_key);
