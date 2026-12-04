@@ -174,6 +174,12 @@ struct CardRead {
   std::vector<CardDropped> dropped;
 };
 
+/**
+ * What a reader tells a person about the entries it dropped: "entry 1 (ledger-key): the signature does not verify;
+ * entry 2 (…): …", numbered from 1 as written. A card with no entry left is refused with this as its why.
+ */
+std::string DescribeCardDropped(const std::vector<CardDropped>& dropped);
+
 /** The roles a `ledger-key` entry names (CARD.md § Roles). */
 bool IsKnownCardLedgerKeyRole(std::string_view role);
 /** 1 to 64 Unicode code points of valid UTF-8, no control characters. */

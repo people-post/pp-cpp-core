@@ -437,7 +437,7 @@ Roe<CardRead> CardFromJson(const Object& json, const bool file_form, const int64
     read.card.entries.push_back(std::move(*parsed));
   }
   if (read.card.entries.empty()) {
-    return Error("no entry of the card checks out");
+    return Error("no entry of the card checks out: " + DescribeCardDropped(read.dropped));
   }
   return read;
 }
@@ -636,6 +636,18 @@ Roe<Object> EntryToJson(const CardEntry& entry) {
 }
 
 } // namespace
+
+std::string DescribeCardDropped(const std::vector<CardDropped>& dropped) {
+  std::string out;
+  for (const CardDropped& d : dropped) {
+    if (!out.empty()) {
+      out += "; ";
+    }
+    out +=
+        "entry " + std::to_string(d.index + 1) + (d.type.empty() ? std::string() : " (" + d.type + ")") + ": " + d.why;
+  }
+  return out;
+}
 
 std::string CardEntryType(const CardEntry& entry) {
   if (std::holds_alternative<CardMessaging>(entry)) {
