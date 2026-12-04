@@ -1,6 +1,9 @@
 // The node relay link (pp-specs contracts/relay/LINK.md): `pp-relay-v1:` and base64url JSON {peer_id, relay_id,
 // addrs}, found inside any text, unknown keys ignored.
 
+// RelayOrigins.h first: its `RelayLink(base_url, relay_id)` (an https relay's link) and this header's type must both
+// be usable in one file (a type of that name was hidden by the function: pp-dude's build, 2026-12-03).
+#include "core/net/certificate/RelayOrigins.h"
 #include "core/net/RelayLink.h"
 
 #include "core/crypto/CryptoUtil.h"
@@ -25,6 +28,14 @@ const std::string kSpecExample =
 
 std::string LinkOf(const std::string& json) {
   return std::string(kRelayLinkPrefix) + Base64UrlEncode(ByteVector(json.begin(), json.end()));
+}
+
+TEST(RelayLinkTest, BothKindsOfLinkAreUsableInOneFile) {
+  const NodeRelayLink node{.peer_id = kPeer, .relay_id = RelayId::Parse(kRelay).value(), .addrs = {}};
+  EXPECT_TRUE(EncodeRelayLink(node));
+  EXPECT_EQ(RelayLink("https://relay.example.org/api/relay", node.relay_id),
+            "https://relay.example.org/api/relay#" + kRelay)
+      << "the https relay's link, beside the node relay's type";
 }
 
 TEST(RelayLinkTest, TheSpecsExampleReads) {
@@ -57,7 +68,7 @@ TEST(RelayLinkTest, ALinkThatNamesNoRelayIsRefused) {
   EXPECT_FALSE(FindRelayLink(LinkOf("[1]")));
   EXPECT_FALSE(FindRelayLink(LinkOf(R"({"relay_id":")" + kRelay + R"("})"))) << "no PeerId";
   EXPECT_FALSE(FindRelayLink(LinkOf(R"({"peer_id":")" + kPeer + R"(","relay_id":"QmNotARelayId"})")));
-  EXPECT_FALSE(EncodeRelayLink(RelayLink{.peer_id = kPeer}));
+  EXPECT_FALSE(EncodeRelayLink(NodeRelayLink{.peer_id = kPeer}));
 }
 
 TEST(RelayDialHintsTest, AtMostFourOfAtMost256Bytes) {
