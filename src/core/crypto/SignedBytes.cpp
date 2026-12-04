@@ -65,6 +65,11 @@ ByteVector SignedBytesWriter::Finish(const pp::ExtArea& ext) {
   return bytes;
 }
 
+ByteVector SignedBytesWriter::FinishWithoutExt() {
+  const std::string packed = out_.str();
+  return ByteVector(packed.begin(), packed.end());
+}
+
 bool SignedBlobReader::Take(const size_t n, std::span<const uint8_t>* out) {
   if (!ok_ || n > bytes_.size() - offset_) {
     ok_ = false;

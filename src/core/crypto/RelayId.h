@@ -81,4 +81,18 @@ struct RelayAddress {
   bool operator==(const RelayAddress&) const = default;
 };
 
+/** A relay origin a card carries is at most this many bytes (MR004). */
+inline constexpr size_t kMaxCardRelayOriginBytes = 128;
+/**
+ * One relay origin is within MR004's bounds: an absolute `https://` URL of at most 128 bytes with a host, and no query,
+ * fragment, credentials, spaces or control characters. The account card's, the locator's and the card's
+ * (pp-specs contracts/sharing/CARD.md) relay entries.
+ */
+bool IsCardRelayOrigin(const std::string& origin);
+/**
+ * What two origins IsCardRelayOrigin accepts compare by: they name the same relay when their keys match (scheme and
+ * host without case, `:443` dropped, an empty path as `/`).
+ */
+std::string CardRelayOriginKey(std::string_view origin);
+
 } // namespace pp::core

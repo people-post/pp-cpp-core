@@ -11,6 +11,9 @@ target_include_directories(pp_core_people_types PUBLIC ${PP_CAPABILITY_SRC})
 target_link_libraries(pp_core_people_types PUBLIC pp_core_base)
 pp_core_apply_warnings(pp_core_people_types)
 
+# The card and the shared files, network-free (card/: its own folder and target).
+add_subdirectory(card)
+
 set(PP_DOMAIN_PEOPLE_SOURCES
   AvatarGlyph.cpp
   ProfileIconCache.cpp
@@ -42,6 +45,7 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   RegistrationStatus.cpp
   AccountCard.cpp
   CardKeys.cpp
+  CardMessaging.cpp
   DevicePeerId.cpp
   PeerCards.cpp
   AccountCardRequest.cpp
@@ -53,6 +57,7 @@ pp_core_add_lib_library(pp_core_people
   SOURCES ${PP_DOMAIN_PEOPLE_SOURCES}
   PUBLIC_LIBS
     pp_core_people_types
+    pp_core_people_card
     pp_core_error
     pp_core_crypto
     pp_crypto

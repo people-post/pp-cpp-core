@@ -1,4 +1,4 @@
-#include "core/crypto/internal/PeerIdForm.h"
+#include "core/crypto/PeerIdForm.h"
 
 #include <array>
 #include <cstdint>
