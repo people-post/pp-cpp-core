@@ -4,8 +4,9 @@
 // vectors/card_vectors.json; PP_WRITE_CARD_VECTORS=<path> writes a fresh one.
 //
 // ML-DSA signing is hedged: signatures (the entries' and the account cards') differ between runs and are compared out;
-// the committed ones must read as each case says. A `messaging` entry's account card is checked as the account card's
-// code does (CardMessaging.h), so this test is people's, not the narrow card target's.
+// the committed ones must read as each case says. Cases are read as an app that shows contacts reads them
+// (ReadCardFileChecked, CardMessaging.h: a `messaging` entry's account card checked), so this test is people's, not
+// the narrow card target's.
 
 #include "core/people/CardMessaging.h"
 #include "core/people/CardKeys.h"
@@ -15,6 +16,7 @@
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/HybridKem.h"
 #include "core/crypto/MlDsa.h"
+#include "core/crypto/Sha256Hex.h"
 #include "core/crypto/TypedBlob.h"
 #include "core/error/AppError.h"
 
@@ -109,6 +111,11 @@ const World& W() {
 }
 
 const std::string kName = "Alice Chen";
+
+/** A device's PeerId: the PeerId of a key of `n` repeated (only its form matters to a hint). */
+std::string DevicePeerId(const uint8_t n) {
+  return pp::crypto::PeerIdFromMlDsaPublicKey(ByteVector(pp::crypto::kMlDsa65PublicKeyBytes, n)).value();
+}
 const RelayId kRelayId = RelayId::FromRaw(ByteVector(kRelayIdBytes, 0x42)).value();
 
 // --- Entries --------------------------------------------------------------------------------------------------------
@@ -183,28 +190,15 @@ Object TextJsonOfSize(const size_t size) {
 /** How a reader reads `input` (a text or a file): the verdict, each entry's outcome, the entries dropped. */
 Object Outcome(const std::string& input, const bool text) {
   Object out;
-  Roe<CardRead> read = text ? FindCardText(input) : ReadCardFile(input, kNowMs);
+  Roe<CardRead> read = text ? FindCardText(input) : ReadCardFileChecked(input, kNowMs);
   if (!read) {
     out.set("verdict", AppError::IsNewerFormat(read.error()) ? "update_needed" : "refused");
     return out;
   }
-  std::vector<CardDropped> dropped = read->dropped;
-  std::set<size_t> dropped_by_codec;
-  for (const CardDropped& d : dropped) {
-    dropped_by_codec.insert(d.index);
-  }
+  const std::vector<CardDropped>& dropped = read->dropped;
   std::vector<Value> entries;
-  size_t written_index = 0;
   for (const CardEntry& entry : read->card.entries) {
-    while (dropped_by_codec.contains(written_index)) {
-      ++written_index;
-    }
-    const size_t index = written_index++;
     const auto* messaging = std::get_if<CardMessaging>(&entry);
-    if (messaging && messaging->account_card && !VerifyCardMessaging(*messaging, kNowMs)) {
-      dropped.push_back({.index = index, .type = kCardEntryMessaging, .why = "account card"});
-      continue;
-    }
     Object row;
     row.set("type", CardEntryType(entry));
     const auto* key = std::get_if<CardLedgerKey>(&entry);
@@ -256,6 +250,13 @@ std::vector<Case> TextCases() {
       ArrayValue(
           {ObjectValue(Parsed(R"({"type":"ledger-key","role":"owner"})")),
            ObjectValue(Parsed(R"({"type":"ledger-account","network_id":"pp-testnet-1","account":"1048576"})"))}));
+  Object unknown_type;
+  unknown_type.set("name", kName);
+  unknown_type.set(
+      "entries",
+      ArrayValue(
+          {ObjectValue(Parsed(R"({"type":"future-entry","x":1})")),
+           ObjectValue(Parsed(R"({"type":"ledger-account","network_id":"pp-testnet-1","account":"1048576"})"))}));
   Object locator;
   locator.set("account_id", W().alice.AccountId());
   locator.set("nickname", "alice");
@@ -294,6 +295,10 @@ std::vector<Case> TextCases() {
                       "and devices as hints",
        .verdict = "accepted",
        .text = TextOf(locator, "pp-browser-contact-v1:")},
+      {.name = "text_unknown_entry_type",
+       .description = "an entry type the reader does not know, in the text form: dropped (a text is never saved again)",
+       .verdict = "accepted",
+       .text = TextOf(unknown_type)},
   };
 }
 
@@ -323,8 +328,9 @@ std::vector<Case> FileCases() {
   another.account_card = w.other.AccountCardJson();
   CardMessaging many_hints = MessagingEntry(false);
   many_hints.reach.clear();
-  for (int i = 0; i < 6; ++i) {
-    many_hints.reach.push_back(CardReach{.device = "QmDevice" + std::to_string(i)});
+  many_hints.reach.push_back(CardReach{.device = "QmNotAPeerId"});
+  for (uint8_t i = 0; i < 6; ++i) {
+    many_hints.reach.push_back(CardReach{.device = DevicePeerId(i)});
   }
   many_hints.reach.push_back(CardReach{.relay = RelayAddress{.origin = "http://lab.local:8080", .relay_id = kRelayId}});
   many_hints.reach.push_back(CardReach{.relay = RelayAddress{.origin = "https://relay.example.org", .relay_id = {}}});
@@ -339,6 +345,45 @@ std::vector<Case> FileCases() {
   version2.set("version", int64_t{2});
   Object operation = FileOf(kName, {kLedgerAccount});
   operation.set("format", "pp-ledger-operation");
+
+  const CardLedgerKey unknown_role =
+      SignCardLedgerKey(kName, CardLedgerKey{.role = "auditor", .public_key = w.alice.typed, .issued_at = kIssuedAt},
+                        w.alice.Signer())
+          .value();
+  const CardRelayHost binding_twice =
+      SignCardRelayHost(kName, RelayHostFields({"amp", "amp"}), w.host_signing.Signer()).value();
+
+  Object nine = FileOf(kName, std::vector<CardEntry>(kMaxCardEntries, kLedgerAccount));
+  {
+    Array entries = *nine.getArray("entries");
+    entries.elements.push_back(entries.elements.front());
+    nine.set("entries", ArrayValue(std::move(entries.elements)));
+  }
+  Object version0 = FileOf(kName, {kLedgerAccount});
+  version0.set("version", int64_t{0});
+  Object spellings = FileOf(kName, {kLedgerAccount});
+  spellings.set(
+      "entries",
+      ArrayValue({ObjectValue(Parsed(R"({"type":"ledger-account","network_id":"pp-testnet-1","account":"01"})")),
+                  ObjectValue(Parsed(R"({"type":"ledger-account","network_id":"pp-testnet-1",)"
+                                     R"("account":"18446744073709551616"})")),
+                  ObjectValue(Parsed(R"({"type":"ledger-account","network_id":"pp testnet","account":"1"})")),
+                  ObjectValue(Parsed(R"({"type":"ledger-account","network_id":"pp-testnet-1",)"
+                                     R"("account":"18446744073709551615"})"))}));
+
+  // The ledger apps' key card as they wrote it: the raw key in hex, and their SHA-256 fingerprint (not read).
+  Object key_card;
+  key_card.set("format", "pp-ledger-apps-keycard");
+  key_card.set("version", int64_t{1});
+  key_card.set("name", "Kim");
+  key_card.set("role", "admin");
+  key_card.set("publicKey", BytesToHex(w.alice.pair.public_key));
+  {
+    const std::string sha = Sha256Hex(std::string_view(reinterpret_cast<const char*>(w.alice.pair.public_key.data()),
+                                                       w.alice.pair.public_key.size()));
+    key_card.set("fingerprint",
+                 sha.substr(0, 4) + "-" + sha.substr(4, 4) + "-" + sha.substr(8, 4) + "-" + sha.substr(12, 4));
+  }
 
   Object request;
   request.set("kind", "pp-relay-operator-request");
@@ -406,7 +451,8 @@ std::vector<Case> FileCases() {
        .verdict = "accepted",
        .file = FileOf(kName, {another, kLedgerAccount})},
       {.name = "messaging_hints_out_of_bounds",
-       .description = "6 device hints, an http:// relay and a relay with no relay id: 5 devices kept",
+       .description = "a device hint that is not a PeerId, 6 device hints, an http:// relay and a relay with no relay "
+                      "id: 5 devices kept",
        .verdict = "accepted",
        .file = FileOf(kName, {many_hints})},
       {.name = "holds_a_secret",
@@ -417,6 +463,45 @@ std::vector<Case> FileCases() {
        .description = "pp-relay-operator-request v1: one relay-host entry its host did not sign",
        .verdict = "accepted",
        .file = request},
+      {.name = "ledger_key_unknown_role",
+       .description = "a signed ledger-key of role auditor, which the reader does not know: skipped (kept on saving)",
+       .verdict = "accepted",
+       .file = FileOf(kName, {unknown_role, kLedgerAccount})},
+      {.name = "ledger_apps_keycard_v1",
+       .description = "pp-ledger-apps-keycard v1: one ledger-key entry its holder did not sign; its SHA-256 "
+                      "fingerprint is not read",
+       .verdict = "accepted",
+       .file = key_card},
+      {.name = "name_empty",
+       .description = "a card with an empty name: refused",
+       .verdict = "refused",
+       .file = WithName(FileOf(kName, {kLedgerAccount}), "")},
+      {.name = "name_65_code_points",
+       .description = "a name of 65 code points (64 of them two-byte): refused",
+       .verdict = "refused",
+       .file = WithName(FileOf(kName, {kLedgerAccount}),
+                        [] {
+                          std::string name;
+                          for (int i = 0; i < 65; ++i) {
+                            name += "\xC3\xA9";
+                          }
+                          return name;
+                        }())},
+      {.name = "name_control_character",
+       .description = "a name holding a line feed: refused",
+       .verdict = "refused",
+       .file = WithName(FileOf(kName, {kLedgerAccount}), "Alice\nChen")},
+      {.name = "nine_entries", .description = "nine entries: refused", .verdict = "refused", .file = nine},
+      {.name = "version_0", .description = "version 0: refused", .verdict = "refused", .file = version0},
+      {.name = "ledger_account_spellings",
+       .description = "account 01 (a leading zero), 2^64 (out of range) and network id \"pp testnet\" are dropped; "
+                      "2^64 - 1 holds",
+       .verdict = "accepted",
+       .file = spellings},
+      {.name = "relay_host_binding_twice",
+       .description = "bindings [\"amp\", \"amp\"], signed: dropped",
+       .verdict = "accepted",
+       .file = FileOf(kName, {binding_twice, kLedgerAccount})},
   };
 }
 
@@ -509,11 +594,12 @@ Object BuildVectors() {
 /** Each case reads as the contract says: its verdict, and every dropped entry is one the case means to drop. */
 TEST(CardVectorsTest, EveryCaseReadsAsTheContractSays) {
   const std::map<std::string, std::vector<int64_t>> dropped = {
-      {"text_ledger_key_not_carried", {0}},      {"ledger_key_bad_signature", {0}},
-      {"ledger_key_name_changed", {0}},          {"ledger_key_fingerprint_differs", {0}},
-      {"ledger_key_issued_ahead", {0}},          {"relay_host_peer_id_not_transport", {0}},
-      {"relay_host_transport_swapped", {0}},     {"relay_host_unknown_binding", {0}},
-      {"messaging_account_card_of_another", {0}}};
+      {"text_ledger_key_not_carried", {0}},       {"ledger_key_bad_signature", {0}},
+      {"ledger_key_name_changed", {0}},           {"ledger_key_fingerprint_differs", {0}},
+      {"ledger_key_issued_ahead", {0}},           {"relay_host_peer_id_not_transport", {0}},
+      {"relay_host_transport_swapped", {0}},      {"relay_host_unknown_binding", {0}},
+      {"messaging_account_card_of_another", {0}}, {"text_unknown_entry_type", {0}},
+      {"ledger_account_spellings", {0, 1, 2}},    {"relay_host_binding_twice", {0}}};
   const auto check = [&](const Case& c, const bool text) {
     const Object outcome = Outcome(text ? *c.text : DumpJson(*c.file), text);
     EXPECT_EQ(outcome.getString("verdict").value_or(""), c.verdict) << c.name;

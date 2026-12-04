@@ -4,6 +4,7 @@
 
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/MlDsa.h"
+#include "core/crypto/PeerIdForm.h"
 #include "core/crypto/SignedBytes.h"
 #include "core/crypto/TypedBlob.h"
 #include "core/error/AppError.h"
@@ -34,6 +35,8 @@ constexpr char kLedgerAppsKeyCardFormat[] = "pp-ledger-apps-keycard";
 constexpr size_t kFingerprintBytes = 8;
 constexpr size_t kAccountIdBytes = 32;
 constexpr char kAccountIdPrefix[] = "account:";
+/** The text form's bound as base64url, unpadded: 1536 bytes are 2048 characters. */
+constexpr size_t kMaxCardTextChars = (kMaxCardTextJsonBytes * 4 + 2) / 3;
 
 bool IsBase64UrlChar(const char c) {
   return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_';
@@ -293,7 +296,7 @@ std::optional<CardReach> ReachHint(const Object& json) {
     return CardReach{.node_relay = std::move(*relay)};
   }
   const std::optional<std::string> device = json.getString("device");
-  if (!device || device->empty()) {
+  if (!device || !IsMlDsaPeerIdForm(*device)) {
     return std::nullopt;
   }
   return CardReach{.device = *device};
@@ -326,7 +329,8 @@ std::vector<CardReach> ReachHints(const Array* reach) {
   return out;
 }
 
-Roe<CardEntry> MessagingFromJson(const Object& json, const bool file_form) {
+Roe<CardEntry> MessagingFromJson(const Object& json, const bool file_form, const CardAccountCardCheck& check,
+                                 const int64_t now_ms) {
   CardMessaging messaging;
   messaging.account_id = json.getString("account_id").value_or("");
   if (!IsAccountIdForm(messaging.account_id)) {
@@ -335,7 +339,13 @@ Roe<CardEntry> MessagingFromJson(const Object& json, const bool file_form) {
   messaging.reach = ReachHints(json.getArray("reach"));
   if (file_form) {
     if (const Object* card = json.getObject("account_card")) {
+      if (!check) {
+        return CardEntry{CardOtherEntry{.json = json, .why = "an account card this app cannot check"}};
+      }
       messaging.account_card = *card;
+      if (auto checked = check(messaging, now_ms); !checked) {
+        return checked.error();
+      }
     } else if (json.contains("account_card")) {
       return Error("account_card is not an object");
     }
@@ -381,9 +391,9 @@ Roe<CardEntry> LedgerAccountFromJson(const Object& json) {
 }
 
 Roe<CardEntry> EntryFromJson(const std::string& name, const std::string& type, const Object& json, const bool file_form,
-                             const int64_t now_ms) {
+                             const int64_t now_ms, const CardAccountCardCheck& check) {
   if (type == kCardEntryMessaging) {
-    return MessagingFromJson(json, file_form);
+    return MessagingFromJson(json, file_form, check, now_ms);
   }
   if (type == kCardEntryLedgerAccount) {
     return LedgerAccountFromJson(json);
@@ -401,7 +411,8 @@ Roe<CardEntry> EntryFromJson(const std::string& name, const std::string& type, c
 }
 
 /** The card object (either form, `format` and `version` already read): its name and each entry checked. */
-Roe<CardRead> CardFromJson(const Object& json, const bool file_form, const int64_t now_ms) {
+Roe<CardRead> CardFromJson(const Object& json, const bool file_form, const int64_t now_ms,
+                           const CardAccountCardCheck& check) {
   CardRead read;
   read.card.name = json.getString("name").value_or("");
   if (!IsCardName(read.card.name)) {
@@ -418,7 +429,7 @@ Roe<CardRead> CardFromJson(const Object& json, const bool file_form, const int64
       read.dropped.push_back({.index = i, .type = type, .why = "not an entry with a type"});
       continue;
     }
-    auto parsed = EntryFromJson(read.card.name, type, *entry, file_form, now_ms);
+    auto parsed = EntryFromJson(read.card.name, type, *entry, file_form, now_ms, check);
     if (!parsed) {
       read.dropped.push_back({.index = i, .type = type, .why = parsed.error().message});
       continue;
@@ -593,6 +604,21 @@ Object LedgerAccountToJson(const CardLedgerAccount& account) {
   return json;
 }
 
+/** A signed entry's signature is over `name`: a card renamed after its keys signed is refused, not written to be dropped. */
+Roe<void> CheckSignedUnder(const std::string_view name, const CardEntry& entry) {
+  if (const auto* key = std::get_if<CardLedgerKey>(&entry); key && key->SignedByHolder()) {
+    if (!VerifySigned(key->public_key, key->signature, CardLedgerKeySignBytes(name, *key), "ledger key")) {
+      return Error("a ledger-key entry is not signed under the name \"" + std::string(name) + "\": sign it again");
+    }
+  }
+  if (const auto* host = std::get_if<CardRelayHost>(&entry); host && host->SignedByHolder()) {
+    if (!VerifySigned(host->signing_key, host->signature, CardRelayHostSignBytes(name, *host), "signing key")) {
+      return Error("a relay-host entry is not signed under the name \"" + std::string(name) + "\": sign it again");
+    }
+  }
+  return {};
+}
+
 Roe<Object> EntryToJson(const CardEntry& entry) {
   if (const auto* messaging = std::get_if<CardMessaging>(&entry)) {
     return MessagingToJson(*messaging, true);
@@ -740,6 +766,9 @@ Roe<std::string> CardFileJson(const Card& card) {
   json.set("name", card.name);
   std::vector<Value> entries;
   for (const CardEntry& entry : card.entries) {
+    if (auto signed_under = CheckSignedUnder(card.name, entry); !signed_under) {
+      return signed_under.error();
+    }
     auto written = EntryToJson(entry);
     if (!written) {
       return written.error();
@@ -779,7 +808,8 @@ Roe<std::string> CardText(const Card& card) {
   return std::string(kCardTextPrefix) + Base64UrlEncode(ByteVector(text.begin(), text.end()));
 }
 
-Roe<CardRead> ReadCardFile(const std::string_view text, const int64_t now_ms) {
+Roe<CardRead> ReadCardFile(const std::string_view text, const int64_t now_ms,
+                           const CardAccountCardCheck& check_account_card) {
   auto envelope = ReadSharedFile(text, kMaxCardFileBytes);
   if (!envelope) {
     return envelope.error();
@@ -799,7 +829,7 @@ Roe<CardRead> ReadCardFile(const std::string_view text, const int64_t now_ms) {
   if (envelope->version < kCardVersion) {
     return Error(std::string(kCardFormat) + ": bad version " + std::to_string(envelope->version));
   }
-  return CardFromJson(envelope->json, true, now_ms);
+  return CardFromJson(envelope->json, true, now_ms, check_account_card);
 }
 
 Roe<CardRead> FindCardText(const std::string_view text) {
@@ -816,6 +846,9 @@ Roe<CardRead> FindCardText(const std::string_view text) {
   while (end < text.size() && IsBase64UrlChar(text[end])) {
     ++end;
   }
+  if (end - at - prefix.size() > kMaxCardTextChars) {
+    return Error("the card is over 1536 bytes");
+  }
   auto bytes = Base64UrlDecode(std::string(text.substr(at + prefix.size(), end - at - prefix.size())));
   if (!bytes) {
     return Error("the card does not decode");
@@ -830,7 +863,7 @@ Roe<CardRead> FindCardText(const std::string_view text) {
   if (prefix == kContactLocatorPrefix) {
     return CardFromContactLocator(*json);
   }
-  return CardFromJson(*json, false, 0);
+  return CardFromJson(*json, false, 0, {});
 }
 
 } // namespace pp::core

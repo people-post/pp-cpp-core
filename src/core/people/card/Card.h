@@ -72,7 +72,7 @@ struct CardNodeRelay {
 struct CardReach {
   std::optional<RelayAddress> relay;
   std::optional<CardNodeRelay> node_relay;
-  /** A PeerId of one of the account's devices. */
+  /** A PeerId of one of the account's devices (IsMlDsaPeerIdForm: a hint of another form is dropped). */
   std::optional<std::string> device;
 
   bool operator==(const CardReach&) const = default;
@@ -82,7 +82,10 @@ struct CardReach {
 struct CardMessaging {
   std::string account_id;
   std::vector<CardReach> reach;
-  /** The account's card (v5) as the file carries it; never in the text form. Checked by VerifyCardMessaging. */
+  /**
+   * The account's card (v5) as the file carries it; never in the text form. An entry read with one has passed the
+   * reader's account card check (ReadCardFile); one built to be written is checked by whoever reads it.
+   */
   std::optional<Object> account_card;
 
   bool operator==(const CardMessaging&) const = default;
@@ -128,8 +131,9 @@ struct CardLedgerAccount {
 };
 
 /**
- * An entry this codec does not read: an unknown type, or a `ledger-key` of a role it does not know. Kept as read, so a
- * card saved again writes it back unchanged.
+ * An entry this reader does not read: an unknown type, a `ledger-key` of a role it does not know, or a `messaging`
+ * entry carrying an account card when the reader has no account card check (ReadCardFile). Kept as read, so a card
+ * saved again writes it back unchanged.
  */
 struct CardOtherEntry {
   Object json;
@@ -218,7 +222,9 @@ Roe<void> VerifyCardRelayHost(std::string_view name, const CardRelayHost& host, 
 /**
  * The file form's JSON: `format`, `version`, `name`, then each entry (a CardOtherEntry as it was read). Refused when
  * the name or the number of entries is out of bounds, an entry is unsigned (an earlier format's: it is never written
- * as a card), or the file is over 128 KiB.
+ * as a card), a signed entry's signature is not over this `name` (a card renamed after its keys signed: sign them
+ * again, SignCardLedgerKey / SignCardRelayHost), or the file is over 128 KiB. Only the signature is checked here: the
+ * reader checks the rest.
  */
 Roe<std::string> CardFileJson(const Card& card);
 /**
@@ -228,19 +234,30 @@ Roe<std::string> CardFileJson(const Card& card);
 Roe<std::string> CardText(const Card& card);
 
 /**
+ * Checks a `messaging` entry's account card at `now_ms`: an error drops the entry. VerifyCardMessaging
+ * (core/people/CardMessaging.h) is the one, in pp_core_people, outside this narrow target.
+ */
+using CardAccountCardCheck = std::function<Roe<void>(const CardMessaging& messaging, int64_t now_ms)>;
+
+/**
  * Reads a card file (`.ppcard`): a UTF-8 JSON object of at most 128 KiB. `format` other than `pp-card` is refused
- * naming it; `version` above 1 is AppError::NewerFormat. Each entry is checked on its own at `now_ms` (a `messaging`
- * entry's account card is left to VerifyCardMessaging); one that fails is dropped, with why. Refused: no name, no
- * entries or more than 8, none left, or a field of a secret format anywhere (FILES.md § Never a secret).
+ * naming it; `version` above 1 is AppError::NewerFormat. Each entry is checked on its own at `now_ms`; one that fails
+ * is dropped, with why. Refused: no name, no entries or more than 8, none left, or a field of a secret format anywhere
+ * (FILES.md § Never a secret).
+ *
+ * A `messaging` entry carrying an account card is checked by `check_account_card`. Without one (this target alone:
+ * pp-client, pp-node) the entry is one this reader cannot check: skipped, a CardOtherEntry kept on saving (CARD.md §
+ * The card). An app that shows contacts reads with ReadCardFileChecked (core/people/CardMessaging.h).
  *
  * The earlier files read as cards (CARD.md § Earlier formats): `pp-relay-operator-request` v1 as one unsigned
  * `relay-host` entry, `pp-ledger-apps-keycard` v1 as one unsigned `ledger-key` entry.
  */
-Roe<CardRead> ReadCardFile(std::string_view text, int64_t now_ms);
+Roe<CardRead> ReadCardFile(std::string_view text, int64_t now_ms, const CardAccountCardCheck& check_account_card = {});
 /**
  * Reads the first card in `text`: `pp-card-v1:` and every base64url character after it, so words may wrap it. Only
  * `messaging` (an account card in it is ignored) and `ledger-account` entries are read; others are dropped. Refused:
- * it does not decode, is not a JSON object, or is over 1536 bytes. With no `pp-card-v1:`, the first
+ * it is over 1536 bytes (its base64url over 2048 characters, refused before decoding), does not decode, or is not a
+ * JSON object. With no `pp-card-v1:`, the first
  * `pp-browser-contact-v1:` is read as a card with one `messaging` entry.
  */
 Roe<CardRead> FindCardText(std::string_view text);

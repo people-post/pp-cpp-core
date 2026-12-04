@@ -17,4 +17,14 @@ Roe<AccountCard> VerifyCardMessaging(const CardMessaging& messaging, const int64
   return card;
 }
 
+Roe<CardRead> ReadCardFileChecked(const std::string_view text, const int64_t now_ms) {
+  return ReadCardFile(text, now_ms, [](const CardMessaging& messaging, const int64_t at) -> Roe<void> {
+    auto verified = VerifyCardMessaging(messaging, at);
+    if (!verified) {
+      return verified.error();
+    }
+    return {};
+  });
+}
+
 } // namespace pp::core

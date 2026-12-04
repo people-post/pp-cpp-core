@@ -67,6 +67,11 @@ CardMessaging Messaging() {
   return CardMessaging{.account_id = Holder().AccountId(), .reach = {CardReach{.device = Transport().PeerId()}}};
 }
 
+/** A device's PeerId: the PeerId of a key of `n` repeated (only its form matters to a hint). */
+std::string DevicePeerId(const uint8_t n) {
+  return pp::crypto::PeerIdFromMlDsaPublicKey(ByteVector(kMlDsa65PublicKeyBytes, n)).value();
+}
+
 /** The file's JSON, with `edit` applied to its first entry. */
 std::string EditFirstEntry(const std::string& file, const std::function<void(Object&)>& edit) {
   Object json = ParseObject(file).value();
@@ -226,14 +231,55 @@ TEST(CardTest, TheTextFormIsBoundedAt1536Bytes) {
 TEST(CardTest, HintsOutOfBoundsAreDroppedAndTheEntryHolds) {
   CardMessaging messaging = Messaging();
   messaging.reach.clear();
-  for (int i = 0; i < 7; ++i) {
-    messaging.reach.push_back(CardReach{.device = "QmDevice" + std::to_string(i)});
+  messaging.reach.push_back(CardReach{.device = "QmNotAPeerId"});
+  for (uint8_t i = 0; i < 7; ++i) {
+    messaging.reach.push_back(CardReach{.device = DevicePeerId(i)});
   }
   messaging.reach.push_back(CardReach{.relay = RelayAddress{.origin = "http://lab.local", .relay_id = {}}});
   Object json = ParseObject(CardFileJson(Card{.name = "Judy", .entries = {messaging}}).value()).value();
   auto read = ReadCardFile(DumpJson(json), kNowMs);
   ASSERT_TRUE(read);
-  EXPECT_EQ(std::get<CardMessaging>(read->card.entries[0]).reach.size(), kMaxCardDeviceHints);
+  const auto& reach = std::get<CardMessaging>(read->card.entries[0]).reach;
+  ASSERT_EQ(reach.size(), kMaxCardDeviceHints);
+  EXPECT_EQ(reach[0].device, DevicePeerId(0)); // the hint that is not a PeerId is dropped
+}
+
+TEST(CardTest, ARenamedCardIsRefusedUntilItsKeysSignAgain) {
+  const Card renamed{.name = "Bob", .entries = {SignedLedgerKey("Ann")}};
+  auto refused = CardFileJson(renamed);
+  ASSERT_FALSE(refused);
+  EXPECT_NE(refused.error().message.find("sign it again"), std::string::npos);
+  EXPECT_FALSE(CardFileJson(Card{.name = "Bob", .entries = {SignedRelayHost("Ann")}}));
+  EXPECT_TRUE(CardFileJson(Card{.name = "Bob", .entries = {SignedLedgerKey("Bob"), SignedRelayHost("Bob")}}));
+}
+
+TEST(CardTest, AMessagingEntryWithAnAccountCardIsSkippedByAReaderThatCannotCheckIt) {
+  CardMessaging messaging = Messaging();
+  messaging.account_card = ParseObject(R"({"card_version":5})").value();
+  const std::string file = CardFileJson(Card{.name = "Ann", .entries = {messaging}}).value();
+
+  // This target alone (pp-client, pp-node): kept as read, never shown as checked.
+  auto alone = ReadCardFile(file, kNowMs);
+  ASSERT_TRUE(alone) << alone.error().message;
+  ASSERT_TRUE(std::holds_alternative<CardOtherEntry>(alone->card.entries.at(0)));
+  EXPECT_EQ(CardEntryType(alone->card.entries[0]), kCardEntryMessaging);
+  EXPECT_EQ(CardFileJson(alone->card).value(), file);
+
+  // With a check: what it refuses is dropped with why, what it passes is read.
+  auto refused = ReadCardFile(file, kNowMs, [](const CardMessaging&, int64_t) -> Roe<void> { return Error("no"); });
+  EXPECT_FALSE(refused); // its one entry dropped: nothing left
+  auto passed = ReadCardFile(file, kNowMs, [](const CardMessaging&, int64_t) -> Roe<void> { return {}; });
+  ASSERT_TRUE(passed) << passed.error().message;
+  EXPECT_TRUE(std::get<CardMessaging>(passed->card.entries.at(0)).account_card);
+}
+
+TEST(CardTest, TheTextFormIsRefusedPastItsBoundBeforeDecoding) {
+  auto over = FindCardText(std::string(kCardTextPrefix) + std::string(2049, 'A'));
+  ASSERT_FALSE(over);
+  EXPECT_NE(over.error().message.find("over 1536"), std::string::npos);
+  auto at_bound = FindCardText(std::string(kCardTextPrefix) + std::string(2048, 'A')); // 1536 bytes, not JSON
+  ASSERT_FALSE(at_bound);
+  EXPECT_EQ(at_bound.error().message.find("over 1536"), std::string::npos);
 }
 
 TEST(CardTest, TheFingerprintIsTheAccountIdsFirstBytes) {
@@ -255,15 +301,15 @@ TEST(CardTest, ANameIsOneTo64CharactersWithNoControlCharacter) {
 }
 
 TEST(CardTest, AContactLocatorReadsAsACardWithOneMessagingEntry) {
-  const std::string body =
-      R"({"account_id":")" + Holder().AccountId() + R"(","nickname":"alice","devices":["QmA","QmB"]})";
+  const std::string body = R"({"account_id":")" + Holder().AccountId() + R"(","nickname":"alice","devices":[")" +
+                           DevicePeerId(1) + R"(","QmB",")" + DevicePeerId(2) + R"("]})";
   auto read = FindCardText("pp-browser-contact-v1:" + Base64UrlEncode(ByteVector(body.begin(), body.end())));
   ASSERT_TRUE(read) << read.error().message;
   EXPECT_EQ(read->card.name, "alice");
   const auto& messaging = std::get<CardMessaging>(read->card.entries.at(0));
   EXPECT_EQ(messaging.account_id, Holder().AccountId());
-  ASSERT_EQ(messaging.reach.size(), 2u);
-  EXPECT_EQ(messaging.reach[1].device, "QmB");
+  ASSERT_EQ(messaging.reach.size(), 2u); // "QmB" is not a PeerId
+  EXPECT_EQ(messaging.reach[1].device, DevicePeerId(2));
 }
 
 TEST(CardTest, TheEarlierFilesReadAsKeysTheirHoldersDidNotSign) {

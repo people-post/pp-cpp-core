@@ -6,6 +6,7 @@
 #include "common/Error.h"
 
 #include <cstdint>
+#include <string_view>
 #include "core/types/CommonNames.h"
 
 namespace pp::core {
@@ -17,5 +18,11 @@ namespace pp::core {
  * here.
  */
 Roe<AccountCard> VerifyCardMessaging(const CardMessaging& messaging, int64_t now_ms);
+
+/**
+ * Reads a card file as an app that shows contacts does: ReadCardFile with VerifyCardMessaging as its account card
+ * check, so a `messaging` entry carrying another account's card, or one that does not verify, is dropped with why.
+ */
+Roe<CardRead> ReadCardFileChecked(std::string_view text, int64_t now_ms);
 
 } // namespace pp::core
