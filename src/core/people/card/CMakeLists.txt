@@ -5,6 +5,7 @@
 pp_core_add_lib_library(pp_core_people_card
   SOURCES
     Card.cpp
+    CardView.cpp
     SharedFile.cpp
   PUBLIC_LIBS
     pp_core_error
