@@ -2,13 +2,14 @@
 
 The capabilities every people-post app builds on (pp-browser projects/capability-repos
 [CR027](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr027--layered-repos-each-born-on-demand-instead-of-one-capabilities-repo)):
-a capability lives in the lowest repo all its users already pin, and these five are pinned by every app.
+a capability lives in the lowest repo all its users already pin, and these six are pinned by every app.
 
 | Capability | What | Used by |
 |------------|------|---------|
 | [`base`](docs/capabilities/base.md) | The shared vocabulary and mechanisms: runtime, TLS, errors, diagnostics, crypto formats, identity | everything |
 | [`product`](docs/capabilities/product.md) | The headless product base the apps use: backends and what is compiled in for them, paths, profiles, the build's identity | apps only |
 | [`people`](docs/capabilities/people.md) | Identity: keys, cards, contacts, devices, the locker format | pp-browser, pp-node, the operator app |
+| [`payment`](docs/capabilities/payment.md) | Payment promises every paid service uses, and the unit amounts are in | pp-browser (pp-node's paid offers next) |
 | [`net`](docs/capabilities/net.md) | The backend client: registration, directory, blobs, push; relay certificates and pins | pp-browser, pp-node, the operator app |
 | [`node`](docs/capabilities/node.md) | Node services: what a node hosts, its DHT and directory config, its own directory row | pp-browser (its mesh as a node), pp-node |
 

@@ -62,6 +62,8 @@ GROUPS: dict[str, list[str]] = {
     "product": ["core/product"],
     # Identity (CR008): keys, cards, contacts, devices, the locker format.
     "people": ["core/people"],
+    # Payment promises every paid service uses (pp-dude pricing P002), over people.
+    "payment": ["core/payment"],
     # The backend client (CR008): registration, directory, blobs, push. Deployment-specific.
     "net": ["core/net"],
     # Node services: what a node hosts, its DHT and directory config, its own directory row (CR017).
@@ -73,6 +75,7 @@ ALLOWED: dict[str, set[str]] = {
     "base": set(),
     "product": {"base"},
     "people": {"base"},
+    "payment": {"base", "people"},
     "net": {"base", "people"},
     "node": {"base", "people", "net"},
 }
@@ -271,7 +274,7 @@ def standalone_mismatches() -> list[str]:
     table = {m.group(1): set(m.group(2).replace('""', "").split())
              for m in STANDALONE_BELOW.finditer(STANDALONE.read_text())}
     out = []
-    folders = ["base", "product", "people", "net", "node"]
+    folders = ["base", "product", "people", "payment", "net", "node"]
     for name in folders:
         if name not in table:
             out.append(f"{name}: no PP_CAPABILITY_BELOW_{name}")
