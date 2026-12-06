@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -46,7 +47,10 @@ protected:
     ports.sign = me_.Signer();
     ports.registrar = [this](const std::string& name) -> std::optional<ProviderRegistrar> {
       asked_.push_back(name);
-      return ProviderRegistrar{.transport = &registrar_, .audience = &registrar_};
+      // What owns the registrar lives through the call, and goes after it.
+      auto held = std::make_shared<int>(0);
+      holds_ = held;
+      return ProviderRegistrar{.transport = &registrar_, .audience = &registrar_, .hold = held};
     };
     ports.revoked = [this](const std::string& provider) { revoked_.push_back(provider); };
     ports.now_ms = [this] { return now_; };
@@ -77,6 +81,7 @@ protected:
   FakeRegistrar registrar_;
   std::vector<std::string> asked_;
   std::vector<std::string> revoked_;
+  std::weak_ptr<int> holds_;
   int64_t now_ = kReceiptNowMs;
 };
 
@@ -114,6 +119,7 @@ TEST_F(ProviderReceiptsTest, ASweepRenewsAtItsRegistrarWithTwoDaysLeftAndDropsAn
   EXPECT_EQ(registrar_.calls[0].second.getString("account_id"), me_.account_id);
   EXPECT_EQ(registrar_.calls[0].second.getString("audience"), "QmRegistrar") << "signed for its registrar";
   EXPECT_EQ(asked_, std::vector<std::string>{"node-relay:ab"});
+  EXPECT_TRUE(holds_.expired()) << "what the port held for the call is let go after it";
   EXPECT_EQ(receipts.Held().at(0).receipt.issued_at, now_) << "the fresh receipt is kept";
 
   now_ += 7 * kReceiptDayMs;

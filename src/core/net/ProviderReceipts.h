@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -29,10 +30,15 @@ struct HeldReceipt {
   bool operator==(const HeldReceipt&) const = default;
 };
 
-/** Where a registrar's calls go: its transport and the audience they are signed for. Both outlive the call. */
+/**
+ * Where a registrar's calls go: its transport and the audience they are signed for. Both live while `hold` does: the
+ * port puts there what owns them (a transport made for the call, a node relay's clients that may be replaced), and the
+ * renewal keeps it until the call returns.
+ */
 struct ProviderRegistrar {
   IRelayTransport* transport = nullptr;
   IRelayAudience* audience = nullptr;
+  std::shared_ptr<void> hold;
 };
 
 /**
