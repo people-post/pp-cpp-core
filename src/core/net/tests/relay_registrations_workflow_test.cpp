@@ -59,6 +59,7 @@ public:
       result->expires_at = expires_at;
       result->llm_token = llm_key;
       result->registration_id = "reg-" + std::to_string(finish_calls);
+      result->receipt = receipt;
     }
     return result;
   }
@@ -77,6 +78,8 @@ public:
   std::optional<Error> refusal;
   /** What the relay answers as the Brief LLM key (only the org's relay's client keeps one, MR006). */
   std::string llm_key;
+  /** register/finish's `receipt` (none: the relay issues none). */
+  std::optional<Object> receipt;
   std::string expires_at = "2099-01-01T00:00:00.000Z";
   int finish_calls = 0;
   int revoke_calls = 0;
@@ -330,6 +333,26 @@ TEST_F(RelayRegistrationsWorkflowTest, ARelayWithoutAKeyLeavesTheIdentitysAlone)
   ASSERT_TRUE(static_cast<bool>(identity_->Update(identity)));
   RunDueAt(kNow);
   EXPECT_EQ(identity_->Get().value().brief_llm_api_key.Reveal(), "brf_llm_kept");
+}
+
+// A relay that issues provider receipts answers one with the registration: it goes to be kept, with the relay it came
+// from (the receipt is renewed there); a relay that issues none gives nothing.
+TEST_F(RelayRegistrationsWorkflowTest, AReceiptARelayAnsweredGoesToBeKept) {
+  RegisterOnPreferred();
+  std::vector<std::pair<std::string, Object>> receipts;
+  workflow_->SetOnReceipt(
+      [&receipts](const std::string& origin, const Object& receipt) { receipts.emplace_back(origin, receipt); });
+  RunDueAt(kNow);
+  EXPECT_TRUE(receipts.empty()) << "no receipt answered";
+
+  Object receipt;
+  receipt.set("receipt_version", int64_t{1});
+  client_->receipt = receipt;
+  card_ = CardIssuedAt(2000); // a newer card registers again
+  RunDueAt(kNow + 1000);
+  ASSERT_EQ(receipts.size(), 1u);
+  EXPECT_FALSE(receipts[0].first.empty());
+  EXPECT_EQ(receipts[0].second.getIf<int64_t>("receipt_version"), 1);
 }
 
 // What each relay answered is kept (My relays shows it after a restart) and given back at the next start: a relay
