@@ -81,6 +81,13 @@ public:
   void SetOnRegistered(std::function<void(const std::string& origin)> on_registered) {
     on_registered_ = std::move(on_registered);
   }
+  /**
+   * A relay that took our registration answered a provider receipt (register/finish's `receipt`, pp-specs
+   * PROVIDER_RECEIPT.md): ProviderReceipts keeps it. Called on RunDue's thread, before SetOnRegistered's.
+   */
+  void SetOnReceipt(std::function<void(const std::string& origin, const Object& receipt)> on_receipt) {
+    on_receipt_ = std::move(on_receipt);
+  }
 
   /**
    * Tests only: the clock of the retries and backoffs. A `now_ms` given to Due / RunDue / Lost is the wall clock (a
@@ -154,6 +161,7 @@ private:
   IdentityStore& identity_;
   std::function<RegistrationPublishOpts()> card_;
   std::function<void(const std::string&)> on_registered_;
+  std::function<void(const std::string&, const Object&)> on_receipt_;
   std::function<void(const std::string&, const RelayRegistrationRecord&)> on_result_;
   mutable std::mutex mutex_;
   std::vector<State> states_;

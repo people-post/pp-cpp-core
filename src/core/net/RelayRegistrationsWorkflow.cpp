@@ -170,6 +170,9 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
   }
   log().info << "registered on " << NormalizeRegistrationBackend(relay.origin);
   KeepBriefLlmKey(*result);
+  if (on_receipt_ && result->receipt) {
+    on_receipt_(relay.origin, *result->receipt);
+  }
   if (on_registered_) {
     on_registered_(relay.origin);
   }

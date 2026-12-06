@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -29,10 +30,10 @@ struct HeldReceipt {
   bool operator==(const HeldReceipt&) const = default;
 };
 
-/** Where a registrar's calls go: its transport and the audience they are signed for. Both outlive the call. */
+/** Where a registrar's calls go: its transport and the audience they are signed for, held through the call. */
 struct ProviderRegistrar {
-  IRelayTransport* transport = nullptr;
-  IRelayAudience* audience = nullptr;
+  std::shared_ptr<IRelayTransport> transport;
+  std::shared_ptr<IRelayAudience> audience;
 };
 
 /**
