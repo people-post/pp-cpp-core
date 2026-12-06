@@ -47,10 +47,7 @@ protected:
     ports.sign = me_.Signer();
     ports.registrar = [this](const std::string& name) -> std::optional<ProviderRegistrar> {
       asked_.push_back(name);
-      // What owns the registrar lives through the call, and goes after it.
-      auto held = std::make_shared<int>(0);
-      holds_ = held;
-      return ProviderRegistrar{.transport = &registrar_, .audience = &registrar_, .hold = held};
+      return ProviderRegistrar{.transport = registrar_, .audience = registrar_};
     };
     ports.revoked = [this](const std::string& provider) { revoked_.push_back(provider); };
     ports.now_ms = [this] { return now_; };
@@ -78,10 +75,9 @@ protected:
   SeededKey provider_ = SeededKey::Of("provider", 0x21);
   SeededKey me_ = SeededKey::Of("account", 0x22);
   SeededKey other_ = SeededKey::Of("other", 0x24);
-  FakeRegistrar registrar_;
+  std::shared_ptr<FakeRegistrar> registrar_ = std::make_shared<FakeRegistrar>();
   std::vector<std::string> asked_;
   std::vector<std::string> revoked_;
-  std::weak_ptr<int> holds_;
   int64_t now_ = kReceiptNowMs;
 };
 
@@ -109,24 +105,23 @@ TEST_F(ProviderReceiptsTest, ASweepRenewsAtItsRegistrarWithTwoDaysLeftAndDropsAn
 
   now_ += 5 * kReceiptDayMs - 1;
   receipts.Sweep();
-  EXPECT_TRUE(registrar_.calls.empty()) << "more than two days left";
+  EXPECT_TRUE(registrar_->calls.empty()) << "more than two days left";
 
   now_ += 1;
-  registrar_.answer = RelayAnswer{.status = 200, .body = Answer(Receipt(me_.account_id, now_))};
+  registrar_->answer = RelayAnswer{.status = 200, .body = Answer(Receipt(me_.account_id, now_))};
   receipts.Sweep();
-  ASSERT_EQ(registrar_.calls.size(), 1u);
-  EXPECT_EQ(registrar_.calls[0].first, "receipt");
-  EXPECT_EQ(registrar_.calls[0].second.getString("account_id"), me_.account_id);
-  EXPECT_EQ(registrar_.calls[0].second.getString("audience"), "QmRegistrar") << "signed for its registrar";
+  ASSERT_EQ(registrar_->calls.size(), 1u);
+  EXPECT_EQ(registrar_->calls[0].first, "receipt");
+  EXPECT_EQ(registrar_->calls[0].second.getString("account_id"), me_.account_id);
+  EXPECT_EQ(registrar_->calls[0].second.getString("audience"), "QmRegistrar") << "signed for its registrar";
   EXPECT_EQ(asked_, std::vector<std::string>{"node-relay:ab"});
-  EXPECT_TRUE(holds_.expired()) << "what the port held for the call is let go after it";
   EXPECT_EQ(receipts.Held().at(0).receipt.issued_at, now_) << "the fresh receipt is kept";
 
   now_ += 7 * kReceiptDayMs;
-  registrar_.calls.clear();
+  registrar_->calls.clear();
   receipts.Sweep();
   EXPECT_TRUE(receipts.Held().empty()) << "it ended";
-  EXPECT_TRUE(registrar_.calls.empty());
+  EXPECT_TRUE(registrar_->calls.empty());
 }
 
 TEST_F(ProviderReceiptsTest, ARevokeDropsItAndTellsTheAppAnUnavailableRegistrarIsAskedLater) {
@@ -134,17 +129,17 @@ TEST_F(ProviderReceiptsTest, ARevokeDropsItAndTellsTheAppAnUnavailableRegistrarI
   ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://relay.example"));
   now_ += 5 * kReceiptDayMs;
 
-  registrar_.answer =
+  registrar_->answer =
       RelayAnswer{.status = 503, .body = R"({"error":"later","code":"registrar_unavailable","retry_after_s":600})"};
   EXPECT_FALSE(receipts.Renew(provider_.account_id));
   ASSERT_EQ(receipts.Held().size(), 1u) << "the current one is kept while it lasts";
   EXPECT_EQ(receipts.Held()[0].retry_at_ms, now_ + 600000);
-  registrar_.calls.clear();
+  registrar_->calls.clear();
   receipts.Sweep();
-  EXPECT_TRUE(registrar_.calls.empty()) << "not asked before its retry_after_s";
+  EXPECT_TRUE(registrar_->calls.empty()) << "not asked before its retry_after_s";
 
   now_ += 600000;
-  registrar_.answer = RelayAnswer{.status = 403, .body = R"({"error":"revoked","code":"receipt_revoked"})"};
+  registrar_->answer = RelayAnswer{.status = 403, .body = R"({"error":"revoked","code":"receipt_revoked"})"};
   receipts.Sweep();
   EXPECT_TRUE(receipts.Held().empty());
   EXPECT_EQ(revoked_, std::vector<std::string>{provider_.account_id}) << "its services go";
@@ -154,12 +149,12 @@ TEST_F(ProviderReceiptsTest, AServicesRefusalRevokesOrRenewsAndNotRegisteredDrop
   ProviderReceipts receipts(dir_.string(), Ports());
   ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://relay.example"));
 
-  registrar_.answer = RelayAnswer{.status = 200, .body = Answer(Receipt(me_.account_id, now_ + 1000))};
+  registrar_->answer = RelayAnswer{.status = 200, .body = Answer(Receipt(me_.account_id, now_ + 1000))};
   receipts.OnRefused(provider_.account_id, "invalid_receipt");
-  EXPECT_EQ(registrar_.calls.size(), 1u) << "renewed";
+  EXPECT_EQ(registrar_->calls.size(), 1u) << "renewed";
   EXPECT_EQ(receipts.Held().at(0).receipt.issued_at, now_ + 1000);
 
-  registrar_.answer = RelayAnswer{.status = 404, .body = R"({"error":"gone","code":"not_registered"})"};
+  registrar_->answer = RelayAnswer{.status = 404, .body = R"({"error":"gone","code":"not_registered"})"};
   EXPECT_FALSE(receipts.Renew(provider_.account_id));
   EXPECT_TRUE(receipts.Held().empty()) << "the registration it extended has ended";
   EXPECT_TRUE(revoked_.empty()) << "not a revoke";

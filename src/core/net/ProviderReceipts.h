@@ -30,15 +30,10 @@ struct HeldReceipt {
   bool operator==(const HeldReceipt&) const = default;
 };
 
-/**
- * Where a registrar's calls go: its transport and the audience they are signed for. Both live while `hold` does: the
- * port puts there what owns them (a transport made for the call, a node relay's clients that may be replaced), and the
- * renewal keeps it until the call returns.
- */
+/** Where a registrar's calls go: its transport and the audience they are signed for, held through the call. */
 struct ProviderRegistrar {
-  IRelayTransport* transport = nullptr;
-  IRelayAudience* audience = nullptr;
-  std::shared_ptr<void> hold;
+  std::shared_ptr<IRelayTransport> transport;
+  std::shared_ptr<IRelayAudience> audience;
 };
 
 /**

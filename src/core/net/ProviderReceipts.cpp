@@ -166,7 +166,7 @@ Roe<void> ProviderReceipts::Renew(const std::string& provider) {
     return Error("provider receipt: its registrar is not reachable now");
   }
   const int64_t timestamp = Now();
-  auto signed_call = SignRelayCommand(registrar->audience, ports_.sign, timestamp,
+  auto signed_call = SignRelayCommand(registrar->audience.get(), ports_.sign, timestamp,
                                       [&](const std::string& audience, const pp::ExtArea& ext) {
                                         return BuildRelayReceiptRenewSignBytes(audience, account, timestamp, ext);
                                       });
@@ -210,7 +210,7 @@ Roe<void> ProviderReceipts::Renew(const std::string& provider) {
     (void)SaveLocked();
     return Error("provider receipt: its registrar cannot sign now");
   }
-  if (auto typed = NoteRelayRefusal(registrar->audience, answer->status, answer->body)) {
+  if (auto typed = NoteRelayRefusal(registrar->audience.get(), answer->status, answer->body)) {
     return *typed;
   }
   return Error("provider receipt: renewal refused (" + std::to_string(answer->status) + " " + code + ")");
