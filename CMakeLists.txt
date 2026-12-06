@@ -1,4 +1,4 @@
-# pp-cpp-core (people-post, capability-repos CR027): the capabilities every app builds on — base, product, people, net,
+# pp-cpp-core (people-post, capability-repos CR027): the capabilities every app builds on — base, product, people, payment, net,
 # node — with their gate, tests and contracts. An app adds the folders it picks (capabilities/<name>) and this cmake/
 # to its module path; this root builds them on their own, for this repo's CI:
 #
@@ -41,6 +41,6 @@ endif()
 set(PP_HEADLESS ON CACHE BOOL "pp-cpp-core is headless (OFF: what an app's build adds)")
 # The version an app's build names (capabilities/product); here, for the tests, a placeholder.
 set(PP_VERSION "0.0.0" CACHE STRING "The app's version (an app passes its own)")
-set(PP_CAPABILITIES_DEFAULT "product;node")
+set(PP_CAPABILITIES_DEFAULT "product;payment;node")
 set(PP_APP_ROOT "${_pp_root}")
 include(PpCapabilitiesRoot)

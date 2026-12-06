@@ -30,13 +30,14 @@ ORDER = (
     "tls",
     "crypto",
     "people",
+    "payment",
     "product",
     "net",
     "node",
 )
 RANK = {name: index for index, name in enumerate(ORDER)}
-# product may not include people, and people may not include product.
-BESIDE = {("people", "product"), ("product", "people")}
+# product may not include people or payment, and they may not include product.
+BESIDE = {("people", "product"), ("product", "people"), ("payment", "product"), ("product", "payment")}
 
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 SOURCE = {".h", ".hpp", ".cpp", ".cc", ".mm"}

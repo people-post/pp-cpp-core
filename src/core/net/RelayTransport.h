@@ -23,6 +23,12 @@ inline constexpr std::string_view kRegisterStart = "register_start";
 inline constexpr std::string_view kRegister = "register";
 inline constexpr std::string_view kProfile = "profile";
 inline constexpr std::string_view kRevoke = "revoke";
+/**
+ * The provider receipt (pp-specs PROVIDER_RECEIPT.md § Calls), at a relay that is its provider's registrar: the
+ * account's signed renewal, and a revoke record (unsigned: the record signs itself).
+ */
+inline constexpr std::string_view kReceipt = "receipt";
+inline constexpr std::string_view kReceiptRevoke = "receipt-revoke";
 } // namespace relay_op
 
 /**

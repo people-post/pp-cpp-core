@@ -65,6 +65,7 @@ pp_core_add_domain_library(pp_core_net_registration
   SOURCES
     RegistrationClient.cpp
     BriefLlmKeyRenewal.cpp
+    ProviderReceipts.cpp
     RelayRegistrationsWorkflow.cpp
   PUBLIC_LIBS
     pp_core_net

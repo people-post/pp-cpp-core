@@ -141,6 +141,9 @@ Roe<RegistrationResult> RelayRegistrationClient::FinishRegistration(
     result.registration_id = root->getString("registration_id").value_or("");
     result.account_card_status = root->getString("account_card_status").value_or("");
     result.kem_bound = root->getIf<bool>("kem_bound").value_or(false);
+    if (const Object* receipt = root->getObject("receipt")) {
+      result.receipt = *receipt;
+    }
   }
   return result;
 }
