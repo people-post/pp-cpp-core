@@ -1,0 +1,114 @@
+#pragma once
+
+#include "core/net/RelayAudience.h"
+#include "core/net/RelayTransport.h"
+#include "core/net/certificate/ProviderReceipt.h"
+
+#include "common/Error.h"
+#include "common/ValueJson.h"
+
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "core/types/CommonNames.h"
+
+namespace pp::core {
+
+/** One provider's receipt as the app keeps it. */
+struct HeldReceipt {
+  ProviderReceipt receipt;
+  /** The registrar it came from, as the app names it (an origin, a node relay's key): where it is renewed. */
+  std::string registrar;
+  /** The registrar could not sign (`registrar_unavailable`): not asked again before this (Unix ms; 0: ask when due). */
+  int64_t retry_at_ms = 0;
+
+  bool operator==(const HeldReceipt&) const = default;
+};
+
+/** Where a registrar's calls go: its transport and the audience they are signed for. Both outlive the call. */
+struct ProviderRegistrar {
+  IRelayTransport* transport = nullptr;
+  IRelayAudience* audience = nullptr;
+};
+
+/**
+ * The account's provider receipts, the client side (pp-specs PROVIDER_RECEIPT.md, node-services NS016): an account
+ * registers once per provider, and the receipt the registrar answers is what every service of that provider admits it
+ * by. This keeps the newest receipt per provider (from register/finish, or a renewal), renews one with two days left at
+ * the registrar it came from (`receipt`), and drops one that ended: expired, or refused by its provider
+ * (`receipt_revoked`: the provider's services go, Ports::revoked). A registrar that cannot sign now
+ * (`registrar_unavailable`) keeps the current receipt and is asked again after its `retry_after_s`.
+ *
+ * The receipt is not verified here: its provider's services check it (they hold the provider's keys); this checks that
+ * it names this account and is in force. A registrar that answers none (PROVIDER_RECEIPT.md § The transition) leaves
+ * nothing to keep: that provider is still option C.
+ *
+ * Kept in the profile (`provider_receipts.json`, schema 1). Any thread; a renewal's call runs outside the lock.
+ */
+class ProviderReceipts {
+public:
+  struct Ports {
+    /** Our Account ID ("": none yet: nothing is kept or renewed). */
+    std::function<std::string()> account_id;
+    /** Signs with our account key (the renewal is the account's call). */
+    RelayAuthSigner sign;
+    /** The registrar the app names `registrar` (none: not reachable now; asked again at the next sweep). */
+    std::function<std::optional<ProviderRegistrar>(const std::string& registrar)> registrar;
+    /** `provider` revoked this account: its services go (as an ended invite). */
+    std::function<void(const std::string& provider)> revoked;
+    /** Unix ms; none: the wall clock. */
+    std::function<int64_t()> now_ms;
+  };
+
+  ProviderReceipts(std::string profile_data_dir, Ports ports);
+
+  /** Reads the kept receipts (none kept, or a file not readable: none). A newer app's file is kept and not written. */
+  void Load();
+
+  /**
+   * Keeps the receipt `json` (register/finish's `receipt`, RegistrationResult::receipt) that `registrar` answered:
+   * refused when it does not parse, names another account, or has ended; a held one of the same provider issued later
+   * stays.
+   */
+  Roe<void> Keep(const Object& json, const std::string& registrar);
+  /** `provider`'s receipt for `service`, when one in force covers it: what a service's call carries. */
+  std::optional<ProviderReceipt> For(const std::string& provider, std::string_view service) const;
+  std::vector<HeldReceipt> Held() const;
+
+  /** Renews every receipt due (two days left, its registrar not waiting) and drops those that ended. */
+  void Sweep();
+  /** Renews `provider`'s receipt now (a service answered `receipt_expired`, `invalid_receipt` or `receipt_required`). */
+  Roe<void> Renew(const std::string& provider);
+  /**
+   * A service of `provider` refused our receipt with `code`: `receipt_revoked` drops it (Ports::revoked); the others
+   * that a renewal answers (`receipt_expired`, `invalid_receipt`, `receipt_required`) renew it.
+   */
+  void OnRefused(const std::string& provider, std::string_view code);
+
+  /** A registrar that answers `registrar_unavailable` with no `retry_after_s` is asked again after this. */
+  static constexpr int64_t kDefaultRetryMs = 60LL * 60 * 1000;
+  /** The most receipts kept (one per provider). */
+  static constexpr size_t kMaxProviders = 64;
+
+private:
+  int64_t Now() const;
+  /** Drops `provider`'s receipt; returns whether one was held. */
+  bool Drop(const std::string& provider);
+  Roe<void> SaveLocked() const;
+
+  std::string profile_data_dir_;
+  Ports ports_;
+  mutable std::mutex mu_;
+  std::vector<HeldReceipt> held_;
+  bool newer_file_ = false;
+};
+
+/** The file's text for `held` (and back): tests and the store. */
+std::string ProviderReceiptsToJson(const std::vector<HeldReceipt>& held);
+std::optional<std::vector<HeldReceipt>> ProviderReceiptsFromJson(const std::string& text);
+
+} // namespace pp::core

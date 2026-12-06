@@ -70,6 +70,11 @@ struct RegistrationResult {
   int64_t account_card_issued_at = 0;
   /** The directory entry now carries the account's KEM key binding (the relay stored it). */
   bool kem_bound = false;
+  /**
+   * The provider receipt register/finish answered (`receipt`, pp-specs PROVIDER_RECEIPT.md § Calls), as JSON:
+   * ProviderReceipts keeps it. None: the provider issues no receipts yet (option C).
+   */
+  std::optional<Object> receipt;
   /** Set by the registration flow, not the wire: the normalized base URL of the registry that finished it. */
   std::string registered_backend_url;
 };

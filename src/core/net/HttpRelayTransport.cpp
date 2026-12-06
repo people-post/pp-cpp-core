@@ -26,6 +26,8 @@ constexpr std::array kPaths = {
     RelayPath{relay_op::kRegister, "/v1/register/finish"},
     RelayPath{relay_op::kProfile, "/v1/profile/nickname"},
     RelayPath{relay_op::kRevoke, "/v1/register/revoke"},
+    RelayPath{relay_op::kReceipt, "/v1/receipts/renew"},
+    RelayPath{relay_op::kReceiptRevoke, "/v1/receipts/revoke"},
 };
 
 } // namespace
