@@ -30,6 +30,10 @@ A build that only needs the card (pp-specs `contracts/sharing`), such as pp-ledg
 `cmake/PpCoreCard.cmake` instead, after its own pp-cpp-common and pp-cpp-crypto: it adds `pp_core_people_card` and the
 modules it links, with no pp-cpp-amp, pp-cpp-mesh, curl or OpenSSL. `cmake/consumers/card` is such a build, run by CI.
 
+## Proposals
+
+[docs/ADR_NETWORK_DEPS.md](docs/ADR_NETWORK_DEPS.md) — core keeps the mesh vocabulary (`pp_mesh_types`) and drops the mesh host and Amp (proposed 2026-12-08, not accepted). `node` becomes a consumer the mesh apps include, the way the card is.
+
 ## Building it on its own
 
 ```bash
