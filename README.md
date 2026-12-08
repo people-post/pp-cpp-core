@@ -32,7 +32,7 @@ modules it links, with no pp-cpp-amp, pp-cpp-mesh, curl or OpenSSL. `cmake/consu
 
 ## Proposals
 
-[docs/ADR_NETWORK_DEPS.md](docs/ADR_NETWORK_DEPS.md) — core keeps the mesh vocabulary (`pp_mesh_types`) and drops the mesh host and Amp (proposed 2026-12-08, not accepted). `node` becomes a consumer the mesh apps include, the way the card is.
+[docs/ADR_NETWORK_DEPS.md](docs/ADR_NETWORK_DEPS.md) — core drops the mesh host and Amp (proposed 2026-12-08, not accepted). The shared records (the phone book, address disclosure, hop candidates, relay scope) move to a new repo or to a second target in pp-cpp-common; that choice is open. `node` becomes a consumer the mesh apps include, the way the card is.
 
 ## Building it on its own
 
