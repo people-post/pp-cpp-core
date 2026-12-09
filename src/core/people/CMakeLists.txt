@@ -83,7 +83,7 @@ if(NOT PP_HEADLESS)
       OwnCards.cpp
     PUBLIC_LIBS
       pp_core_people
-      pp_mesh
+      pp_mesh_types
       pp_core_runtime)
   if(PP_BUILD_TESTS)
     pp_add_test_subdirectory(peers/tests)

@@ -2,7 +2,9 @@
 
 The capabilities every people-post app builds on (pp-browser projects/capability-repos
 [CR027](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr027--layered-repos-each-born-on-demand-instead-of-one-capabilities-repo)):
-a capability lives in the lowest repo all its users already pin, and these six are pinned by every app.
+a capability lives in the lowest repo all its users already pin, and these five are pinned by every app. The node
+services left in v3.0.0 for pp-node's library, with the Amp and mesh pins (pp-dude capability-repos CR031 step 5):
+core is the person's world with no mesh host and no Amp.
 
 | Capability | What | Used by |
 |------------|------|---------|
@@ -11,7 +13,6 @@ a capability lives in the lowest repo all its users already pin, and these six a
 | [`people`](docs/capabilities/people.md) | Identity: keys, cards, contacts, devices, the locker format | pp-browser, pp-node, the operator app |
 | [`payment`](docs/capabilities/payment.md) | Payment promises every paid service uses, and the unit amounts are in | pp-browser (pp-node's paid offers next) |
 | [`net`](docs/capabilities/net.md) | The backend client: registration, directory, blobs, push; relay certificates and pins | pp-browser, pp-node, the operator app |
-| [`node`](docs/capabilities/node.md) | Node services: what a node hosts, its DHT and directory config, its own directory row | pp-browser (its mesh as a node), pp-node |
 
 The code is `src/core/<module>/` (`"core/<module>/…"`, namespace `pp::core`). Headers sit beside their sources for
 this release; public headers move to `include/core/` module by module after. A module's `internal/` headers are its
@@ -29,7 +30,7 @@ which `product` reads). The app's pin list owns every library's version.
 
 A build that only needs the card (pp-specs `contracts/sharing`), such as pp-ledger's `pp-client`, includes
 `cmake/PpCoreCard.cmake` instead, after its own pp-cpp-common and pp-cpp-crypto: it adds `pp_core_people_card` and the
-modules it links, with no pp-cpp-amp, pp-cpp-mesh, curl or OpenSSL. `cmake/consumers/card` is such a build, run by CI.
+modules it links, with no pp-cpp-mesh-types, curl or OpenSSL. `cmake/consumers/card` is such a build, run by CI.
 
 ## Building it on its own
 
@@ -40,7 +41,7 @@ ctest --test-dir build -j
 ```
 
 Headless, on Linux, macOS and Windows (CI builds and tests all three); `-DPP_CAPABILITIES=<names>` builds fewer. The
-phones build these through an app. It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-amp, pp-cpp-mesh and pp-specs
+phones build these through an app. It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-mesh-types and pp-specs
 ([`cmake/PpPins.cmake`](cmake/PpPins.cmake)) and vendors curl, zlib and googletest ([`third_party/`](third_party/README.md)).
 
 ## History

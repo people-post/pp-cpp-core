@@ -1,6 +1,6 @@
 #include "core/net/internal/PublicOnlySocket.h"
 
-#include "mesh/types/PublicAddress.h"
+#include "common/net/PublicAddress.h"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -23,7 +23,7 @@ curl_socket_t OpenPublicOnlySocket(void* clientp, curlsocktype purpose, struct c
     allowed = PublicOnlySocketAllowsIPv4(ntohl(sin->sin_addr.s_addr));
   } else if (address->family == AF_INET6) {
     const auto* sin6 = reinterpret_cast<const sockaddr_in6*>(&address->addr);
-    allowed = mesh::IsPublicIPv6(reinterpret_cast<const uint8_t*>(&sin6->sin6_addr));
+    allowed = common::net::IsPublicIPv6(reinterpret_cast<const uint8_t*>(&sin6->sin6_addr));
   }
   if (!allowed) {
     return CURL_SOCKET_BAD;

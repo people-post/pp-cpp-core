@@ -6,8 +6,7 @@
 include(PpFetchPin)
 
 #      repo           tag                  used by
-pp_pin(pp-cpp-common  TAG v1.7.1)          # the runtime, JSON, logging
-pp_pin(pp-cpp-crypto  TAG v2.0.0)          # sodium, ML-KEM / ML-DSA, BoringSSL (namespace pp::crypto)
-pp_pin(pp-cpp-amp     TAG v7.0.0)          # the Amp links
-pp_pin(pp-cpp-mesh    TAG v11.0.0)         # the mesh host and its services
-pp_pin(pp-specs       TAG v1.3.0)         # tests (both): the shared contracts' frozen vectors (cmake/PpSpecs.cmake)
+pp_pin(pp-cpp-common     TAG v1.8.0)       # the runtime, JSON, logging, public addresses
+pp_pin(pp-cpp-crypto     TAG v2.0.0)       # sodium, ML-KEM / ML-DSA, BoringSSL (namespace pp::crypto)
+pp_pin(pp-cpp-mesh-types TAG v1.0.0)       # the mesh's vocabulary (no sockets): rows, multiaddrs, hop records
+pp_pin(pp-specs          TAG v1.3.0)       # tests (both): the shared contracts' frozen vectors (cmake/PpSpecs.cmake)

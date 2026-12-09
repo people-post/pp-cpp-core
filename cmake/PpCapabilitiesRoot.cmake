@@ -1,12 +1,12 @@
 # A capabilities build without an app's GUI (pp-browser projects/capability-repos CR023 step 4, CR027): this repo's
 # own root, and an app's roots that build capabilities on their own (pp-browser's capabilities/ and apps/node/).
 # Included right after the root's project(). The root sets PP_CAPABILITIES_DEFAULT and PP_APP_ROOT; an app with
-# capabilities of its own above these six also sets PP_CAPABILITIES_DIR (its capabilities/ folder),
+# capabilities of its own above these five also sets PP_CAPABILITIES_DIR (its capabilities/ folder),
 # PP_CAPABILITY_ORDER_EXTRA with their PP_CAPABILITY_BELOW_<name>, and PP_CAPABILITIES_APP_MODULES (cmake modules
 # included before the folders are added, which read PP_CAPABILITIES_BUILT: what it builds for them, e.g. a library
-# one of its capabilities links). These six always come from this repo's capabilities/.
+# one of its capabilities links). These five always come from this repo's capabilities/.
 get_filename_component(PP_CORE_CAPABILITIES_DIR "${CMAKE_CURRENT_LIST_DIR}/../capabilities" ABSOLUTE)
-set(PP_CORE_CAPABILITIES base product people payment net node)
+set(PP_CORE_CAPABILITIES base product people payment net)
 if(NOT DEFINED PP_CAPABILITIES_DIR)
   set(PP_CAPABILITIES_DIR "${PP_CORE_CAPABILITIES_DIR}")
 endif()
@@ -14,7 +14,7 @@ if(NOT DEFINED PP_APP_ROOT)
   set(PP_APP_ROOT "${CMAKE_SOURCE_DIR}")
 endif()
 
-# A capability's folder: this repo's for its six, the app's for the rest.
+# A capability's folder: this repo's for its five, the app's for the rest.
 function(pp_capability_dir name out)
   if(name IN_LIST PP_CORE_CAPABILITIES)
     set(${out} "${PP_CORE_CAPABILITIES_DIR}/${name}" PARENT_SCOPE)
@@ -52,7 +52,6 @@ set(PP_CAPABILITY_BELOW_people base)
 # Payment promises every paid service uses (over people: the signer, the counterparty's trust).
 set(PP_CAPABILITY_BELOW_payment base people)
 set(PP_CAPABILITY_BELOW_net base people)
-set(PP_CAPABILITY_BELOW_node base people net)
 # The folders in the order a capability's targets need the ones below it defined first (an app's own after these).
 set(_pp_order ${PP_CORE_CAPABILITIES} ${PP_CAPABILITY_ORDER_EXTRA})
 
@@ -78,8 +77,7 @@ include(PpLinkClosure)
 include(PpPins)
 include(PpCppCommon)
 include(PpCppCrypto)
-include(PpCppAmp)
-include(PpCppMesh)
+include(PpCppMeshTypes)
 
 option(PP_BUILD_TESTS "Build the capabilities' unit and in-process tests" ON)
 include(PpCoreDependencies)
@@ -101,7 +99,6 @@ set(_pp_modules_product product)
 set(_pp_modules_people people)
 set(_pp_modules_payment payment)
 set(_pp_modules_net net)
-set(_pp_modules_node node)
 
 set(_pp_folders "")
 set(_pp_module_srcs "")
