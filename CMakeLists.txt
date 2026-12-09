@@ -1,5 +1,5 @@
-# pp-cpp-core (people-post, capability-repos CR027): the capabilities every app builds on — base, product, people, payment, net,
-# node — with their gate, tests and contracts. An app adds the folders it picks (capabilities/<name>) and this cmake/
+# pp-cpp-core (people-post, capability-repos CR027): the capabilities every app builds on — base, product, people, payment,
+# net — with their gate, tests and contracts. An app adds the folders it picks (capabilities/<name>) and this cmake/
 # to its module path; this root builds them on their own, for this repo's CI:
 #
 #   cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -20,9 +20,9 @@ if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
       "Minimum macOS version for linked binaries" FORCE)
   endif()
-  project(pp-cpp-core VERSION 2.6.0 LANGUAGES CXX C OBJCXX)
+  project(pp-cpp-core VERSION 3.0.0 LANGUAGES CXX C OBJCXX)
 else()
-  project(pp-cpp-core VERSION 2.6.0 LANGUAGES CXX C)
+  project(pp-cpp-core VERSION 3.0.0 LANGUAGES CXX C)
 endif()
 if(CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
   message(FATAL_ERROR "pp-cpp-core builds on its own on the desktop systems: build ${CMAKE_SYSTEM_NAME} through an app")
@@ -41,6 +41,6 @@ endif()
 set(PP_HEADLESS ON CACHE BOOL "pp-cpp-core is headless (OFF: what an app's build adds)")
 # The version an app's build names (capabilities/product); here, for the tests, a placeholder.
 set(PP_VERSION "0.0.0" CACHE STRING "The app's version (an app passes its own)")
-set(PP_CAPABILITIES_DEFAULT "product;payment;node")
+set(PP_CAPABILITIES_DEFAULT "product;payment;net")
 set(PP_APP_ROOT "${_pp_root}")
 include(PpCapabilitiesRoot)

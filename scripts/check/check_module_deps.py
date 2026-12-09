@@ -33,7 +33,6 @@ ORDER = (
     "payment",
     "product",
     "net",
-    "node",
 )
 RANK = {name: index for index, name in enumerate(ORDER)}
 # product may not include people or payment, and they may not include product.

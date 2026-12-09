@@ -23,5 +23,5 @@ the tag.
 
 ## From the pinned libraries
 
-BoringSSL, libsodium, ML-KEM and ML-DSA come from pp-cpp-crypto; the Amp stack and the mesh from pp-cpp-amp and
-pp-cpp-mesh (`cmake/PpPins.cmake`).
+BoringSSL, libsodium, ML-KEM and ML-DSA come from pp-cpp-crypto; the mesh's vocabulary from pp-cpp-mesh-types
+(`cmake/PpPins.cmake`). Core links no Amp and no mesh host (since v3.0.0).

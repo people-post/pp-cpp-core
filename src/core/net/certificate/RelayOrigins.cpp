@@ -2,7 +2,7 @@
 
 #include "core/people/RegistrationStatus.h"
 
-#include "mesh/types/PublicAddress.h"
+#include "common/net/PublicAddress.h"
 
 #include <algorithm>
 #include <array>
@@ -169,7 +169,7 @@ bool IsPublicRelayOrigin(const std::string& origin, const bool lab_relaxed) {
   }
   if (bracketed) {
     const auto v6 = Ipv6Literal(host);
-    return v6 && mesh::IsPublicIPv6(v6->data());
+    return v6 && common::net::IsPublicIPv6(v6->data());
   }
   while (host.ends_with('.')) {
     host.remove_suffix(1);
@@ -185,7 +185,7 @@ bool IsPublicRelayOrigin(const std::string& origin, const bool lab_relaxed) {
       std::all_of(lowered.begin(), lowered.end(), [](char c) { return c == '.' || (c >= '0' && c <= '9'); });
   if (digits_and_dots) {
     const auto v4 = CanonicalDottedQuad(lowered);
-    return v4 && mesh::IsPublicIPv4(*v4);
+    return v4 && common::net::IsPublicIPv4(*v4);
   }
   return !NumericLastLabel(lowered) && lowered != "localhost" && !HasSuffix(lowered, ".localhost") &&
          !HasSuffix(lowered, ".local") && !HasSuffix(lowered, ".internal");

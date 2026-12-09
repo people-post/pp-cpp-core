@@ -238,14 +238,14 @@ jobs:
           ctest --test-dir build -C Release -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
 
       # The card alone (cmake/PpCoreCard.cmake), as pp-ledger's pp-client builds it: on pp-cpp-common and pp-cpp-crypto
-      # only, with no pp-cpp-amp, pp-cpp-mesh, curl or OpenSSL (pp-specs programs/cards SC010).
+      # only, with no pp-cpp-mesh-types, curl or OpenSSL (pp-specs programs/cards SC010).
       - name: The card alone (pp-ledger's build)
         shell: bash
         run: |
           cmake -S cmake/consumers/card -B build-card -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON
           cmake --build build-card --config Release -j "$(cmake -P cmake/HostCores.cmake)"
           ctest --test-dir build-card -C Release --output-on-failure --no-tests=error
-          for dep in pp_cpp_amp pp_cpp_mesh curl; do
+          for dep in pp_cpp_mesh_types curl; do
             if [ -d "build-card/_deps/${dep}-src" ]; then
               echo "::error::the card alone fetched ${dep}"
               exit 1

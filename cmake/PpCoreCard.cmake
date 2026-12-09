@@ -1,6 +1,6 @@
 # The card alone (pp-specs programs/cards SC010): pp_core_people_card and what it links (src/core types, base, error,
 # crypto), on top of the consumer's pp-cpp-common and pp-cpp-crypto (targets pp_common, pp_crypto, sodium). No
-# pp-cpp-amp, pp-cpp-mesh, curl or OpenSSL: for a build that has none of them, pp-ledger's pp-client. A consumer with
+# pp-cpp-mesh-types, curl or OpenSSL: for a build that has none of them, pp-ledger's pp-client. A consumer with
 # all of pp-cpp-core's dependencies (an app, pp-node, pp-ledger-apps) adds its modules as usual instead.
 #
 #   list(APPEND CMAKE_MODULE_PATH "<pp-cpp-core>/cmake")

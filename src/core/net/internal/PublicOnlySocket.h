@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mesh/types/PublicAddress.h"
+#include "common/net/PublicAddress.h"
 
 #include <curl/curl.h>
 
@@ -36,7 +36,7 @@ inline bool IsLocalProxyFakeIPv4(const uint32_t host_order_addr) {
 
 /** The IPv4 rule of OpenPublicOnlySocket: a public host, or a local proxy's fake IP. */
 inline bool PublicOnlySocketAllowsIPv4(const uint32_t host_order_addr) {
-  return mesh::IsPublicIPv4(host_order_addr) || IsLocalProxyFakeIPv4(host_order_addr);
+  return common::net::IsPublicIPv4(host_order_addr) || IsLocalProxyFakeIPv4(host_order_addr);
 }
 
 } // namespace pp::core

@@ -1,6 +1,6 @@
 # A consumer of the card alone (cmake/PpCoreCard.cmake), as pp-ledger's pp-client is: pp-cpp-common and pp-cpp-crypto
 # at this repository's pins, then the card and its tests. CI (build.yml, the build job's "The card alone" step) builds
-# and runs it, and fails if pp-cpp-amp, pp-cpp-mesh or curl was fetched.
+# and runs it, and fails if pp-cpp-mesh-types or curl was fetched.
 #
 #   cmake -S cmake/consumers/card -B build-card -G Ninja && cmake --build build-card && ctest --test-dir build-card
 cmake_minimum_required(VERSION 3.24)
