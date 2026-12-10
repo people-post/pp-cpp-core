@@ -9,10 +9,10 @@
 namespace pp::core {
 
 /**
- * What a recovery seed derives (multi-device M023 §2), each under its own HKDF-SHA256 label (salt
- * `pp-browser-recovery-v1`): the account keys, and the account locker's encryption key and signing key (the locker's
- * id is the hash of that signing key's public half, so a provider checks a write with no account knowledge). Device
- * keys are not derived — each device mints its own (M021 §1).
+ * What a recovery seed derives, each under its own HKDF-SHA256 label (salt `pp-browser-recovery-v1`): the account keys,
+ * and the account locker's encryption key and signing key (the locker's id is the hash of that signing key's public
+ * half, so a provider checks a write with no account knowledge).
+ * Device keys are not derived — each device mints its own.
  */
 struct RecoveryKeys {
   ByteVector account_ml_dsa_seed;  // 32 — MlDsa::GenerateKeyPairFromSeed

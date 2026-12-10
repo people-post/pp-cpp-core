@@ -7,16 +7,15 @@
 
 namespace pp::core {
 
-// User-facing text by catalog key (capability-repos CR015): capabilities name keys, the app's catalogs hold the
-// text. The app registers its translator at start (foundation/i18n InstallAppTranslator); with none registered, a
-// key reads as itself.
+// User-facing text by catalog key: capabilities name keys, the app's catalogs hold the text. The app registers its
+// translator at start; with none registered, a key reads as itself.
 
 using TextArgs = std::map<std::string, std::string>;
 using Translator = std::function<std::string(std::string_view key, const TextArgs& args)>;
 
 /**
  * The running app's name ("PP"). The app's translator answers it, and fills `{product}` in every text when the
- * caller passes none: capabilities never name the product themselves (CR023 step 3).
+ * caller passes none: capabilities never name the product themselves.
  */
 inline constexpr char kProductNameKey[] = "product.name";
 

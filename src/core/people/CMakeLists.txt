@@ -64,7 +64,7 @@ pp_core_add_lib_library(pp_core_people
     sodium)
 
 if(PP_BUILD_TESTS)
-  # People's stores in memory (peer cards): test binaries only, never linked into the app or pp-node.
+  # People's stores in memory (peer cards): test binaries only, never linked into a product.
   pp_core_add_lib_library(pp_core_people_testing
     SOURCES
       testing/InMemoryPeerCards.cpp

@@ -1,6 +1,6 @@
 #pragma once
 
-// People's card store in memory, for its tests and the tests above it (CR024). Never linked into the app or pp-node.
+// People's card store in memory, for its tests and the tests above it. Never linked into a product.
 
 #include "core/people/PeerCards.h"
 

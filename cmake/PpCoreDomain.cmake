@@ -3,7 +3,7 @@ include(PpCoreWarnings)
 
 # A domain module (src/domain/): a capability composed from lib peers, shared by features. It links
 # only what it names — no pp_base, so no UI / media peers ride along unless it asks for them, and the
-# headless ones are what pp-node may link (PpBrowserNoUiDeps).
+# headless ones are what a node may link.
 function(pp_core_add_domain_library target)
   cmake_parse_arguments(ARG "" "" "SOURCES;PUBLIC_LIBS;PRIVATE_LIBS" ${ARGN})
   add_library(${target} STATIC ${ARG_SOURCES})

@@ -80,7 +80,7 @@ bool HasClock(const GraceClock& now) {
 
 int64_t ExpiryFrom(const GraceClock& now, const int minutes) {
   if (GraceIsAlways(minutes)) {
-    return std::numeric_limits<int64_t>::max(); // end of this boot: the boot id is still checked (A015)
+    return std::numeric_limits<int64_t>::max(); // end of this boot: the boot id is still checked
   }
   return now.mono_seconds + static_cast<int64_t>(minutes) * 60;
 }

@@ -19,8 +19,8 @@ namespace pp::core {
  */
 Error RegistrationHttpStatusError(const std::string& step, long status_code);
 /**
- * A refused registry or device call: the audience's codes (MR007) typed; `409 registration_mismatch` /
- * `binding_mismatch` Err::Auth::ScopeMismatch; the rest by status.
+ * A refused registry or device call: the audience's codes typed; `409 registration_mismatch` / `binding_mismatch`
+ * Err::Auth::ScopeMismatch; the rest by status.
  */
 Error RegistryRefusal(IRelayAudience* audience, const std::string& action, long status_code, const std::string& body);
 
@@ -32,15 +32,15 @@ Error RegistryRefusal(IRelayAudience* audience, const std::string& action, long 
 class RelayRegistrationClient : public IRegistrationClient {
 public:
   explicit RelayRegistrationClient(std::shared_ptr<IRelayTransport> transport);
-  /** Who register/finish, the profile and the revoke are signed for (the relay's pin, MR007). */
+  /** Who register/finish, the profile and the revoke are signed for (the relay's pin). */
   void SetAudience(std::shared_ptr<IRelayAudience> audience) { audience_ = std::move(audience); }
   IRelayAudience* Audience() const override { return audience_.get(); }
   /**
-   * Whether this relay's `llm_token` is kept (default yes). The Brief LLM token is the org's (multi-relay MR006):
-   * a relay other than the org's answers with a token its own gateway takes, not the org's, so it is left out.
+   * Whether this relay's `llm_token` is kept (default yes). The backend LLM token is the org's: a relay other than the
+   * org's answers with a token its own gateway takes, not the org's, so it is left out.
    */
-  void SetTakesBriefLlmKey(bool takes) { takes_llm_key_.store(takes, std::memory_order_relaxed); }
-  bool TakesBriefLlmKey() const override { return takes_llm_key_.load(std::memory_order_relaxed); }
+  void SetTakesBackendLlmKey(bool takes) { takes_llm_key_.store(takes, std::memory_order_relaxed); }
+  bool TakesBackendLlmKey() const override { return takes_llm_key_.load(std::memory_order_relaxed); }
   Roe<RegistrationStartResult> StartRegistration(const std::string& public_key_b64, const std::string& nickname,
                                                  const std::string& kem_public_key_b64 = "",
                                                  const std::string& peer_id = "",

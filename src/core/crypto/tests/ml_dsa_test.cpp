@@ -36,7 +36,7 @@ TEST(MlDsaTest, KeygenSignVerifyAndAccountId) {
   EXPECT_EQ(account_id->find('='), std::string::npos);
 }
 
-// Shared with Brief www `app/src/relay/AccountIdGolden.ts` (M002).
+// Shared with a web client's golden vector of the same input.
 // Fixed 1952-byte input of 0x42; expected account: is frozen (not derived here).
 TEST(MlDsaTest, AccountIdGoldenVector) {
   ByteVector pk(kMlDsa65PublicKeyBytes, 0x42);

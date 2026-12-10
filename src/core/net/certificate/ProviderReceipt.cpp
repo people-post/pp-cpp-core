@@ -189,8 +189,8 @@ Roe<Record> FromJson(const Object& json, const char* version_key, const std::str
 
 /**
  * The highest-`sequence` certificate held for `relay`, if it has not expired at `now_ms`; null when none is held or it
- * has expired. Never a lower one: the sequence held is never lowered (SIGNED_FORMATS § 3.2), so a signing key the
- * operators rotated out (perhaps stolen) does not come back when its successor's certificate expires.
+ * has expired. Never a lower one: the sequence held is never lowered, so a signing key the operators rotated out
+ * (perhaps stolen) does not come back when its successor's certificate expires.
  */
 const RelayCertificate* HighestCertificate(const ProviderAuthority& authority, const RelayId& relay,
                                            const int64_t now_ms) {

@@ -164,7 +164,7 @@ Roe<OurRelaysList> WithRelayRemoved(const OurRelaysList& list, const std::string
     return ListError(RelayListProblem::NotListed);
   }
   if (list.relays.size() == 1) {
-    return ListError(RelayListProblem::LastRelay); // mesh-only is not offered in this step (MR006)
+    return ListError(RelayListProblem::LastRelay); // mesh-only is not offered yet
   }
   if (found == list.relays.begin()) {
     return ListError(RelayListProblem::PreferredNotRemovable);
@@ -296,7 +296,7 @@ OurRelaysList OurRelaysStore::LoadOrSeed(const std::string& org_relay, const Rel
     }
   }
   list_ = {};
-  // The extras are relay links (MR008): each names the relay id its relay must prove.
+  // The extras are relay links: each names the relay id its relay must prove.
   std::vector<std::string> seeded;
   std::vector<std::pair<std::string, RelayId>> named; // by RelayOriginKey: its relay id
   for (const std::string& extra : extras) {

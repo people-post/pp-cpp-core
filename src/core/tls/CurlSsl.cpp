@@ -4,8 +4,9 @@
 
 #include <atomic>
 
-#if defined(PP_BROWSER_DEV_CA_BUNDLE)
-#include <cstdlib>
+#if defined(PP_DEV_CA_BUNDLE)
+#include "core/base/RenamedEnv.h"
+
 #include <string>
 #endif
 
@@ -13,14 +14,14 @@ namespace pp::core {
 
 namespace {
 
-#if defined(PP_BROWSER_DEV_CA_BUNDLE)
+#if defined(PP_DEV_CA_BUNDLE)
 /**
- * Lab and development only (docs/ops/CONFIGURATION.md `PP_BROWSER_CA_BUNDLE`): a PEM bundle that replaces curl's CA
- * bundle in Debug desktop builds, so the app lab's TLS relays (signed by a lab CA) are trusted. Read once; unset: curl's own.
+ * Lab and development only (`PP_CA_BUNDLE`, formerly `PP_BROWSER_CA_BUNDLE`): a PEM bundle that replaces curl's CA bundle in Debug desktop
+ * builds, so the app lab's TLS relays (signed by a lab CA) are trusted. Read once; unset: curl's own.
  */
 const std::string& CaBundleOverride() {
   static const std::string path = [] {
-    const char* value = std::getenv("PP_BROWSER_CA_BUNDLE");
+    const char* value = ReadRenamedEnv("PP_CA_BUNDLE", "PP_BROWSER_CA_BUNDLE");
     return std::string(value != nullptr ? value : "");
   }();
   return path;
@@ -36,7 +37,7 @@ void SetCurlIgnoreEnvProxyForTest(const bool ignore) {
 }
 
 bool DevCaBundleActive() {
-#if defined(PP_BROWSER_DEV_CA_BUNDLE)
+#if defined(PP_DEV_CA_BUNDLE)
   return !CaBundleOverride().empty();
 #else
   return false;
@@ -52,7 +53,7 @@ void ApplyCurlSslDefaults(CURL* curl) {
     curl_easy_setopt(curl, CURLOPT_PROXY, "");
     curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
   }
-#if defined(PP_BROWSER_DEV_CA_BUNDLE)
+#if defined(PP_DEV_CA_BUNDLE)
   if (const std::string& bundle = CaBundleOverride(); !bundle.empty()) {
     curl_easy_setopt(curl, CURLOPT_CAINFO, bundle.c_str());
   }

@@ -1,3 +1,4 @@
+#include "core/base/ProductIdentity.h"
 #include "core/diagnostics/internal/CrashBreadcrumbs.h"
 #include "core/diagnostics/CrashDump.h"
 #include "core/diagnostics/CrashReportEnvelope.h"
@@ -18,7 +19,7 @@
 namespace {
 
 std::string TempDir() {
-  const auto base = std::filesystem::temp_directory_path() / "pp-browser-crash-dump-test";
+  const auto base = std::filesystem::temp_directory_path() / "pp-cpp-core-crash-dump-test";
   std::error_code ec;
   std::filesystem::remove_all(base, ec);
   std::filesystem::create_directories(base, ec);
@@ -45,6 +46,7 @@ TEST(CrashDump, WriteReadClearPending) {
   ASSERT_TRUE(pp::core::CrashDump::HasPending(dir));
 
   const std::string body = pp::core::CrashDump::ReadPending(dir);
+  EXPECT_EQ(body.rfind("pp crash dump\n", 0), 0u) << "no app named one: the neutral title";
   EXPECT_NE(body.find("reason=unit-test"), std::string::npos);
   EXPECT_NE(body.find("before-dump"), std::string::npos);
   EXPECT_NE(body.find("version="), std::string::npos);
@@ -53,6 +55,17 @@ TEST(CrashDump, WriteReadClearPending) {
   pp::core::CrashDump::ClearPending(dir);
   EXPECT_FALSE(pp::core::CrashDump::HasPending(dir));
 
+  std::error_code ec;
+  std::filesystem::remove_all(dir, ec);
+}
+
+// The first line is the app's (ProductIdentity::crash_dump_title); core names no app.
+TEST(CrashDump, TheFirstLineIsTheAppsTitle) {
+  const std::string dir = TempDir();
+  pp::core::SetProductIdentity({.crash_dump_title = "an-app crash dump"});
+  pp::core::CrashDump::WritePending(dir, "unit-test");
+  pp::core::ResetProductIdentityForTest();
+  EXPECT_EQ(pp::core::CrashDump::ReadPending(dir).rfind("an-app crash dump\nproduct=", 0), 0u);
   std::error_code ec;
   std::filesystem::remove_all(dir, ec);
 }
@@ -96,7 +109,7 @@ void PreviousAbortHandler(int) {
 
 } // namespace
 
-// B126: an abort (fdsan, std::abort) writes the full dump — backtrace included — and is then handed
+// An abort (fdsan, std::abort) writes the full dump — backtrace included — and is then handed
 // to whoever handled SIGABRT before us, so the system's tombstone / crash report is not swallowed.
 TEST(CrashDump, AbortWritesBacktraceThenHandsTheSignalBack) {
   const std::string dir = TempDir();
@@ -111,6 +124,7 @@ TEST(CrashDump, AbortWritesBacktraceThenHandsTheSignalBack) {
       ::testing::ExitedWithCode(kPreviousHandlerExit), "");
 
   const std::string body = pp::core::CrashDump::ReadPending(dir);
+  EXPECT_EQ(body.rfind("pp crash dump\nproduct=test-app", 0), 0u) << body;
   EXPECT_NE(body.find("product=test-app\nversion=9.9.9\ncommit=a1b2c3d4\ntag=internal/141\nos="), std::string::npos)
       << "the app's identity and build" << body;
   EXPECT_NE(body.find("reason=signal 6"), std::string::npos) << body;
@@ -125,10 +139,12 @@ TEST(CrashDump, AbortWritesBacktraceThenHandsTheSignalBack) {
 }
 #endif
 
+// The dump is read by its `key=value` lines, never by its first line: a dump an older build wrote (its first line named
+// the app it was) reads the same as one with today's title.
 TEST(CrashReportEnvelope, BuildsFingerprintAndJson) {
   const std::string dump =
       "pp-browser crash dump\n"
-      "product=pp-browser\n"
+      "product=pp\n"
       "version=1.0.0-rc14\n"
       "os=linux\n"
       "reason=signal 11\n"

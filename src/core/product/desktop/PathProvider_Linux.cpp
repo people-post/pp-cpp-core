@@ -18,7 +18,7 @@ std::string ConfigDirImpl() {
   if (!home.empty()) {
     return (std::filesystem::path(home) / ".config" / product).string();
   }
-  return "./pp-browser-config";
+  return "./" + product + "-config";
 }
 
 std::string DataDirImpl(const std::string& override_path) {
@@ -33,7 +33,7 @@ std::string DataDirImpl(const std::string& override_path) {
   if (!home.empty()) {
     return (std::filesystem::path(home) / ".local" / "share" / product).string();
   }
-  return "./pp-browser-data";
+  return "./" + product + "-data";
 }
 
 std::string CacheDirImpl(const std::string& data_dir) {
@@ -49,7 +49,7 @@ std::string PackagedBundleAssetsDirImpl() {
   if (exe.empty()) {
     return "assets";
   }
-  return (exe.parent_path().parent_path() / "share" / "pp-browser" / "assets").lexically_normal().string();
+  return (exe.parent_path().parent_path() / "share" / ProductDirBasename() / "assets").lexically_normal().string();
 }
 
 } // namespace pp::core::desktop

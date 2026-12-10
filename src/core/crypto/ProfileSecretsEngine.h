@@ -41,7 +41,7 @@ public:
   /** Whether `pin` opens the vault (a wrong one is a Pin-category error); the unlocked state does not change. */
   Roe<void> VerifyPin(std::string_view pin) const;
 
-  // --- PIN grace window (#21 phase 1, DEV/PLAN-pin-grace.md). Without AttachGrace every call here is a no-op. ---
+  // --- PIN grace window. Without AttachGrace every call here is a no-op. ---
   /** The grace entry and the clock it is judged by. */
   void AttachGrace(std::unique_ptr<GraceUnlock> grace, std::function<GraceClock()> clock);
   bool GraceSupported() const;
@@ -56,7 +56,7 @@ public:
    *  the choice holds without another PIN entry. A locked vault leaves it to the next PIN unlock. */
   Roe<void> ApplyGraceWindow(int minutes);
   void ForgetGrace();
-  // --- Face / fingerprint unlock (at-rest A014). Without AttachBiometric every call here is a no-op / Missing. ---
+  // --- Face / fingerprint unlock. Without AttachBiometric every call here is a no-op / Missing. ---
   void AttachBiometric(std::unique_ptr<BiometricUnlock> biometric);
   /** The device and store can hold the biometric entry. */
   bool BiometricSupported() const;

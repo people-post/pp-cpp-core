@@ -18,7 +18,7 @@ public:
   explicit DirectoryShadowCache(mesh::IDirectoryClient& directory);
 
   void SetOnUpdated(std::function<void()> callback);
-  /** Fired when a hit is cached (lookup or Put) — used to refresh initiation floors (P001). */
+  /** Fired when a hit is cached (lookup or Put) — used to refresh initiation floors. */
   void SetOnHitCached(std::function<void(const mesh::DirectoryHit&)> callback);
 
   /** Lookup by Account ID. */

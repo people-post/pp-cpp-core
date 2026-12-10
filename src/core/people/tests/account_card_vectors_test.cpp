@@ -1,9 +1,9 @@
-// Account card v5's and the key card's frozen vectors (release-compatibility SIGNED_FORMATS § 2.2, § 6;
-// docs/contracts/ACCOUNT_CARD.md): a signed card of fixed keys with its signed bytes, the same card with one unknown
-// non-critical entry (verifies, entry kept), its key card, and the cards that must be refused, each with the verdict
-// the receiver's order gives it. The file is pp-specs' vectors/account_card_vectors.json, which pp-relay-apis (R2) reads
-// byte for byte: register/finish's `account_card`, stored and served as received. PP_WRITE_ACCOUNT_CARD_VECTORS=<path>
-// writes a fresh one (keys from fixed seeds; ML-DSA signatures are randomized, so only they differ between runs).
+// Account card v5's and the key card's frozen vectors: a signed card of fixed keys with its signed bytes, the same card
+// with one unknown non-critical entry (verifies, entry kept), its key card, and the cards that must be refused, each
+// with the verdict the receiver's order gives it. The file is pp-specs' vectors/account_card_vectors.json, which the
+// relay reads byte for byte: register/finish's `account_card`, stored and served as received.
+// PP_WRITE_ACCOUNT_CARD_VECTORS=<path> writes a fresh one (keys from fixed seeds; ML-DSA signatures are randomized, so
+// only they differ between runs).
 
 #include "core/people/AccountCard.h"
 #include "core/people/CardKeys.h"
@@ -263,15 +263,15 @@ TEST(AccountCardVectorsTest, WriteAFreshFileWhenAsked) {
   ASSERT_TRUE(kFile.Write(BuildVectors()));
 }
 
-// RC020 § 6: the committed file is what the builders make (but for the randomized signatures).
+// The committed file is what the builders make (but for the randomized signatures).
 TEST(AccountCardVectorsTest, TheCommittedFileIsWhatTheBuildersMake) {
   EXPECT_EQ(VectorFile::Text(WithoutKeys(kFile.Read(), kSignedKeys)),
             VectorFile::Text(WithoutKeys(BuildVectors(), kSignedKeys)))
       << kFile.RegenerateHint();
 }
 
-// RC020 § 6: every committed card gives its verdict, and an accepted one rebuilds its committed bytes and is kept
-// as it came (its area too).
+// Every committed card gives its verdict, and an accepted one rebuilds its committed bytes and is kept as it came (its
+// area too).
 TEST(AccountCardVectorsTest, EachCommittedCardGivesItsVerdict) {
   const Object committed = kFile.Read();
   const Array* cases = committed.getArray("cards");

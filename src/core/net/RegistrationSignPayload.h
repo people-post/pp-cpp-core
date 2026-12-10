@@ -8,9 +8,8 @@
 
 namespace pp::core {
 
-// What the relay's registry verifies (release-compatibility SIGNED_FORMATS § 2.8; docs/contracts/SERVICE_ENDPOINTS.md
-// § The audience): `domain ‖ 0x00 ‖ u8 4 ‖ LenUtf8(audience) ‖ fields ‖ ext area`, the audience the PeerId of the relay
-// the call is for. Every builder answers empty bytes for an empty audience.
+// What the relay's registry verifies: `domain ‖ 0x00 ‖ u8 4 ‖ LenUtf8(audience) ‖ fields ‖ ext area`, the audience the
+// PeerId of the relay the call is for. Every builder answers empty bytes for an empty audience.
 
 /**
  * `POST /v1/register/finish` (`pp-browser:relay-register`): the challenge, the account's typed signing key and typed
@@ -32,28 +31,27 @@ std::vector<uint8_t> BuildProfileUpdateSignBytes(const std::string& audience, co
 
 /**
  * `POST /v1/register/revoke` (`pp-browser:relay-revoke`): `account_id`, `registration_id`, `timestamp` — the
- * registration it removes by the id `register/finish` answered (MR007 item 5: a late revoke leaves a newer
- * registration alone).
+ * registration it removes by the id `register/finish` answered (a late revoke leaves a newer registration alone).
  */
 std::vector<uint8_t> BuildAccountRevokeSignBytes(const std::string& audience, const std::string& account_id,
                                                  const std::string& registration_id, int64_t timestamp,
                                                  const pp::ExtArea& ext = {});
 
-/** `POST /v1/mesh/heartbeat` (`pp-browser:relay-heartbeat`, pp-node): `account_id`, `peer_id`, `state`, `timestamp`. */
+/** `POST /v1/mesh/heartbeat` (`pp-browser:relay-heartbeat`, a node): `account_id`, `peer_id`, `state`, `timestamp`. */
 std::vector<uint8_t> BuildRelayHeartbeatSignBytes(const std::string& audience, const std::string& account_id,
                                                   const std::string& peer_id, const std::string& state,
                                                   int64_t timestamp, const pp::ExtArea& ext = {});
 
 /**
  * `POST /api/llm/v1/token/renew` (`pp-browser:relay-llm-token`): `account_id`, `timestamp`
- * (`RenewBriefLlmTokenWithIdentity`).
+ * (`RenewBackendLlmTokenWithIdentity`).
  */
 std::vector<uint8_t> BuildLlmTokenRenewSignBytes(const std::string& audience, const std::string& account_id,
                                                  int64_t timestamp, const pp::ExtArea& ext = {});
 
 /**
  * `POST /v1/receipts/renew`, Amp `op: "receipt"` (`pp-browser:relay-receipt`, pp-specs PROVIDER_RECEIPT.md § Calls):
- * `account_id`, `timestamp`. The registrar answers a fresh provider receipt (lib/net/certificate/ProviderReceipt.h).
+ * `account_id`, `timestamp`. The registrar answers a fresh provider receipt (core/net/certificate/ProviderReceipt.h).
  */
 std::vector<uint8_t> BuildRelayReceiptRenewSignBytes(const std::string& audience, const std::string& account_id,
                                                      int64_t timestamp, const pp::ExtArea& ext = {});

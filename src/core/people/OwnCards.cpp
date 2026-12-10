@@ -229,7 +229,7 @@ Roe<AccountCard> OwnCards::IssueLocked(const std::optional<AccountCard>& base, C
   if (!keys) {
     return keys.error();
   }
-  // The identity can change account under us (a link or restore on a running install, M027): a card of the account
+  // The identity can change account under us (a link or restore on a running install): a card of the account
   // read before must never be the base of, or the list for, the account's keys now.
   if ((base && base->keys.account_id != keys->account_id) ||
       (!content.account_id.empty() && content.account_id != keys->account_id)) {
@@ -322,9 +322,9 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
     const bool stepped = !master && *newest && !VerifiedLocked(**newest, now_ms);
     if (stepped && (recovery_ != OwnCardRecovery::NotFound || relays_.empty())) {
       // A card stepped up on disk (profile.db 7 → 8: its relays gone, its signature over the old bytes). Keeping the
-      // card signed is any listed device's (M021, amended by M026); the list stays the main device's. The main device
-      // may have issued a newer card this device has not heard of: our relays are asked for it first, and the same
-      // list is re-issued only once every relay answered without one (and this device knows its relays).
+      // card signed is any listed device's; the list stays the main device's. The main device may have issued a newer
+      // card this device has not heard of: our relays are asked for it first, and the same list is re-issued only once
+      // every relay answered without one (and this device knows its relays).
       recovery_changed = recovery_ == OwnCardRecovery::None;
       if (recovery_changed) {
         recovery_ = OwnCardRecovery::Getting;
@@ -338,8 +338,8 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
     // The stepped card's relays went with the step: this device's own (pinned) relays take their place.
     std::vector<AccountCardRelay> relays = stepped ? relays_ : RelaysLocked(devices, self->peer_id, *newest);
     pp::ExtArea ext = ExtLocked(devices, self->peer_id, *newest, relays);
-    // A device joining takes the account's nickname and floor from the list it joins (the link carries neither,
-    // M027); any other device's are its identity's (kept up to date from the newest card, Learn).
+    // A device joining takes the account's nickname and floor from the list it joins (the link carries neither); any
+    // other device's are its identity's (kept up to date from the newest card, Learn).
     return IssueLocked(
         *newest,
         CardContent{.devices = std::move(devices),
@@ -590,9 +590,9 @@ Roe<AccountCard> OwnCards::Learn(const AccountCard& card, const int64_t now_ms) 
     if (!*now_newest) {
       return Error("own card not kept");
     }
-    // The newest card is the account's word on its devices (M021 d4: only the master changes the list). This
-    // device only brings its own entry up to date there; a device it does not list is signed out — or still
-    // joining / starting a fresh list, which its next Card() does.
+    // The newest card is the account's word on its devices (only the master changes the list). This device only brings
+    // its own entry up to date there; a device it does not list is signed out — or still joining / starting a fresh
+    // list, which its next Card() does.
     auto self = Self();
     if (!self) {
       return self.error();

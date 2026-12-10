@@ -15,7 +15,7 @@
 
 namespace pp::core {
 
-/** One group member as the account locker keeps it (multi-device M023 §4). */
+/** One group member as the account locker keeps it. */
 struct AccountStateGroupMember {
   std::string identity;
   /** `owner` / `admin` / `member`. */
@@ -25,9 +25,9 @@ struct AccountStateGroupMember {
 };
 
 /**
- * A group as the account locker keeps it (M023 §4, group-chat G013): its metadata, its roster as identities and
- * the latest owner-signed roster statement — no messages, no numbering (it restarts per pair, G010). A group
- * restored from the locker checks its members before it sends.
+ * A group as the account locker keeps it: its metadata, its roster as identities and the latest owner-signed roster
+ * statement — no messages, no numbering (it restarts per pair). A group restored from the locker checks its members
+ * before it sends.
  */
 struct AccountStateGroup {
   std::string group_id;
@@ -45,8 +45,8 @@ struct AccountStateGroup {
    */
   bool left = false;
   /**
-   * The owner ended the group (G016): a tombstone like `left`, and terminal — a copy with a higher roster epoch or one
-   * where the account was a member does not bring it back (it carries no roster to restore).
+   * The owner ended the group: a tombstone like `left`, and terminal — a copy with a higher roster epoch or one where
+   * the account was a member does not bring it back (it carries no roster to restore).
    */
   bool dissolved = false;
 };
@@ -54,7 +54,7 @@ struct AccountStateGroup {
 /**
  * How new the newest account card of one account was on the device that wrote the locker (issue time only, not
  * the card). A restored device keeps no cards; with this it still refuses an older card than the account had
- * seen — one listing a device taken out since (ACCOUNT_CARD § Newest wins).
+ * seen — one listing a device taken out since (the newest card wins).
  */
 struct AccountCardFloor {
   std::string account_id;
@@ -64,10 +64,10 @@ struct AccountCardFloor {
 };
 
 /**
- * A grant another account gave this one, as received (multi-relay MR005: it lets this account write to the grantor's
- * relay inboxes past the stranger rules): relay grant v2 (release-compatibility SIGNED_FORMATS § 2.4), its fields,
- * extension area and signature as they came. Signed by the grantor's account key, so it proves itself: a device checks
- * it against the grantor's key before it keeps one (the locker's seal says only that one of our devices wrote it).
+ * A grant another account gave this one, as received (it lets this account write to the grantor's relay inboxes past
+ * the stranger rules): relay grant v2, its fields, extension area and signature as they came. Signed by the grantor's
+ * account key, so it proves itself: a device checks it against the grantor's key before it keeps one (the locker's seal
+ * says only that one of our devices wrote it).
  */
 struct AccountStateGrant {
   /** Who granted: the account whose inboxes it opens (`recipient_account_id`). */
@@ -85,12 +85,15 @@ struct AccountStateGrant {
   bool operator==(const AccountStateGrant&) const = default;
 };
 
-/** The relay grant version a locker's `grants` rows hold (lib/people/RelayGrant.h's kRelayGrantVersion; a row of another is dropped). */
+/**
+ * The relay grant version a locker's `grants` rows hold (core/people/types/RelayGrant.h's kRelayGrantVersion; a row of
+ * another is dropped).
+ */
 inline constexpr int64_t kAccountStateGrantVersion = 2;
 
 /**
- * One relay of ours as the locker keeps it: its address, the origin and its relay id (`relay:…`, SIGNED_FORMATS § 3.3:
- * the relay proves it with its certificate).
+ * One relay of ours as the locker keeps it: its address, the origin and its relay id (`relay:…`; the relay proves it
+ * with its certificate).
  */
 struct AccountStateRelay {
   std::string origin;
@@ -100,7 +103,7 @@ struct AccountStateRelay {
 };
 
 /**
- * The account's relays (My relays, multi-relay MR006), preferred first, as its card issued at `card_issued_at` lists
+ * The account's relays (My relays), preferred first, as its card issued at `card_issued_at` lists
  * them: a restored device takes them before its first card, instead of the deployment's default. Empty: none kept.
  */
 struct AccountStateRelays {
@@ -122,9 +125,9 @@ struct AccountStateExtras {
 };
 
 /**
- * JSON of the account state's rows (docs/contracts/ACCOUNT_LOCKER.md § State JSON). Writers keep what they do not
- * know (INVENTORY T7): a row written over one read from the locker (`kept`, the row of the same key) carries back the
- * fields this build does not read, so a newer device's additions survive an older device's publish.
+ * JSON of the account state's rows. Writers keep what they do not know: a row written over one read from the locker
+ * (`kept`, the row of the same key) carries back the fields this build does not read, so a newer device's additions
+ * survive an older device's publish.
  */
 class AccountStateCodec {
 public:

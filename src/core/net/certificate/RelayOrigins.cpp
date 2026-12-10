@@ -236,7 +236,7 @@ std::vector<std::string> OurRelayOrigins(const std::string& preferred, const std
     if (out.size() >= kMaxOurRelays) {
       break;
     }
-    // A relay link names its PeerId after `#` (MR008): the origin is what comes before.
+    // A relay link names its PeerId after `#`: the origin is what comes before.
     const std::string origin = NormalizeRegistrationBackend(extra.substr(0, extra.find('#')));
     const bool listed =
         std::any_of(out.begin(), out.end(), [&origin](const std::string& known) { return SameRelay(known, origin); });

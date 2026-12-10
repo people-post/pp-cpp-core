@@ -5,10 +5,10 @@
 
 namespace pp::core {
 
-// The device's network as values (projects/capability-repos CR015, CR018): the OS monitor that reports it is the
-// app's (foundation/platform NetworkMonitor); the mesh and the calls stack react to it.
+// The device's network as values: the OS monitor that reports it is the app's; the mesh and the calls stack react
+// to it.
 
-/** The active data link (mobile gating, N025); desktop builds report Wifi. */
+/** The active data link (mobile gating); desktop builds report Wifi. */
 enum class NetworkTransport {
   Unknown,
   Wifi,
@@ -16,7 +16,7 @@ enum class NetworkTransport {
   Other,
 };
 
-/** What the device's network attachment looks like (call-path-resilience k5 / M7). */
+/** What the device's network attachment looks like. */
 struct NetworkState {
   /** A usable default route exists. */
   bool online = false;

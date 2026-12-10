@@ -11,7 +11,7 @@ OrgBackendClients CreateOrgBackendClients(const ServiceEndpointConfig& relay, co
                                           const ServiceEndpointConfig& registration) {
   OrgBackendClients clients;
 
-  // The relay's message client is messaging's (lib/messaging/HttpRelayClient): the conversations hub builds it.
+  // The relay's message client is messaging's (HttpRelayClient): the conversations hub builds it.
   if (!relay.base_url.empty()) {
     clients.client_compat = std::make_unique<HttpClientCompatClient>(relay.base_url);
   } else {
@@ -27,7 +27,7 @@ OrgBackendClients CreateOrgBackendClients(const ServiceEndpointConfig& relay, co
       const std::string transport = provider.transport.empty() ? "http" : provider.transport;
       if (transport != "http") {
         logging::getLogger("OrgBackendClientFactory").warning
-            << "directory provider transport '" << transport << "' requires MeshHost (N029 nd4 Amp twin); skipping "
+            << "directory provider transport '" << transport << "' requires MeshHost (the Amp twin); skipping "
             << provider.base_url << " — ConversationsHub wires Amp via AmpDirectoryProtocol";
         continue;
       }

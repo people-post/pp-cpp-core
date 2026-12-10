@@ -12,8 +12,8 @@
 /**
  * What a screen shows of a card read (pp-specs contracts/sharing/CARD.md): every entry as written, each with how far
  * the reader could check it, and the card's name beside the name its verified account card gives. Data, not text: each
- * app words and translates it (the app's card preview, the ledger apps' key cards, `pp-client card show`), so they say
- * the same things about the same card.
+ * app words and translates it (the app's card preview, a ledger app's key cards, the ledger's client on the command
+ * line), so they say the same things about the same card.
  */
 namespace pp::core {
 

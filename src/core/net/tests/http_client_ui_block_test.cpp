@@ -82,7 +82,7 @@ protected:
 TEST(HttpClientUiBlockRouteTest, KeepsOnlyTheFirstTwoPathSegments) {
   EXPECT_EQ(HttpClient::UiBlockRoute("https://relay.example/v1/users/by-account/account:abc123?t=secret#x"),
             "/v1/users");
-  EXPECT_EQ(HttpClient::UiBlockRoute("https://www.brief.global/api/relay/v1/devices/register"), "/api/relay");
+  EXPECT_EQ(HttpClient::UiBlockRoute("https://www.example.net/api/relay/v1/devices/register"), "/api/relay");
   EXPECT_EQ(HttpClient::UiBlockRoute("http://127.0.0.1:8080/mcp"), "/mcp");
   EXPECT_EQ(HttpClient::UiBlockRoute("https://h.example"), "");
   EXPECT_EQ(HttpClient::UiBlockRoute("https://h.example?q=/v1/users"), "") << "a query is not a path";

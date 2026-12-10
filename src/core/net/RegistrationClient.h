@@ -16,7 +16,7 @@
 
 namespace pp::core {
 
-/** `publish` carrying our account card for register/finish (MR002 / MR005); as it is when `card` is an error. */
+/** `publish` carrying our account card for register/finish; as it is when `card` is an error. */
 RegistrationPublishOpts WithAccountCard(RegistrationPublishOpts publish, const Roe<AccountCard>& card);
 /** Registered, and `publish` carries a card other than the one the relay last answered for: it goes again. */
 bool ShouldPublishAccountCard(const LocalIdentity& identity, const RegistrationPublishOpts& publish);
@@ -108,20 +108,20 @@ bool IsRegistrationRefused(const Error& error);
 Roe<RegistrationResult> UpdateRegisteredNickname(IRegistrationClient& registration, IdentityStore& identity,
                                                  const std::string& nickname);
 /**
- * Remove this account's registration `registration_id` from `registration`'s relay (#328, MR007 item 5: the id its
- * `register/finish` answered). Nothing to do (success) when the identity never registered. With no id kept, or one the
- * relay answers `registration_mismatch` (a newer registration there), it renews first and revokes the id that renewal
- * answers, once. Does not touch the local identity: the caller is about to wipe it, or the relay leaves our list.
+ * Remove this account's registration `registration_id` from `registration`'s relay (the id its `register/finish`
+ * answered). Nothing to do (success) when the identity never registered. With no id kept, or one the relay answers
+ * `registration_mismatch` (a newer registration there), it renews first and revokes the id that renewal answers, once.
+ * Does not touch the local identity: the caller is about to wipe it, or the relay leaves our list.
  */
 Roe<void> RevokeRegistrationWithIdentity(IRegistrationClient& registration, IdentityStore& identity,
                                          const std::string& registration_id);
 
 /**
- * Renews the account's Brief LLM token at `registration`'s relay (`token/renew`, signed with the account key; RC018
- * item 2) and keeps the new one and its expiry in the registered slot, in one modify into the account it was asked
- * for. Needs a registered token held now (Err::Auth::NotRegistered otherwise) and the org's relay
- * (TakesBriefLlmKey). Blocks (HTTP); may run off the UI thread.
+ * Renews the account's backend LLM token at `registration`'s relay (`token/renew`, signed with the account key) and keeps
+ * the new one and its expiry in the registered slot, in one modify into the account it was asked for. Needs a
+ * registered token held now (Err::Auth::NotRegistered otherwise) and the org's relay (TakesBackendLlmKey). Blocks (HTTP);
+ * may run off the UI thread.
  */
-Roe<LlmTokenRenewal> RenewBriefLlmTokenWithIdentity(IRegistrationClient& registration, IdentityStore& identity);
+Roe<LlmTokenRenewal> RenewBackendLlmTokenWithIdentity(IRegistrationClient& registration, IdentityStore& identity);
 
 } // namespace pp::core

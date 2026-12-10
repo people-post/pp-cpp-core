@@ -1,9 +1,8 @@
-// KEM binding v2 (docs/contracts/ACCOUNT_CARD.md § KEM binding; release-compatibility SIGNED_FORMATS § 2.3, § 6): its
-// signed bytes and blob, the producer, the receiver's order (version → parse → algorithm ids → verify → extensions,
-// then who signed), and the frozen vectors. The file is pp-specs' vectors/kem_binding_vectors.json, which pp-relay-apis
-// (R2) reads byte for byte: register/finish's `kem_binding_b64`, checked and stored as received.
-// PP_WRITE_KEM_BINDING_VECTORS=<path> writes a fresh one (keys from fixed seeds; ML-DSA signatures are randomized, so
-// only the bindings differ between runs).
+// KEM binding v2: its signed bytes and blob, the producer, the receiver's order (version → parse → algorithm ids →
+// verify → extensions, then who signed), and the frozen vectors. The file is pp-specs'
+// vectors/kem_binding_vectors.json, which a relay reads byte for byte: register/finish's `kem_binding_b64`, checked and
+// stored as received. PP_WRITE_KEM_BINDING_VECTORS=<path> writes a fresh one (keys from fixed seeds; ML-DSA signatures
+// are randomized, so only the bindings differ between runs).
 
 #include "core/crypto/KemKeyBinding.h"
 
@@ -226,14 +225,14 @@ TEST(KemBindingVectorsTest, WriteAFreshFileWhenAsked) {
   ASSERT_TRUE(kFile.Write(BuildVectors()));
 }
 
-// RC020 § 6: the committed file is what the builders make (but for the randomized bindings).
+// The committed file is what the builders make (but for the randomized bindings).
 TEST(KemBindingVectorsTest, TheCommittedFileIsWhatTheBuildersMake) {
   EXPECT_EQ(VectorFile::Text(WithoutKeys(kFile.Read(), kSignedKeys)),
             VectorFile::Text(WithoutKeys(BuildVectors(), kSignedKeys)))
       << kFile.RegenerateHint();
 }
 
-// RC020 § 6: every committed binding gives its verdict, as the relay must find it.
+// Every committed binding gives its verdict, as the relay must find it.
 TEST(KemBindingVectorsTest, EachCommittedCaseGivesItsVerdict) {
   const Object committed = kFile.Read();
   const Array* cases = committed.getArray("receive");
@@ -302,8 +301,8 @@ TEST(KemKeyBindingTest, AKeyTheAccountDidNotBindIsRefusedAndNotAsUpdateNeeded) {
   }
 }
 
-// RC020-ORDER: a newer binding, an unknown algorithm id and (once verified) an unknown critical entry are update
-// needed; an unsigned critical entry is a forgery, not "update needed".
+// The receiver's order: a newer binding, an unknown algorithm id and (once verified) an unknown critical entry are
+// update needed; an unsigned critical entry is a forgery, not "update needed".
 TEST(KemKeyBindingTest, TheReceiversOrder) {
   const Account& a = Alice();
   const std::string good = a.Bind();

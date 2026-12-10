@@ -11,7 +11,7 @@
 
 namespace pp::core {
 
-/** A recovery seed is 256 bits (multi-device M023 §2). */
+/** A recovery seed is 256 bits. */
 inline constexpr size_t kRecoverySeedBytes = 32;
 /** Its phrase: 24 BIP-0039 English words (256 bits + an 8-bit checksum). */
 inline constexpr size_t kRecoveryPhraseWords = 24;

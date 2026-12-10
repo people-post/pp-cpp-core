@@ -151,7 +151,7 @@ bool IsSignedDomain(const std::string_view domain) {
       return false;
     }
   }
-  // Not `…-v<digits>`: the version is the byte after the domain (SIGNED_FORMATS Q3).
+  // Not `…-v<digits>`: the version is the byte after the domain.
   size_t digits = 0;
   while (digits < domain.size() && domain[domain.size() - 1 - digits] >= '0' &&
          domain[domain.size() - 1 - digits] <= '9') {

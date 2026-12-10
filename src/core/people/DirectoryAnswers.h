@@ -9,7 +9,7 @@
 
 namespace pp::core {
 
-/** One directory's answer to a name search (multi-relay R2: one of our relays): its hits, or why it gave none. */
+/** One directory's answer to a name search (one of our relays): its hits, or why it gave none. */
 struct DirectoryAnswer {
   /** The directory's base URL, to say which could not be reached. */
   std::string origin;

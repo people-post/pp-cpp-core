@@ -18,8 +18,8 @@
 namespace pp::core::test {
 
 /**
- * A frozen JSON vector file (docs/contracts/SIGNED_EXTENSIONS.md § Vector files; release-compatibility SIGNED_FORMATS
- * § 6): committed beside its test, read by every side that builds the bytes, written only on request.
+ * A frozen JSON vector file: committed beside its test, read by every side that builds the bytes, written only on
+ * request.
  *
  * The committed path comes from the test target's definition (`PP_<NAME>_VECTORS_PATH`, the source tree's file); the
  * writer's from an environment variable (`PP_WRITE_<NAME>_VECTORS=<path>`, usually that same path). The pattern:

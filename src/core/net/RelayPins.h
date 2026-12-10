@@ -24,7 +24,7 @@
 
 namespace pp::core {
 
-/** What a contact card's (or QR code's) relay entry is to us (SERVICE_ENDPOINTS § Pins: conflicts). */
+/** What a contact card's (or QR code's) relay entry is to us. */
 enum class CardRelayCheck {
   /** Our pin for the origin is that relay id, or we hold none and no certificate says otherwise: usable. */
   Usable,
@@ -32,7 +32,7 @@ enum class CardRelayCheck {
   Mismatch,
 };
 
-/** What Add finds out about a relay's identity (MR008: what the user sees). */
+/** What Add finds out about a relay's identity (what the user sees). */
 struct AddIdentityCheck {
   enum class Result {
     /** It proves the relay id its link names (pinned now, or already); a bare origin: pinned on first use. */
@@ -52,9 +52,8 @@ struct AddIdentityCheck {
 };
 
 /**
- * The app's (or pp-node's) relay identities (release-compatibility SIGNED_FORMATS § 3.4; docs/contracts/
- * SERVICE_ENDPOINTS.md § Relay identity, § Pins): the engine over RelayPinStore. A relay address is its origin and
- * its **relay id** (the hash of its founding operator set); the relay id of a relay of ours or of the org's origin is
+ * The app's (or a node's) relay identities: the engine over RelayPinStore. A relay address is its origin and its
+ * **relay id** (the hash of its founding operator set); the relay id of a relay of ours or of the org's origin is
  * expected (Expect: from its relay link, the build, the config, our own card on a linked device), never learned from
  * the relay, but where first use is allowed. What the relay proves is its **certificate**: signed by its operator set,
  * it names the transport key whose PeerId is the audience of every signed call, and the origins where it answers. The
@@ -62,10 +61,10 @@ struct AddIdentityCheck {
  * signed call with none held), `client-compat` and the build (OfferCertificate); per relay id the highest valid one is
  * kept and a lower one never accepted. An origin that serves the certificate of another relay, none valid, or one not
  * listing it is not used — nothing is signed for it — until a later check finds it proving its address again. A
- * contact's relay (ContactAudience) is checked the same way, its certificate cached under its relay id; it never
- * writes a pin. `not_registered` / `registration_expired` go to SetOnNotRegistered, `client_upgrade_required` to
- * SetOnUpgradeRequired. Owned by a shared_ptr (the audiences it hands out hold it). Thread-safe; fetches block
- * (HTTP), outside the lock.
+ * contact's relay (ContactAudience) is checked the same way, its certificate cached under its relay id; it never writes
+ * a pin. `not_registered` / `registration_expired` go to SetOnNotRegistered, `client_upgrade_required` to
+ * SetOnUpgradeRequired. Owned by a shared_ptr (the audiences it hands out hold it). Thread-safe; fetches block (HTTP),
+ * outside the lock.
  */
 class RelayPins : public Module, public std::enable_shared_from_this<RelayPins> {
 public:
@@ -86,8 +85,8 @@ public:
   /** Which pins stay when the store is full (RelayPinStore::SetKeep). */
   void SetKeep(std::function<bool(const std::string& origin)> keep);
   /**
-   * Which origins no address names a relay id for may be pinned from their first valid certificate (MR008 item 4: a
-   * developer build's bare origins; the org's relay where the build names none). None set: no origin.
+   * Which origins no address names a relay id for may be pinned from their first valid certificate (a developer build's
+   * bare origins; the org's relay where the build names none). None set: no origin.
    */
   void SetFirstUse(std::function<bool(const std::string& origin)> first_use);
   /** A pin or a certificate changed (any thread; outside the lock). */
@@ -98,7 +97,7 @@ public:
   void SetOnUpgradeRequired(std::function<void(const std::string& origin)> on_upgrade_required);
   /**
    * A relay answered a command `400 relay_upgrade_required` (or an older relay's `unsupported_sign_version`): that
-   * relay is older than this app (U11; any thread; each time).
+   * relay is older than this app (any thread; each time).
    */
   void SetOnRelayOutdated(std::function<void(const std::string& origin)> on_relay_outdated);
 
@@ -130,7 +129,7 @@ public:
    * listing `origin` and not expired. None otherwise (Audience asks).
    */
   std::optional<std::string> HeldAudience(const std::string& origin) const;
-  /** Our card's relays (MR007): each of `origins` (ours, preferred first) whose pin is in force, with its relay id. */
+  /** Our card's relays: each of `origins` (ours, preferred first) whose pin is in force, with its relay id. */
   std::vector<RelayAddress> PinnedRelays(const std::vector<std::string>& origins) const;
   /** A contact's card (or QR code) names `{origin, relay_id}`: usable or not by our pins (writes nothing). */
   CardRelayCheck CheckCardRelay(const std::string& origin, const RelayId& relay_id) const;

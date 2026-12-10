@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Capability edges gate (projects/capability-repos P0; docs/architecture/SRC_LAYOUT.md § Capabilities).
+"""Capability edges gate.
 
 Groups src/ by capability, counts `#include "…"` sites from one capability into another, and fails on any
 edge the capability order does not allow unless it is in the allowlist with exactly that count. The
 allowlist holds the edges still to be cut: a new one, or one that grows, fails; one that shrinks fails too,
 with the line to lower, so the list stays true as edges are cut.
 
-Links count too (CR016): every pp-browser target a src/ CMakeLists.txt names (PUBLIC_LIBS, LINK_LIBS,
+Links count too: every pp_* target a src/ CMakeLists.txt names (PUBLIC_LIBS, LINK_LIBS,
 target_link_libraries) is a link from that folder's capability to the target's, held to the same order;
 the allowlist names those as "link from -> to count".
 
-The standalone build's table (cmake/PpCapabilitiesRoot.cmake, CR023 step 4: what each capability builds on) must match
-the order here.
+The standalone build's table (cmake/PpCapabilitiesRoot.cmake: what each capability builds on) must match the order
+here.
 
 Usage: scripts/check/check_capability_edges.py [--list | --lib-edges]
   --list       prints every cross-capability edge (includes, then links)
   --lib-edges  prints the src/lib module pairs one may include from the other ("from->to"): different
-               capabilities, in the order (CR013) — what check_module_deps.py lets modules include
+               capabilities, in the order — what check_module_deps.py lets modules include
 """
 
 from __future__ import annotations
@@ -29,15 +29,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
-# Capabilities moved out of src/ (CR022): capabilities/<name>/src mirrors the tree, so paths under it read as
+# Capabilities moved out of src/: capabilities/<name>/src mirrors the tree, so paths under it read as
 # they did under src/.
 CAPABILITIES = ROOT / "capabilities"
-# Apps with a folder of their own (pp-node, CR028): apps/<name>/src mirrors the tree too, outside every capability.
+# Apps with a folder of their own (a node): apps/<name>/src mirrors the tree too, outside every capability.
 APPS = ROOT / "apps"
 
 
 def source_roots() -> list[tuple[Path, str | None]]:
-    """(root, the capability its folder is) for src/, every apps/<name>/src (an app of its own, CR028) and every
+    """(root, the capability its folder is) for src/, every apps/<name>/src (an app of its own) and every
     capabilities/<name>/src."""
     roots: list[tuple[Path, str | None]] = [(SRC, None)]
     if APPS.is_dir():
@@ -51,24 +51,24 @@ def source_roots() -> list[tuple[Path, str | None]]:
     return roots
 ALLOWLIST = Path(__file__).with_name("capability_edges_allowlist.txt")
 
-# Capability → its paths under src/ (the longest matching prefix wins). DESIGN § Capabilities in the tree.
+# Capability → its paths under src/ (the longest matching prefix wins).
 GROUPS: dict[str, list[str]] = {
     # src/core/<module>/ (CS005). The longest prefix wins, so core/types is base, not a shorter core/.
     "base": [
         "core/types", "core/base", "core/error", "core/runtime", "core/diagnostics",
         "core/sockets", "core/tls", "core/crypto",
     ],
-    # The product base the apps use (CR015, CR028): paths, profiles, the build's identity, platform hooks.
+    # The product base the apps use: paths, profiles, the build's identity, platform hooks.
     "product": ["core/product"],
-    # Identity (CR008): keys, cards, contacts, devices, the locker format.
+    # Identity: keys, cards, contacts, devices, the locker format.
     "people": ["core/people"],
-    # Payment promises every paid service uses (pp-dude pricing P002), over people.
+    # Payment promises every paid service uses, over people.
     "payment": ["core/payment"],
-    # The backend client (CR008): registration, directory, blobs, push. Deployment-specific.
+    # The backend client: registration, directory, blobs, push. Deployment-specific.
     "net": ["core/net"],
 }
 
-# What each capability may include besides itself (pp-browser projects/capability-repos DESIGN § Target).
+# What each capability may include besides itself.
 ALLOWED: dict[str, set[str]] = {
     "base": set(),
     "product": {"base"},
@@ -231,7 +231,7 @@ def check_against(kind: str, edges: Counter, sites: dict, allowlist: Counter) ->
         if n > allowed:
             failed = True
             print(f"FAIL: {prefix}{source} -> {target}: {n} {kind} sites, {allowed} allowed. "
-                  "Capabilities use only those below them (projects/capability-repos DESIGN § Target):")
+                  "Capabilities use only those below them:")
             for site in sites[(source, target)]:
                 print(f"  {site}")
     for (source, target), allowed in sorted(allowlist.items()):
@@ -247,7 +247,7 @@ def check_against(kind: str, edges: Counter, sites: dict, allowlist: Counter) ->
 
 
 def allowed_lib_edges() -> list[str]:
-    """lib/<a> may include lib/<b> when they are different capabilities and the order allows it (CR013)."""
+    """lib/<a> may include lib/<b> when they are different capabilities and the order allows it."""
     modules = sorted({child.name for base, _folder in source_roots() if (base / "lib").is_dir()
                       for child in (base / "lib").iterdir() if child.is_dir()})
     pairs = []
@@ -259,12 +259,12 @@ def allowed_lib_edges() -> list[str]:
     return pairs
 
 
-STANDALONE = ROOT / "cmake" / "PpCapabilitiesRoot.cmake"  # what capabilities/CMakeLists.txt and apps/node include
+STANDALONE = ROOT / "cmake" / "PpCapabilitiesRoot.cmake"  # what an app's capabilities/ and a node's root include
 STANDALONE_BELOW = re.compile(r"^set\(PP_CAPABILITY_BELOW_(\w+)([^)]*)\)", re.M)
 
 
 def standalone_mismatches() -> list[str]:
-    """capabilities/CMakeLists.txt (the standalone build, CR023 step 4) builds each capability with what is below it:
+    """capabilities/CMakeLists.txt (the standalone build) builds each capability with what is below it:
     its table must be ALLOWED, for every capability folder."""
     if not STANDALONE.is_file():
         return []
@@ -294,7 +294,7 @@ def main() -> int:
     misplaced = misplaced_files()
     if misplaced:
         for line in misplaced:
-            print(f"FAIL: {line}: a capability folder holds only its own paths (CR022)")
+            print(f"FAIL: {line}: a capability folder holds only its own paths")
         return 1
 
     drift = standalone_mismatches()

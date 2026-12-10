@@ -5,15 +5,14 @@
 
 namespace pp::core {
 
-/** The version header on every call to a relay (release-compatibility O1; SERVICE_ENDPOINTS § Version header). */
+/** The version header on every call to a relay. */
 inline constexpr char kRelayClientHeaderName[] = "X-PP-Client";
 
 /**
- * The header's value, `<product>/<version> <os>` (RelayClientHeaderValue in lib/net/ClientCompat.h builds it).
- * Process-wide, empty by default (nothing is sent: tests, tools); the app and pp-node set it once at start-up. Every
- * relay client adds it (WithRelayClientHeader): HttpClient's relay callers, the AI stream and the LLM client on the
- * relay's gateway, pp-node's heartbeat. Never sent to a host that is not a relay (a peer's attachment link, a feed,
- * another LLM provider): it names the app's version and OS.
+ * The header's value, `<product>/<version> <os>`. Process-wide, empty by default (nothing is sent: tests, tools); the
+ * app and a serving node set it once at start-up. Every relay client adds it (WithRelayClientHeader): HttpClient's
+ * relay callers, the AI stream and the LLM client on the relay's gateway, a serving node's heartbeat. Never sent to a
+ * host that is not a relay (a peer's attachment link, a feed, another LLM provider): it names the app's version and OS.
  */
 void SetRelayClientHeader(std::string value);
 std::string RelayClientHeader();

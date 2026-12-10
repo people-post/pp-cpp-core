@@ -126,8 +126,8 @@ TEST_F(ProfileUnlockGateTest, AProfileResetInTheRunningAppShowsTheIdentityFork) 
   EXPECT_FALSE(gate_.IsUnlockInProgress());
 }
 
-// "Restore with my recovery phrase" (multi-device M023): the phrase restored under the PIN chosen for this device,
-// then unlocked; no first-run wizard (as after a link). A phrase that finds no account leaves the vault absent.
+// "Restore with my recovery phrase": the phrase restored under the PIN chosen for this device, then unlocked; no
+// first-run wizard (as after a link). A phrase that finds no account leaves the vault absent.
 TEST_F(ProfileUnlockGateTest, APhraseRestoreUnlocksUnderThePinChosenHere) {
   ASSERT_FALSE(engine_.HasVault());
   struct DiagCapture : logging::Handler {
@@ -180,7 +180,7 @@ TEST_F(ProfileUnlockGateTest, APhraseRestoreUnlocksUnderThePinChosenHere) {
   EXPECT_TRUE(saw_done_with_ms) << "unlock.done carries the time since unlock.start";
 }
 
-// --- PIN grace window (#21 phase 1, DEV/PLAN-pin-grace.md) ---
+// --- PIN grace window ---
 
 class ProfileUnlockGateGraceTest : public ProfileUnlockGateTest {
 protected:
@@ -331,7 +331,7 @@ TEST_F(ProfileUnlockGateGraceTest, WindowOffSkipsTheRead) {
   EXPECT_EQ(doors_, 1);
 }
 
-// A015: "Always" (kUnlockGraceAlways = -1) is a window like any other: the gate reads it, and a PIN unlock keeps it.
+// "Always" (kUnlockGraceAlways = -1) is a window like any other: the gate reads it, and a PIN unlock keeps it.
 TEST_F(ProfileUnlockGateGraceTest, AlwaysUnlocksWithoutThePin) {
   Answers({GraceUnlock::Status::Found});
   ProfileUnlockPorts ports = Ports();
@@ -370,8 +370,8 @@ TEST_F(ProfileUnlockGateGraceTest, APinUnlockKeepsTheWindow) {
   EXPECT_EQ(remembered_, std::vector<int>{15});
 }
 
-// DEV/PLAN-pin-gate-redesign.md B: the app keeps the PIN's kind from the PIN that opened the vault — reported once per
-// PIN unlock, with the PIN typed; a wrong PIN and the silent default-PIN unlock report nothing.
+// The app keeps the PIN's kind from the PIN that opened the vault — reported once per PIN unlock, with the PIN typed; a
+// wrong PIN and the silent default-PIN unlock report nothing.
 TEST_F(ProfileUnlockGateGraceTest, PinUnlockReportsVerifiedPinOnce) {
   std::vector<std::string> verified;
   ProfileUnlockPorts ports = Ports();
@@ -654,7 +654,7 @@ TEST_F(ProfileUnlockGateGraceTest, ALockedPhoneWithoutACallOpensWhenThePhoneIsUn
   EXPECT_TRUE(waiting_.empty());
 }
 
-// --- Face / fingerprint unlock (at-rest A014, DEV/PLAN-pin-gate-redesign.md C) ---
+// --- Face / fingerprint unlock ---
 
 // Heavy work waits in a queue until the test runs it (the real run_heavy answers later, on the UI thread), and each
 // face / fingerprint prompt answers the next status here (the last one repeats).

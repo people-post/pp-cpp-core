@@ -26,26 +26,29 @@ namespace pp::core {
 inline constexpr size_t kMaxDeviceNameEntries = 8;
 
 /**
- * Most grants a locker keeps (multi-relay MR005, ACCOUNT_LOCKER § State JSON `grants`): about 4.6 KB each (the
- * signature), so 32 keep the snapshot within a small size bucket. Over it, the latest issued stay: a grantor that
- * still writes to us renews, and one cut here grants a restored device again once it hears of it.
+ * Most grants a locker keeps (its state's `grants`): about 4.6 KB each (the signature), so 32 keep the snapshot within
+ * a small size bucket. Over it, the latest issued stay: a grantor that still writes to us renews, and one cut here
+ * grants a restored device again once it hears of it.
  */
 inline constexpr size_t kMaxLockerGrants = 32;
-/** The relays a locker's `relays` carries at most (a fifth and on are dropped on read; MR004 bounds a list to 4). */
+/** The relays a locker's `relays` carries at most (a fifth and on are dropped on read; a card lists 4 at most). */
 inline constexpr size_t kMaxLockerRelays = 4;
 /** Longest grant field read from a locker (an Account ID, a typed ML-DSA-65 signature's base64 fits): longer drops it. */
 inline constexpr size_t kMaxLockerGrantFieldBytes = 8192;
 
 /**
- * The locker record's version (release-compatibility SIGNED_FORMATS § 2.6): outside, the record's `record_version`;
- * inside, the byte after the signing domain. Release 1 reads this one only.
+ * The locker record's version: outside, the record's `record_version`; inside, the byte after the signing domain.
+ * Release 1 reads this one only.
  */
 inline constexpr uint8_t kLockerRecordVersion = 2;
-/** The record's signing domain (no `-vN`: the version is the byte after it). */
+/**
+ * The record's signing domain (no `-vN`: the version is the byte after it). A frozen wire value released peers verify:
+ * it keeps its historical text (an app's former name); never change it.
+ */
 inline constexpr char kLockerRecordDomain[] = "pp-browser:account-locker";
 /**
- * The state JSON's version (`state_version`, inside the seal; INVENTORY T7): read first once a snapshot opens. A
- * higher one is a newer app's: this device says "update needed" and does not write the locker.
+ * The state JSON's version (`state_version`, inside the seal): read first once a snapshot opens. A higher one is a
+ * newer app's: this device says "update needed" and does not write the locker.
  */
 inline constexpr int64_t kLockerStateVersion = 1;
 
@@ -66,8 +69,7 @@ struct DeviceNameEntry {
 };
 
 /**
- * What the account locker holds (multi-device M023 §4): account-level state only — never device keys, sessions,
- * private material or messages.
+ * What the account locker holds: account-level state only — never device keys, sessions, private material or messages.
  */
 struct AccountLockerState {
   std::string nickname;
@@ -76,22 +78,21 @@ struct AccountLockerState {
   AccountStateExtras extras;
   /** Where else this locker is kept (provider base URLs); the configured relay is always tried first. */
   std::vector<std::string> providers;
-  /** Each contact's sync register (M023 §7): the newest wins per account, a removal is a tombstone. */
+  /** Each contact's sync register: the newest wins per account, a removal is a tombstone. */
   std::vector<ContactClockEntry> contact_clock;
   /** Display names of the account's devices (key `device_names`), sorted by peer_id. */
   std::vector<DeviceNameEntry> device_names;
   /**
    * The state JSON this state was read from (StateFromJson), empty for one built here. A writer keeps what it does not
-   * know (T7): StateToJson writes back its top-level keys this build does not read, and each row's unknown fields on
-   * the row of the same key. MergeForPublish carries the stored copy's.
+   * know: StateToJson writes back its top-level keys this build does not read, and each row's unknown fields on the row
+   * of the same key. MergeForPublish carries the stored copy's.
    */
   Object kept;
 };
 
 /**
- * One snapshot as providers store it: locker record v2 (SIGNED_FORMATS § 2.6; docs/contracts/ACCOUNT_LOCKER.md
- * § Record): sealed state, its revision, and a signature by the locker signing key over both and the extension area,
- * under the locker id, the BLAKE2b-256 of that key's raw public half.
+ * One snapshot as providers store it (locker record v2): sealed state, its revision, and a signature by the locker
+ * signing key over both and the extension area, under the locker id, the BLAKE2b-256 of that key's raw public half.
  */
 struct LockerSnapshot {
   /** The outside version (`record_version`): kLockerRecordVersion for every snapshot this build reads or writes. */
@@ -124,7 +125,7 @@ struct LockerKeys {
 
 namespace account_locker {
 
-/** The locker keys a recovery seed's derived keys give (M023 §2). */
+/** The locker keys a recovery seed's derived keys give. */
 Roe<LockerKeys> KeysFrom(const RecoveryKeys& recovery);
 
 /**
@@ -134,10 +135,10 @@ Roe<LockerKeys> KeysFrom(const RecoveryKeys& recovery);
 Roe<LockerSnapshot> Seal(const AccountLockerState& state, const LockerKeys& keys, uint64_t version);
 
 /**
- * What a provider checks before it stores a snapshot, knowing nothing of the account, in the receiver's order
- * (docs/contracts/SIGNED_EXTENSIONS.md): `record_version`, the algorithm ids of the key, the signature and the sealed
- * bytes, the signature (the raw key hashes to the locker id, and it verifies), an unknown critical entry. "Update
- * needed" (a newer version, an unknown algorithm or critical entry) is `AppError::NewerFormat`.
+ * What a provider checks before it stores a snapshot, knowing nothing of the account, in the receiver's order:
+ * `record_version`, the algorithm ids of the key, the signature and the sealed bytes, the signature (the raw key hashes
+ * to the locker id, and it verifies), an unknown critical entry. "Update needed" (a newer version, an unknown algorithm
+ * or critical entry) is `AppError::NewerFormat`.
  */
 Roe<void> VerifyOwner(const LockerSnapshot& snapshot);
 
@@ -203,7 +204,7 @@ std::vector<DeviceNameEntry> DeviceNamesFromJson(const Array& rows);
 
 /**
  * The bytes signed for a snapshot: `"pp-browser:account-locker" 00 ‖ u8 2 ‖ LenBytes locker_id ‖ u64 version ‖
- * LenBytes sealed ‖ ext area` (u64 BE lengths) — what a provider checks (the relay's `crypto/locker.ts`). The signing
+ * LenBytes sealed ‖ ext area` (u64 BE lengths) — what a provider checks. The signing
  * key is not in them: the locker id it hashes to is.
  */
 ByteVector SignBytes(const ByteVector& locker_id, uint64_t version, const ByteVector& sealed, const pp::ExtArea& ext);

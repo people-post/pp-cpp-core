@@ -13,16 +13,15 @@ namespace pp::core {
 
 /**
  * Small named blobs kept where an app uninstall does not delete them (iOS: the Keychain). Used today by the
- * retired-item cleanup (lib/people RetiredKeychainBackup, at-rest A011) and later by the recovery seed's easy
- * tier (multi-device M023 §3). The app hands in the OS store (foundation/platform OsSecureBlobStore); tests,
- * one in memory.
+ * retired-item cleanup (RetiredKeychainBackup, core/people) and later by the recovery seed's easy tier. The app
+ * hands in the OS store; tests, one in memory.
  */
 /** When the OS lets the blob be read (iOS Keychain accessibility; other stores ignore it). */
 enum class SecureBlobAccess {
   kAfterFirstUnlock, ///< After the device unlocked once since boot (the default of every blob before 2026-11-06).
-  kWhenUnlocked,     ///< Only while the device is unlocked (the PIN grace key, #21 phase 1).
+  kWhenUnlocked,     ///< Only while the device is unlocked (the PIN grace key).
   /// Only after the enrolled face / finger passes the system prompt, and gone for good once the enrolment changes
-  /// (iOS kSecAccessControlBiometryCurrentSet, this device only; the biometric unlock key, at-rest A014). Stores
+  /// (iOS kSecAccessControlBiometryCurrentSet, this device only; the biometric unlock key). Stores
   /// that cannot hold it answer Supports() false and refuse the write.
   kBiometryCurrentSet,
 };

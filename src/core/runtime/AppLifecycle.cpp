@@ -36,8 +36,8 @@ std::atomic<bool> g_live_session_on{false};
 AppLifecycle::ListenerId g_next_listener_id = 1;
 
 /**
- * Whether the app's work is paused, and what keeps it running in the background: stay connected
- * (P011), a call, a wake window (P010). Pause / Resume only set flags, so any thread may reconcile.
+ * Whether the app's work is paused, and what keeps it running in the background: stay connected,
+ * a call, a wake window. Pause / Resume only set flags, so any thread may reconcile.
  */
 std::mutex g_work_mu;
 bool g_work_paused = false;
@@ -119,7 +119,7 @@ void ReconcileWorkLocked() {
   }
   g_work_paused = pause;
   if (pause) {
-    AppRuntime::PauseBackgroundWork(); // push only (P010)
+    AppRuntime::PauseBackgroundWork(); // push only
     AppLifecycle::logger().info << "Background: work paused (push only)";
   } else {
     AppRuntime::ResumeBackgroundWork();
@@ -300,7 +300,7 @@ void AppLifecycle::OnDidEnterForeground() {
   if (!was_background) {
     return;
   }
-  // #816: on iOS and Android this runs inside SDL's event watch (AppLifecycleWatch), holding SDL's watch lock. The
+  // On iOS and Android this runs inside SDL's event watch (AppLifecycleWatch), holding SDL's watch lock. The
   // listeners reach into the mesh (the UDP socket check, warming the open chat's link), which waits for the mesh's io
   // lock, while the mesh pump, holding that lock, may be posting to the UI, which needs SDL's watch lock: a deadlock the
   // watchdog ends. So they run on the next UI turn, outside SDL's lock. Nothing in them must happen before this returns.

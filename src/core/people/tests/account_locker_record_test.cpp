@@ -1,7 +1,7 @@
-// Locker record v2 and the state's version (release-compatibility SIGNED_FORMATS § 2.6, INVENTORY T7): the receiver's
-// order for a record, a newer app's copy skipped and not written over, writers that keep what they do not know, and
-// the frozen vectors (pp-specs' vectors/account_locker_vectors.json) the relay's locker store (pp-relay-apis `crypto/locker.ts`)
-// reads byte for byte. PP_WRITE_ACCOUNT_LOCKER_VECTORS=<path> writes a fresh file.
+// Locker record v2 and the state's version: the receiver's order for a record, a newer app's copy skipped and not
+// written over, writers that keep what they do not know, and the frozen vectors (pp-specs'
+// vectors/account_locker_vectors.json) the relay's locker store reads byte for byte.
+// PP_WRITE_ACCOUNT_LOCKER_VECTORS=<path> writes a fresh file.
 
 #include "core/people/AccountLocker.h"
 
@@ -155,7 +155,7 @@ TEST(AccountLockerVectorsTest, WriteAFreshFileWhenAsked) {
   ASSERT_TRUE(kFile.Write(BuildVectors()));
 }
 
-// RC020-VEC: the committed file is what this build makes, but for the hedged signatures.
+// The committed file is what this build makes, but for the hedged signatures.
 TEST(AccountLockerVectorsTest, TheCommittedFileIsWhatTheBuildersMake) {
   EXPECT_EQ(VectorFile::Text(WithoutKeys(kFile.Read(), kSignatureKeys)),
             VectorFile::Text(WithoutKeys(BuildVectors(), kSignatureKeys)))
@@ -177,7 +177,7 @@ TEST(AccountLockerVectorsTest, TheSignedBytesAreTheRecordsFields) {
   }
 }
 
-// RC020-ORDER: each committed fixture gets its verdict from the receiver's order, as a provider runs it.
+// Each committed fixture gets its verdict from the receiver's order, as a provider runs it.
 TEST(AccountLockerVectorsTest, EachFixtureGetsItsVerdict) {
   const Object committed = kFile.Read();
   const Array* fixtures = committed.getArray("fixtures");
@@ -223,7 +223,7 @@ TEST(AccountLockerRecordTest, ANewerRecordIsUpdateNeededBeforeAnythingElseIsRead
   EXPECT_FALSE(AppError::IsNewerFormat(account_locker::RecordFromJson(older).error()));
 }
 
-// SIGNED_FORMATS § 2.6: PickNewest skips a newer app's copy and says so; the device then does not publish over it.
+// PickNewest skips a newer app's copy and says so; the device then does not publish over it.
 TEST(AccountLockerRecordTest, PickNewestSkipsANewerAppsCopyAndNotesIt) {
   const LockerKeys keys = KeysOf(0x11);
   const LockerSnapshot v3 = account_locker::Seal(AccountLockerState{.nickname = "mine"}, keys, 3).value();
@@ -245,7 +245,7 @@ TEST(AccountLockerRecordTest, PickNewestSkipsANewerAppsCopyAndNotesIt) {
   EXPECT_FALSE(account_locker::PickNewest({newer_record}, keys).newest);
 }
 
-// T7: `state_version` is read first once a snapshot opens; a newer one is "update needed", not a broken state.
+// `state_version` is read first once a snapshot opens; a newer one is "update needed", not a broken state.
 TEST(AccountLockerRecordTest, TheStatesVersionIsReadFirst) {
   EXPECT_EQ(account_locker::StateToJson(AccountLockerState{}).rfind(R"({"state_version":1,)", 0), 0u);
   auto newer = account_locker::StateFromJson(R"({"state_version":2,"contacts":"anything at all"})");
@@ -258,7 +258,7 @@ TEST(AccountLockerRecordTest, TheStatesVersionIsReadFirst) {
   }
 }
 
-// T7: a writer keeps what it does not know — the state's unknown keys and every row's unknown fields come back on the
+// A writer keeps what it does not know — the state's unknown keys and every row's unknown fields come back on the
 // row of the same key, through a merge and a publish — so a newer device's additions survive an older device's write.
 TEST(AccountLockerRecordTest, WritersKeepUnknownKeysAndRowFields) {
   const std::string stored_json =

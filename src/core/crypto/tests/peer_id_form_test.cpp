@@ -8,7 +8,7 @@
 namespace pp::core {
 namespace {
 
-// MR007-CARD: a card's relay names a PeerId of an ML-DSA key's form (MESH_IDENTITY's two fixtures and a real key).
+// A card's relay names a PeerId of an ML-DSA key's form (two fixtures and a real key).
 TEST(PeerIdFormTest, EveryMlDsaPeerIdHasTheForm) {
   EXPECT_TRUE(IsMlDsaPeerIdForm("QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBvP"));
   EXPECT_TRUE(IsMlDsaPeerIdForm("QmeKYz9h9AozszFqAkRzwxx4xGheEMYRVrLHuh7EMG7Bie"));

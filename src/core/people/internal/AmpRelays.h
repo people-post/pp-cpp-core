@@ -14,10 +14,9 @@
 namespace pp::core {
 
 /**
- * The account card's `amp_relays` and `delivery` entries (pp-specs contracts/relay/CARD_ENTRIES.md; node-relay NR004,
- * NR009): the relays the account receives on that have no `https://` address (pp-node-plus relays, reached over Amp),
- * and how contacts deliver to it. Both non-critical: a reader that does not know them skips and keeps them, so the
- * card's signature still verifies.
+ * The account card's `amp_relays` and `delivery` entries (pp-specs contracts/relay/CARD_ENTRIES.md): the relays the
+ * account receives on that have no `https://` address (a node's relays, reached over Amp), and how contacts deliver to
+ * it. Both non-critical: a reader that does not know them skips and keeps them, so the card's signature still verifies.
  *
  *   amp_relays  value = u8 n ‖ n × ( 32 bytes relay id ‖ u8 h ‖ h × LenUtf8 address hint )
  *               1 ≤ n ≤ 4, distinct relay ids; 0 ≤ h ≤ 4 hints, each at most 256 bytes (a multiaddr; usually ending
@@ -38,7 +37,7 @@ struct AmpRelay {
   bool operator==(const AmpRelay&) const = default;
 };
 
-/** How contacts deliver to the account (NR009). */
+/** How contacts deliver to the account. */
 enum class DeliveryMode : uint8_t {
   /** A contact's send goes to the first relay that takes it, and a copy to the first healthy Amp relay. */
   First = 0,

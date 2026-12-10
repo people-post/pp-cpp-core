@@ -48,7 +48,7 @@ Roe<RelayAnswer> HttpRelayTransport::Call(const std::string_view op, const Objec
   if (path.empty()) {
     return Error("Relay call over HTTPS: no path for op " + std::string(op));
   }
-  // B30: poll-specific fail-fast (serialized polls on cellular; global 30s starved Accept/MediaKey). A revoke is on
+  // Poll-specific fail-fast (serialized polls on cellular; global 30s starved Accept/MediaKey). A revoke is on
   // the way into a profile reset: a stuck network must not hold the UI for long. The rest keep the default. Not an
   // env knob.
   constexpr HttpTimeout kShortTimeout{.total_s = 10, .connect_s = 5};

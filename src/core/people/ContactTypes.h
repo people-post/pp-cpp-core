@@ -27,9 +27,9 @@ struct ContactRemote {
   int64_t fetched_at = 0;
   std::optional<mesh::ProfileIconRef> icon;
   /**
-   * The preferred relay the QR locator gave when the contact was added that way (multi-relay R4): its origin and the
-   * relay id its certificate must prove (MR008 as SIGNED_FORMATS § 3.3 amends it, `locator_relay_id`, never none with
-   * an origin); its relay list until its account's card is kept (ContactRelays). Empty: none given.
+   * The preferred relay the QR locator gave when the contact was added that way: its origin and the relay id its
+   * certificate must prove (`locator_relay_id`, never none with an origin); its relay list until its account's card is
+   * kept (ContactRelays). Empty: none given.
    */
   std::string locator_relay;
   RelayId locator_relay_id;

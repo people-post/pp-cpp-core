@@ -15,13 +15,13 @@
 
 namespace pp::core {
 
-/** What this device knows about an account from the cards it has checked (docs/contracts/ACCOUNT_CARD.md). */
+/** What this device knows about an account from the cards it has checked. */
 struct PeerCardRecord {
   KeyCard keys;
   std::string nickname;
   /** The newest account card's; 0 while only a key card (the directory's, a first message's) is known. */
   int64_t issued_at = 0;
-  /** The newest account card's devices (its PeerIds): the account's device list (M021). */
+  /** The newest account card's devices (its PeerIds): the account's device list. */
   std::vector<std::string> devices;
   /** Where the newest information came from (directory, envelope, contact_card, device, locator). */
   std::string source;
@@ -33,12 +33,12 @@ struct PeerCardRecord {
 
 /**
  * Folds a checked key card into what is known: it fills the keys while no account card has been seen
- * (a signed, dated card outranks an undated key card; KEM rotation is M019's).
+ * (a signed, dated card outranks an undated key card).
  */
 PeerCardRecord MergeKeyCard(std::optional<PeerCardRecord> known, const KeyCard& card, const std::string& source);
 /**
- * Folds a checked account card in: the newest card (`issued_at`) is the account's word on its keys,
- * nickname and device list (M021) — an older one changes nothing.
+ * Folds a checked account card in: the newest card (`issued_at`) is the account's word on its keys, nickname and device
+ * list — an older one changes nothing.
  */
 PeerCardRecord MergeAccountCard(std::optional<PeerCardRecord> known, const AccountCard& card,
                                 const std::string& source);
@@ -46,7 +46,7 @@ PeerCardRecord MergeAccountCard(std::optional<PeerCardRecord> known, const Accou
 /**
  * The newest account card this device knew for an account, by issue time only: kept in the account locker so
  * a restored device, which keeps no cards, still refuses an older card than it had seen (one listing a device
- * since taken out). See docs/contracts/ACCOUNT_CARD.md#newest-wins.
+ * since taken out).
  */
 struct PeerCardFloor {
   std::string account_id;
@@ -55,9 +55,9 @@ struct PeerCardFloor {
   bool operator==(const PeerCardFloor&) const = default;
 };
 
-/** The account's relays, preferred first, as its newest kept card says (MR002); empty while only key cards are known. */
+/** The account's relays, preferred first, as its newest kept card says; empty while only key cards are known. */
 std::vector<AccountCardRelay> KeptRelays(const PeerCardRecord& record);
-/** The account's initiation floor as its newest kept card says (MR005); none while only key cards are known. */
+/** The account's initiation floor as its newest kept card says; none while only key cards are known. */
 std::optional<int64_t> KeptInitiationFloor(const PeerCardRecord& record);
 
 /** What a message carries for a kept account: its newest account card, else its key card. */
@@ -68,9 +68,9 @@ Object PeerCardRecordToJson(const PeerCardRecord& record);
 Roe<PeerCardRecord> PeerCardRecordFromJson(const Object& json);
 
 /**
- * Where a device keeps peers' cards (CR024): one record per account, and the floors restored from the account
- * locker. The rows only — what a card may change is PeerCards'. The app's storage keeps them (`peer_cards`; public
- * material, plaintext like contacts.json); tests use an in-memory one.
+ * Where a device keeps peers' cards: one record per account, and the floors restored from the account locker. The rows
+ * only — what a card may change is PeerCards'. The app's storage keeps them (`peer_cards`; public material, plaintext
+ * like contacts.json); tests use an in-memory one.
  */
 class IPeerCardStore {
 public:
@@ -87,9 +87,8 @@ public:
 };
 
 /**
- * Peers' cards as this device knows them (docs/contracts/ACCOUNT_CARD.md): every card is checked before it is kept,
- * the newest account card is the account's word, and one older than a restored floor is refused. Thread-safe: a
- * card's read-then-write is whole.
+ * Peers' cards as this device knows them: every card is checked before it is kept, the newest account card is the
+ * account's word, and one older than a restored floor is refused. Thread-safe: a card's read-then-write is whole.
  */
 class PeerCards : public Module {
 public:

@@ -23,10 +23,9 @@ namespace pp::core {
 inline constexpr const char kOwnCardRecoveredSource[] = "recovered";
 
 /**
- * Where an account's signing and KEM keys come from (docs/contracts/ACCOUNT_CARD.md#resolving-keys): the
- * cards this device has checked and kept, else the directory when one is configured — its answer kept
- * as a card too. Every key goes through the key stores, which refuse anything that does not prove
- * itself against the Account ID; no source is trusted for more than carrying the bytes.
+ * Where an account's signing and KEM keys come from: the cards this device has checked and kept, else the directory
+ * when one is configured — its answer kept as a card too. Every key goes through the key stores, which refuse anything
+ * that does not prove itself against the Account ID; no source is trusted for more than carrying the bytes.
  */
 class AccountKeyResolver : public Module {
 public:

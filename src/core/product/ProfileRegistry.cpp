@@ -88,7 +88,7 @@ Roe<ProfileRegistry> ProfileRegistry::Load(const std::string& data_dir) {
       return checked.error();
     }
     if (root->getNonNegInt("schema_version").value_or(0) < static_cast<uint64_t>(kSchemaVersion)) {
-      // The per-backend registry (schema 1): its profiles are the old format; only its pointer is kept, for pp-node.
+      // The per-backend registry (schema 1): its profiles are the old format; only its pointer is kept, for a node.
       if (auto active = root->getString("active_profile_id"); active && IsValidProfileId(*active)) {
         registry.legacy_active_id_ = *active;
       }
@@ -292,7 +292,7 @@ Roe<std::string> ProfileRegistry::CreateProfile(const std::string_view network, 
       continue;
     }
     // Made whole in a hidden folder — manifest first, then its backend — and renamed into place, so no profile is ever
-    // seen without its network or its home backend (PM003).
+    // seen without its network or its home backend.
     const std::filesystem::path staging = root / (kNewProfilePrefix + id);
     std::filesystem::remove_all(staging, ec);
     if (auto written = WriteNewProfileManifest(staging.string(), network); !written) {

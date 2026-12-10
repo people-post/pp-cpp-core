@@ -15,7 +15,7 @@ std::string ConfigDirImpl() {
   if (!home.empty()) {
     return (std::filesystem::path(home) / "Library" / "Application Support" / product).string();
   }
-  return "./pp-browser-config";
+  return "./" + product + "-config";
 }
 
 std::string DataDirImpl(const std::string& override_path) {
@@ -27,7 +27,7 @@ std::string DataDirImpl(const std::string& override_path) {
   if (!home.empty()) {
     return (std::filesystem::path(home) / "Library" / "Application Support" / product / "data").string();
   }
-  return "./pp-browser-data";
+  return "./" + product + "-data";
 }
 
 std::string CacheDirImpl(const std::string& data_dir) {

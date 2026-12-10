@@ -27,7 +27,7 @@ inline constexpr char kCertificateFileFormat[] = "pp-certificate";
 inline constexpr int64_t kCertificateFileVersion = 1;
 /** A relay certificate, version 1 or 2 (pp-specs contracts/relay/CERTIFICATE_V2.md). */
 inline constexpr char kCertificateKindRelay[] = "relay-certificate";
-/** pp-ledger's packed `T_BEACON_CERT` record (pp-ledger BEACON_AUTHORITY § Certificates out of band). */
+/** The ledger's packed `T_BEACON_CERT` record. */
 inline constexpr char kCertificateKindBeacon[] = "beacon-certificate";
 
 /** What every shared file starts with, and the object it is. */

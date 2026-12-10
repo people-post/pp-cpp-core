@@ -1,4 +1,4 @@
-// The relay half of a locker write (multi-device M023 s3): what the relay verifies.
+// The relay half of a locker write: what the relay verifies.
 #include "core/net/HttpLockerClient.h"
 
 #include "core/sockets/testing/ScriptedHttpServer.h"
@@ -14,8 +14,7 @@ namespace {
 
 constexpr const char kAudience[] = "QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBvP";
 
-// MR007-AUD: the quota half names the relay (version 4, the empty area last, SIGNED_FORMATS § 2.8; computed
-// independently with a struct script).
+// The quota half names the relay (version 4, the empty area last; computed independently with a struct script).
 TEST(HttpLockerClientTest, PutSignBytesMatchTheGoldenVector) {
   std::string id;
   for (int i = 0; i < 32; ++i) {
@@ -43,7 +42,7 @@ TEST(HttpLockerClientTest, WithoutASignerAnAudienceOrAUrlNothingIsSent) {
   EXPECT_FALSE(no_audience.Put("account:alice", LockerRecord{}));
 }
 
-// X12: a 409 names the version the relay holds (SPECS § lockers/put), so the next write can go above it.
+// A 409 names the version the relay holds, so the next write can go above it.
 TEST(HttpLockerClientTest, ANotNewerAnswerNamesTheStoredVersion) {
   test::ScriptedHttpServer server;
   std::string body = R"({"error":"A newer or equal version is stored","version":1700000000999})";

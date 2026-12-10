@@ -8,7 +8,7 @@
 namespace pp::core {
 
 /**
- * Local payment promise + outcome receipts (P002).
+ * Local payment promise + outcome receipts.
  * App-layer lifecycle for “promise before service / release after delivery.”
  * Settlement rails and public reputation are out of scope — signed artifacts only.
  */

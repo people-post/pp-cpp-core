@@ -1,9 +1,9 @@
-# Warning flags for first-party pp-browser targets (src/common, base, feature,
-# app, render/libp2p integration). Does not apply to third_party/ or to the
-# RmlUi / libp2p forks (those use their own options).
+# Warning flags for first-party targets (this repository's, and an app's that
+# uses them). Does not apply to third_party/ or to vendored forks (those use
+# their own options).
 
 option(PP_WARNINGS_AS_ERRORS
-  "Treat compiler warnings as errors for first-party pp-browser targets" ON)
+  "Treat compiler warnings as errors for first-party targets" ON)
 
 function(pp_core_apply_warnings target)
   if(NOT TARGET ${target})

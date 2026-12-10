@@ -3,6 +3,7 @@
 #include "common/Logger.h"
 #include "core/base/Diag.h"
 #include "core/base/Metrics.h"
+#include "core/base/ProductIdentity.h"
 #include "core/types/CommonNames.h"
 
 #include <algorithm>
@@ -33,8 +34,8 @@ protected:
     // One directory per test: InstallMetrics leaves its FileHandler on the process-global Metrics
     // logger (the logger has no removeHandler), and on Windows an open file can be neither removed
     // nor renamed — a shared directory would break the next test when the binary runs in-process.
-    dir_ = fs::temp_directory_path() /
-           (std::string("pp-browser-log-file-test-") + ::testing::UnitTest::GetInstance()->current_test_info()->name());
+    dir_ = fs::temp_directory_path() / (std::string("pp-cpp-core-log-file-test-") +
+                                        ::testing::UnitTest::GetInstance()->current_test_info()->name());
     std::error_code ec;
     fs::remove_all(dir_, ec);
     fs::create_directories(dir_ / "logs", ec);
@@ -51,12 +52,21 @@ protected:
 };
 
 TEST_F(LogFileTest, DefaultPathUnderDataDirLogs) {
-  EXPECT_EQ(fs::path(path_), dir_ / "logs" / "pp-browser.log");
-  EXPECT_EQ(fs::path(pp::core::LogFile::RotatedPath(path_, 2)), dir_ / "logs" / "pp-browser.2.log");
+  EXPECT_EQ(fs::path(path_), dir_ / "logs" / "pp.log");
+  EXPECT_EQ(fs::path(pp::core::LogFile::RotatedPath(path_, 2)), dir_ / "logs" / "pp.2.log");
+}
+
+// The log file is named by the app (ProductIdentity::log_file_name); core names no app.
+TEST_F(LogFileTest, DefaultPathTakesTheAppsLogFileName) {
+  pp::core::SetProductIdentity({.log_file_name = "an-app.log"});
+  const std::string path = pp::core::LogFile::DefaultPath(dir_.string());
+  pp::core::ResetProductIdentityForTest();
+  EXPECT_EQ(fs::path(path), dir_ / "logs" / "an-app.log");
+  EXPECT_EQ(fs::path(pp::core::LogFile::RotatedPath(path, 1)), dir_ / "logs" / "an-app.1.log");
 }
 
 #if !defined(_WIN32)
-// PB-062: the log and metrics files are owner-only from the moment they exist (logs carry ids and
+// The log and metrics files are owner-only from the moment they exist (logs carry ids and
 // addresses); Windows uses ACLs and is not checked here.
 TEST_F(LogFileTest, InstalledFilesAreOwnerOnly) {
   const std::string installed = pp::core::LogFile::Install(path_);
@@ -164,7 +174,7 @@ TEST_F(LogFileTest, FamilyFilesListsTheCurrentAndRotatedFilesOfOneFamilyOnly) {
   WriteText(path_, "current");
   WriteText(pp::core::LogFile::RotatedPath(path_, 2), "two");
   WriteText(pp::core::LogFile::MetricsPath(path_), "metrics");
-  WriteText((fs::path(path_).parent_path() / "pp-browser.x.log").string(), "not ours");
+  WriteText((fs::path(path_).parent_path() / "pp.x.log").string(), "not ours");
   std::vector<pp::core::LogFileInfo> files = pp::core::LogFile::FamilyFiles(path_);
   ASSERT_EQ(files.size(), 2u);
   std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.name < b.name; });

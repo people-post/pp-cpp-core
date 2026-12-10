@@ -31,7 +31,7 @@ std::optional<Object> ReadCursorFile(const std::string& profile_data_dir) {
   return text ? TryParseObject(*text) : std::nullopt;
 }
 
-/** A newer app's file (INVENTORY S3): not read, and never written over. A file without a version is this one's. */
+/** A newer app's file: not read, and never written over. A file without a version is this one's. */
 bool IsNewer(const Object& root) {
   return root.getNonNegInt("schema_version").value_or(kRelayInboxCursorSchemaVersion) > kRelayInboxCursorSchemaVersion;
 }

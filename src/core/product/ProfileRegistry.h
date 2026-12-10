@@ -17,12 +17,11 @@ struct ProfileEntry {
 };
 
 /**
- * The profiles under `{data_dir}/profiles/` and which one each backend uses (profile-model PM001, PM003, PM008,
- * PM009, PM012). A profile's folder name is an opaque id, fixed for its life (every sealed file's AAD and the keychain
- * items name it); its manifest records its network and is the only record of it; `backends/{backend_id}/` in it says
- * which backend it is the home profile of. `profiles.json` holds the labels and one pointer per backend (`active`),
- * never a network. Nothing is ever adopted or renamed: a folder whose manifest is missing, unreadable or newer is left
- * alone, and a backend without a profile gets a new one.
+ * The profiles under `{data_dir}/profiles/` and which one each backend uses. A profile's folder name is an opaque id,
+ * fixed for its life (every sealed file's AAD and the keychain items name it); its manifest records its network and is
+ * the only record of it; `backends/{backend_id}/` in it says which backend it is the home profile of. `profiles.json`
+ * holds the labels and one pointer per backend (`active`), never a network. Nothing is ever adopted or renamed: a
+ * folder whose manifest is missing, unreadable or newer is left alone, and a backend without a profile gets a new one.
  */
 class ProfileRegistry {
 public:
@@ -38,7 +37,7 @@ public:
 
   /**
    * Reads `profiles.json` and every profile's manifest. Creates nothing; a `profiles.json` of an older schema is read
-   * as empty (its old pointer kept only for pp-node's conversion), a newer one refused.
+   * as empty (its old pointer kept only for a serving node's conversion), a newer one refused.
    */
   static Roe<ProfileRegistry> Load(const std::string& data_dir);
   static Roe<void> Save(const std::string& data_dir, const ProfileRegistry& registry);
@@ -51,7 +50,7 @@ public:
   Roe<void> ForgetProfile(const std::string& id);
 
   /**
-   * pp-node only (PM007): every old-format profile written again on network `node`, in place. The old `profiles.json`'s
+   * A serving node only: every old-format profile written again on network `node`, in place. The old `profiles.json`'s
    * active one (else `default`) becomes `node`'s home profile; the others keep their old id as a label, so
    * `--profile <old id>` still finds them. A deployed node keeps its identity. Saves when anything changed.
    */
@@ -100,7 +99,7 @@ private:
   std::vector<ProfileEntry> profiles_;
   std::map<std::string, std::string> active_; // backend id → profile id
   std::map<std::string, ProfileManifestRead> manifests_;
-  std::string legacy_active_id_; // an old profiles.json's active_profile_id (pp-node's conversion)
+  std::string legacy_active_id_; // an old profiles.json's active_profile_id (a serving node's conversion)
   std::string active_profile_id_;
   std::string active_backend_id_;
   std::string active_network_;

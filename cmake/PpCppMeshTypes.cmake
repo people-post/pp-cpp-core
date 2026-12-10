@@ -1,9 +1,9 @@
 # Add people-post/pp-cpp-mesh-types (namespace pp::mesh, includes mesh/types/…) as target pp_mesh_types: the mesh's
 # vocabulary — directory rows, multiaddrs, hop and relay records, the mesh's configuration — with no sockets. Core
-# needs nothing else of the mesh (pp-browser projects/capability-repos CR031 step 5). At its pin
+# needs nothing else of the mesh. At its pin
 # (cmake/PpPins.cmake; PP_CPP_MESH_TYPES_GIT_TAG, a release tag on that repo's main line), a local checkout
 # (PP_CPP_MESH_TYPES_SOURCE_DIR) or a sibling (PP_SIBLINGS_DIR). Include after pp-cpp-common: it takes pp_common from
-# here. An app that also builds pp-cpp-mesh (v11.1 or later) gets the types from whichever defines them first.
+# here. An app that also builds the mesh gets the types from whichever defines them first.
 
 if(TARGET pp_mesh_types)
   return()

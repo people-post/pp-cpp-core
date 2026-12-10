@@ -2,7 +2,7 @@
 // addrs}, found inside any text, unknown keys ignored.
 
 // RelayOrigins.h first: its `RelayLink(base_url, relay_id)` (an https relay's link) and this header's type must both
-// be usable in one file (a type of that name was hidden by the function: pp-dude's build, 2026-12-03).
+// be usable in one file (a type of that name was hidden by the function in an app's build, 2026-12-03).
 #include "core/net/certificate/RelayOrigins.h"
 #include "core/net/RelayLink.h"
 

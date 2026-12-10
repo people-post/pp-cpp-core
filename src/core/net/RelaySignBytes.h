@@ -13,19 +13,19 @@
 namespace pp::core {
 
 /**
- * Every signed relay call's bytes (release-compatibility SIGNED_FORMATS § 2.8; docs/contracts/SERVICE_ENDPOINTS.md
- * § The audience), one layout for every domain at one sign version:
+ * Every signed relay call's bytes, one layout for every domain at one sign version:
  *
  *   domain ‖ 0x00 ‖ u8 4 ‖ LenUtf8(audience) ‖ …the domain's fields… ‖ ext area
  *
- * The audience is the PeerId of the relay the call is for (its certificate's transport key, § 3.4; multi-relay MR007).
- * The body names the version as `sign_version` (read first by the relay: an older one answers 426
- * `client_upgrade_required`, a newer one 400 `relay_upgrade_required`), the extension area's entries as `ext_b64`
- * (left out when empty), and carries a typed signature (`SignRelayCommand`, lib/net/RelayAudience.h). No
- * `signature_alg`: the typed blobs name their algorithm.
+ * The audience is the PeerId of the relay the call is for (its certificate's transport key). The body names the version
+ * as `sign_version` (read first by the relay: an older one answers 426 `client_upgrade_required`, a newer one 400
+ * `relay_upgrade_required`), the extension area's entries as `ext_b64` (left out when empty), and carries a typed
+ * signature (`SignRelayCommand`, core/net/RelayAudience.h). No `signature_alg`: the typed blobs name their algorithm.
  */
 inline constexpr uint8_t kRelaySignVersion = 4;
 
+// Frozen wire values: released peers verify these exact bytes, so they keep their historical text (an app's former
+// name); never change them.
 inline constexpr char kRelayRegisterDomain[] = "pp-browser:relay-register";
 inline constexpr char kRelayRevokeDomain[] = "pp-browser:relay-revoke";
 inline constexpr char kRelayProfileDomain[] = "pp-browser:relay-profile";

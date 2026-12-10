@@ -103,7 +103,7 @@ Contact ContactFromJson(const Object& json) {
         contact.remote.locator_relay_id =
             RelayId::Parse(locator_relay->getString("relay_id").value_or("")).value_or(RelayId{});
         if (contact.remote.locator_relay.empty() || contact.remote.locator_relay_id.empty()) {
-          contact.remote.locator_relay.clear(); // an address without its relay id is none (MR008)
+          contact.remote.locator_relay.clear(); // an address without its relay id is none
           contact.remote.locator_relay_id = RelayId{};
         }
       }

@@ -1,5 +1,4 @@
-// A contact's relays (multi-relay MR002, R4): its account's newest card's once one is kept, else the origin the QR
-// locator gave, else none known.
+// A contact's relays: its account's newest card's once one is kept, else the origin the QR locator gave, else none.
 #include "core/people/ContactIdentity.h"
 #include "core/people/ContactJson.h"
 
@@ -73,7 +72,7 @@ TEST(ContactRelaysTest, NoCardAndNoLocatorMeansNoneKnown) {
   EXPECT_FALSE(list.from_card);
 }
 
-// MR008 (SIGNED_FORMATS § 3.3): the locator's relay is kept as its address, the origin with its relay id.
+// The locator's relay is kept as its address, the origin with its relay id.
 TEST(ContactRelaysTest, TheLocatorsRelayAddressIsStoredWithTheContact) {
   const Contact again = ContactFromJson(ContactToJson(AddedByQr("https://relay.example/api/relay")));
   EXPECT_EQ(again.remote.locator_relay, "https://relay.example/api/relay");
@@ -84,7 +83,7 @@ TEST(ContactRelaysTest, TheLocatorsRelayAddressIsStoredWithTheContact) {
 
   Object origin_only = ContactToJson(AddedByQr(""));
   Object remote = *origin_only.getObject("remote");
-  remote.set("locator_relay", std::string("https://relay.example/api/relay")); // R4 before MR008: no relay id
+  remote.set("locator_relay", std::string("https://relay.example/api/relay")); // an older locator: no relay id
   origin_only.set("remote", ObjectValue(std::move(remote)));
   EXPECT_TRUE(ContactFromJson(origin_only).remote.locator_relay.empty()) << "an origin alone is no address";
   Object with_peer_id = ContactToJson(AddedByQr(""));

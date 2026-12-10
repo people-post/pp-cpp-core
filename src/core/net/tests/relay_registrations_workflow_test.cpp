@@ -23,9 +23,9 @@
 namespace pp::core {
 namespace {
 
-// Our account on our other relays (multi-relay R2; SERVICE_ENDPOINTS § Several relays): registered there with our card
-// once registered on the preferred relay, again for a newer card, near its expiry and after a backoff when it failed;
-// the identity keeps the preferred relay's registration only.
+// Our account on our other relays: registered there with our card once registered on the preferred relay, again for a
+// newer card, near its expiry and after a backoff when it failed; the identity keeps the preferred relay's registration
+// only.
 
 constexpr const char kOther[] = "https://b.example/api/relay";
 constexpr int64_t kNow = 1'704'067'200'000; // 2024-01-01T00:00:00Z
@@ -76,7 +76,7 @@ public:
   bool too_old = false;
   /** The relay refuses with this (typed as NoteRelayRefusal types it). */
   std::optional<Error> refusal;
-  /** What the relay answers as the Brief LLM key (only the org's relay's client keeps one, MR006). */
+  /** What the relay answers as the backend LLM key (only the org's relay's client keeps one). */
   std::string llm_key;
   /** register/finish's `receipt` (none: the relay issues none). */
   std::optional<Object> receipt;
@@ -209,7 +209,7 @@ TEST_F(RelayRegistrationsWorkflowTest, AFailureIsTriedAgainAfterABackoffThatDoub
 }
 
 // The wait before trying again is measured on the monotonic clock: the wall clock set back a day (or forward) neither
-// holds the retry for a day nor brings it early (#896).
+// holds the retry for a day nor brings it early.
 TEST_F(RelayRegistrationsWorkflowTest, TheBackoffDoesNotMoveWithTheWallClock) {
   RegisterOnPreferred();
   client_->fail = true;
@@ -231,11 +231,11 @@ TEST_F(RelayRegistrationsWorkflowTest, RevokeAllRemovesUsFromEachRelay) {
   RunDueAt(kNow);
   workflow_->RevokeAll();
   EXPECT_EQ(client_->revoke_calls, 1);
-  EXPECT_EQ(client_->revoked_ids, std::vector<std::string>{"reg-1"}) << "the registration it answered (MR007-SCOPE)";
+  EXPECT_EQ(client_->revoked_ids, std::vector<std::string>{"reg-1"}) << "the registration it answered";
   EXPECT_FALSE(workflow_->Registered(kOther));
 }
 
-// MR007-SCOPE: a revoke names the registration the relay answered last — kept across a restart too.
+// A revoke names the registration the relay answered last — kept across a restart too.
 TEST_F(RelayRegistrationsWorkflowTest, ARevokeNamesTheRegistrationItRemoves) {
   RegisterOnPreferred();
   RunDueAt(kNow);
@@ -271,8 +271,8 @@ TEST_F(RelayRegistrationsWorkflowTest, TheRegistrationIdEachRelayAnsweredIsKnown
   EXPECT_EQ(restarted.RegistrationId(kOther), "reg-kept") << "kept across a restart";
 }
 
-// MR007-HEAL: a relay of ours that answers not_registered while it held our registration is registered on again at
-// once; lost again soon after, after a backoff that doubles.
+// A relay of ours that answers not_registered while it held our registration is registered on again at once; lost again
+// soon after, after a backoff that doubles.
 TEST_F(RelayRegistrationsWorkflowTest, ALostRegistrationIsMadeAgainWithABackoff) {
   RegisterOnPreferred();
   RunDueAt(kNow);
@@ -297,7 +297,7 @@ TEST_F(RelayRegistrationsWorkflowTest, ALostRegistrationIsMadeAgainWithABackoff)
   EXPECT_EQ(client_->finish_calls, 4);
 }
 
-// MR007-HEAL: not for a relay leaving our list, nor one where we hold no registration.
+// Not for a relay leaving our list, nor one where we hold no registration.
 TEST_F(RelayRegistrationsWorkflowTest, NoHealForALeavingOrUnregisteredRelay) {
   EXPECT_FALSE(LostAt(kOther, kNow)) << "never registered there";
   RegisterOnPreferred();
@@ -317,22 +317,22 @@ TEST_F(RelayRegistrationsWorkflowTest, ARelayStillListedKeepsWhatItAnswered) {
   EXPECT_EQ(DueAt(kNow + 1000), std::vector<std::string>({"https://c.example/api/relay"}));
 }
 
-// The Brief LLM key is the org's (MR006): when the org's relay is another of ours (the user prefers another), the key
-// it answers with is the identity's; another relay's client answers with none (HttpRegistrationClient).
-TEST_F(RelayRegistrationsWorkflowTest, TheOrgsRelayAsAnotherOfOursKeepsTheBriefLlmKey) {
+// The backend LLM key is the org's: when the org's relay is another of ours (the user prefers another), the key it
+// answers with is the identity's; another relay's client answers with none (HttpRegistrationClient).
+TEST_F(RelayRegistrationsWorkflowTest, TheOrgsRelayAsAnotherOfOursKeepsTheBackendLlmKey) {
   RegisterOnPreferred();
   client_->llm_key = "brf_llm_org";
   RunDueAt(kNow);
-  EXPECT_EQ(identity_->Get().value().brief_llm_api_key.Reveal(), "brf_llm_org");
+  EXPECT_EQ(identity_->Get().value().backend_llm_api_key.Reveal(), "brf_llm_org");
 }
 
 TEST_F(RelayRegistrationsWorkflowTest, ARelayWithoutAKeyLeavesTheIdentitysAlone) {
   RegisterOnPreferred();
   LocalIdentity identity = identity_->Get().value();
-  identity.brief_llm_api_key = std::string("brf_llm_kept");
+  identity.backend_llm_api_key = std::string("brf_llm_kept");
   ASSERT_TRUE(static_cast<bool>(identity_->Update(identity)));
   RunDueAt(kNow);
-  EXPECT_EQ(identity_->Get().value().brief_llm_api_key.Reveal(), "brf_llm_kept");
+  EXPECT_EQ(identity_->Get().value().backend_llm_api_key.Reveal(), "brf_llm_kept");
 }
 
 // A relay that issues provider receipts answers one with the registration: it goes to be kept, with the relay it came
@@ -389,7 +389,7 @@ TEST_F(RelayRegistrationsWorkflowTest, ARelayNeedingANewerAppSaysSo) {
   EXPECT_TRUE(registered_on_.empty());
 }
 
-// T17: a refusal asking again will not change (this app too old there, the relay too old for it, another identity) is
+// A refusal asking again will not change (this app too old there, the relay too old for it, another identity) is
 // asked again once a day, not on the minute backoff.
 TEST_F(RelayRegistrationsWorkflowTest, APermanentRefusalIsAskedAgainOnceADay) {
   RegisterOnPreferred();
@@ -413,7 +413,7 @@ TEST_F(RelayRegistrationsWorkflowTest, APermanentRefusalIsAskedAgainOnceADay) {
   EXPECT_TRUE(workflow_->Registered(kOther));
 }
 
-// U11 / X12: a relay older than this app, and a relay that did not take our card, each say so in their own code.
+// A relay older than this app, and a relay that did not take our card, each say so in their own code.
 TEST_F(RelayRegistrationsWorkflowTest, ARelayOlderThanThisAppOrRefusingOurCardSaysWhich) {
   RegisterOnPreferred();
   std::vector<RelayRegistrationRecord> records;
@@ -457,7 +457,7 @@ TEST_F(RelayRegistrationsWorkflowTest, ARelayLeavingTheListIsRevokedThere) {
   EXPECT_FALSE(static_cast<bool>(workflow_->Revoke("https://z.example/api/relay")));
 }
 
-// T3: a Remove the services did not follow leaves the relay ours: it is registered on again, its push with it.
+// A Remove the services did not follow leaves the relay ours: it is registered on again, its push with it.
 TEST_F(RelayRegistrationsWorkflowTest, ARelayRejoinedAfterARevokeIsRegisteredOnAgain) {
   RegisterOnPreferred();
   RunDueAt(kNow);

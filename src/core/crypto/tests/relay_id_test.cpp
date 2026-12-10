@@ -1,6 +1,5 @@
-// The relay id (release-compatibility SIGNED_FORMATS § 3.1, Q5): `relay:` + base64url-unpadded(BLAKE2b-256 of the
-// founding operator set, under its domain), one spelling per id. The operator set and its certificate are lib/net's
-// RelayCertificate (relay_certificate_test, relay_certificate_vectors.json).
+// The relay id: `relay:` + base64url-unpadded(BLAKE2b-256 of the founding operator set, under its domain), one spelling
+// per id. The operator set and its certificate are the relay certificate's, tested with it.
 
 #include "core/crypto/RelayId.h"
 

@@ -18,11 +18,11 @@
 namespace pp::core {
 
 /**
- * The node relay's records (pp-specs contracts/relay/NODE_RELAY_RECORDS.md; node-relay NR008, NR011): the invite that
- * admits an account to a node relay, and the offer its owner makes there. Each names its provider and is signed with the
- * provider's authority: today the provider's account key, whose hash is the provider id. The owner's revoke of an
- * invite is a signed call (lib/net/RegistrationSignPayload.h `BuildRelayInviteRevokeSignBytes`); ownership is
- * RelayOwnership.h. Every record keeps its extension area for a later chain of authority (`authority`, 0x0005).
+ * The node relay's records (pp-specs contracts/relay/NODE_RELAY_RECORDS.md): the invite that admits an account to a
+ * node relay, and the offer its owner makes there. Each names its provider and is signed with the provider's authority:
+ * today the provider's account key, whose hash is the provider id. The owner's revoke of an invite is a signed call
+ * (core/net/RegistrationSignPayload.h `BuildRelayInviteRevokeSignBytes`); ownership is RelayOwnership.h. Every record
+ * keeps its extension area for a later chain of authority (`authority`, 0x0005).
  *
  *   invite = "pp-browser:relay-invite" 00 ‖ u8 1 ‖ 32 bytes relay id ‖ LenUtf8 provider ‖ LenUtf8 invitee_account_id
  *            ‖ i64 issued_at ‖ i64 expires_at ‖ ext area
@@ -31,6 +31,8 @@ namespace pp::core {
  *            ‖ u8 period (0 none, 1 month) ‖ i64 issued_at ‖ ext area
  */
 
+// Frozen wire values: released peers verify these exact bytes, so they keep their historical text (an app's former
+// name); never change them.
 inline constexpr uint8_t kRelayInviteVersion = 1;
 inline constexpr char kRelayInviteDomain[] = "pp-browser:relay-invite";
 inline constexpr char kRelayInviteVersionKey[] = "invite_version";
@@ -71,10 +73,10 @@ Roe<RelayInvite> SignRelayInvite(RelayInvite invite, const ProviderBytesSigner& 
  */
 SignedReceipt ReadSignedRelayInvite(const Object& json, const std::string& provider_key_b64, RelayInvite* received);
 /**
- * The relay's whole check (NR008): ReadSignedRelayInvite, then its relay id is `relay_id`, its provider the relay's
- * `owner`, it names `invitee`, it lasts more than 0 and at most 90 days, `now_ms` is within it (issued no more than 5
- * minutes ahead), and it was issued after the owner last revoked the invitee (`revoked_at`, 0 when never). "Update
- * needed" is AppError::NewerFormat (`relay_upgrade_required`); every other refusal is `invite_required`.
+ * The relay's whole check: ReadSignedRelayInvite, then its relay id is `relay_id`, its provider the relay's `owner`, it
+ * names `invitee`, it lasts more than 0 and at most 90 days, `now_ms` is within it (issued no more than 5 minutes
+ * ahead), and it was issued after the owner last revoked the invitee (`revoked_at`, 0 when never). "Update needed" is
+ * AppError::NewerFormat (`relay_upgrade_required`); every other refusal is `invite_required`.
  */
 Roe<RelayInvite> ReceiveRelayInvite(const Object& json, const RelayId& relay_id, const std::string& owner,
                                     const std::string& invitee, const std::string& owner_key_b64, int64_t revoked_at,
@@ -98,11 +100,11 @@ struct RelayOffer {
   std::string provider;
   RelayId relay_id;
   RelayOfferWho who = RelayOfferWho::Friends;
-  /** The relay's NR007 limits. */
+  /** The relay's limits. */
   uint32_t retention_days = 0;
   uint64_t max_records = 0;
   uint64_t max_bytes = 0;
-  /** 0 for now; a paid offer is settled by the pricing project's payment promise (OfferServiceRef). */
+  /** 0 for now; a paid offer is settled by a payment promise (OfferServiceRef). */
   uint64_t price_minor = 0;
   std::string currency = kRelayOfferCurrency;
   RelayOfferPeriod period = RelayOfferPeriod::Month;

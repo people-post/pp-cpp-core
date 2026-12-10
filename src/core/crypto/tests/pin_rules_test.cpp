@@ -1,5 +1,5 @@
-// The PIN's kind (DEV/PLAN-pin-gate-redesign.md B): 4–8 digits are a digit PIN (the keypad), anything else of at least
-// four characters a text PIN, shorter not a PIN.
+// The PIN's kind: 4–8 digits are a digit PIN (the keypad), anything else of at least four characters a text PIN,
+// shorter not a PIN.
 #include "core/crypto/PinRules.h"
 
 #include <gtest/gtest.h>

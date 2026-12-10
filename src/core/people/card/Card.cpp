@@ -29,9 +29,11 @@ constexpr std::array<std::string_view, 11> kLedgerKeyRoles = {
     "admin", "recovery", "reserve", "registrar", "fee", "recycle", "beacon", "miner", "producer", "owner", "operator"};
 constexpr std::array<std::string_view, 2> kRelayHostBindings = {"amp", "https"};
 
+// Frozen text and file formats (released apps write and read them): they keep their historical text (an app's
+// former name, another app's name); never change them.
 constexpr char kContactLocatorPrefix[] = "pp-browser-contact-v1:";
 constexpr char kRelayOperatorRequestKind[] = "pp-relay-operator-request";
-constexpr char kLedgerAppsKeyCardFormat[] = "pp-ledger-apps-keycard";
+constexpr char kLedgerKeyCardFileFormat[] = "pp-ledger-apps-keycard";
 constexpr size_t kFingerprintBytes = 8;
 constexpr size_t kAccountIdBytes = 32;
 constexpr char kAccountIdPrefix[] = "account:";
@@ -444,7 +446,7 @@ Roe<CardRead> CardFromJson(const Object& json, const bool file_form, const int64
 
 // --- Earlier formats ------------------------------------------------------------------------------------------------
 
-/** `pp-browser-contact-v1:` (ACCOUNT_CARD § Locator): one `messaging` entry; a locator without a nickname has no name. */
+/** `pp-browser-contact-v1:` (a contact locator): one `messaging` entry; a locator without a nickname has no name. */
 Roe<CardRead> CardFromContactLocator(const Object& json) {
   const std::string nickname = json.getString("nickname").value_or("");
   CardMessaging messaging;
@@ -494,13 +496,13 @@ Roe<CardRead> CardFromOperatorRequest(const Object& json) {
 /** `pp-ledger-apps-keycard` v1: one `ledger-key` entry its holder did not sign (its hex key, raw ML-DSA-65). */
 Roe<CardRead> CardFromLedgerAppsKeyCard(const Object& json) {
   if (ObjectInt64(json, "version") != 1) {
-    return Error(std::string(kLedgerAppsKeyCardFormat) + ": a version this app does not read");
+    return Error(std::string(kLedgerKeyCardFileFormat) + ": a version this app does not read");
   }
   CardLedgerKey key;
   key.role = json.getString("role").value_or("");
   auto raw = HexToBytes(json.getString("publicKey").value_or(""));
   if (!raw || raw->size() != kMlDsa65PublicKeyBytes || !IsKnownCardLedgerKeyRole(key.role)) {
-    return Error(std::string(kLedgerAppsKeyCardFormat) + ": the key card is damaged");
+    return Error(std::string(kLedgerKeyCardFileFormat) + ": the key card is damaged");
   }
   auto typed = TypedSigningPublicKey(*raw);
   if (!typed) {
@@ -510,7 +512,7 @@ Roe<CardRead> CardFromLedgerAppsKeyCard(const Object& json) {
   CardRead read;
   read.card.name = json.getString("name").value_or("");
   if (!IsCardName(read.card.name)) {
-    return Error(std::string(kLedgerAppsKeyCardFormat) + ": the card's name is not 1 to 64 characters");
+    return Error(std::string(kLedgerKeyCardFileFormat) + ": the card's name is not 1 to 64 characters");
   }
   read.card.entries.emplace_back(std::move(key));
   return read;
@@ -829,7 +831,7 @@ Roe<CardRead> ReadCardFile(const std::string_view text, const int64_t now_ms,
   if (envelope->format == kRelayOperatorRequestKind) {
     return CardFromOperatorRequest(envelope->json);
   }
-  if (envelope->format == kLedgerAppsKeyCardFormat) {
+  if (envelope->format == kLedgerKeyCardFileFormat) {
     return CardFromLedgerAppsKeyCard(envelope->json);
   }
   if (envelope->format != kCardFormat) {

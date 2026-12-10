@@ -14,20 +14,23 @@
 
 namespace pp::core {
 
-/** `relay:` ‖ base64url-unpadded(32 bytes): 6 + 43 characters (release-compatibility SIGNED_FORMATS § 3.1, Q5). */
+/** `relay:` ‖ base64url-unpadded(32 bytes): 6 + 43 characters. */
 inline constexpr char kRelayIdPrefix[] = "relay:";
 inline constexpr size_t kRelayIdBytes = 32;
 inline constexpr size_t kRelayIdTextLength = 49;
-/** The hash's domain and version: `BLAKE2b-256("pp-browser:relay-id" 00 ‖ u8 1 ‖ OperatorSet_founding)`. */
+/**
+ * The hash's domain and version: `BLAKE2b-256("pp-browser:relay-id" 00 ‖ u8 1 ‖ OperatorSet_founding)`. A frozen wire
+ * value (every relay id is this hash): it keeps its historical text (an app's former name); never change it.
+ */
 inline constexpr char kRelayIdDomain[] = "pp-browser:relay-id";
 inline constexpr uint8_t kRelayIdVersion = 1;
 
 /**
- * A relay's identity (SIGNED_FORMATS § 3; docs/contracts/SERVICE_ENDPOINTS.md § Relay identity): the BLAKE2b-256 hash
- * of its founding operator set, the offline keys that certify the relay's transport and signing keys. What clients pin
- * and what every carrier names instead of a PeerId: account cards' and locators' `relays`, relay links
- * (`https://host/api/relay#relay:…`), our relays, the locker, the build, pp-node's `registration.relay_id`. It never
- * changes for the relay (an operator-set change keeps it); a new PeerId is a new certificate, not a new relay.
+ * A relay's identity: the BLAKE2b-256 hash of its founding operator set, the offline keys that certify the relay's
+ * transport and signing keys. What clients pin and what every carrier names instead of a PeerId: account cards' and
+ * locators' `relays`, relay links (`https://host/api/relay#relay:…`), our relays, the locker, the build, a serving
+ * node's `registration.relay_id`. It never changes for the relay (an operator-set change keeps it); a new PeerId is a
+ * new certificate, not a new relay.
  *
  * Written `relay:` + base64url without padding (49 characters), as the Account ID is `account:` + the same encoding.
  * The form names its algorithms: ML-DSA-65 operator keys and BLAKE2b-256 (a later algorithm gets a new prefix).
@@ -45,7 +48,7 @@ public:
    * to the same text (one spelling per id). Anything else (padding, spaces, another prefix, `Qm…`): nullopt.
    */
   static std::optional<RelayId> Parse(std::string_view text);
-  /** The relay id of a founding operator set's encoding (`OperatorSet` in lib/net RelayCertificate.h): its hash. */
+  /** The relay id of a founding operator set's encoding (`OperatorSet` of the relay certificate): its hash. */
   static RelayId OfOperatorSet(std::span<const uint8_t> operator_set);
 
   /** None: no relay named. */
@@ -71,8 +74,8 @@ bool IsRelayIdForm(std::string_view text);
 ByteVector RelayIdHashInput(std::span<const uint8_t> operator_set);
 
 /**
- * A relay address (multi-relay MR008 as amended by SIGNED_FORMATS § 3.3): the base URL a client uses and the relay id
- * it must prove with its certificate. An account card's and a locator's relay entry, a relay of ours.
+ * A relay address: the base URL a client uses and the relay id it must prove with its certificate. An account card's
+ * and a locator's relay entry, a relay of ours.
  */
 struct RelayAddress {
   std::string origin;
@@ -81,11 +84,11 @@ struct RelayAddress {
   bool operator==(const RelayAddress&) const = default;
 };
 
-/** A relay origin a card carries is at most this many bytes (MR004). */
+/** A relay origin a card carries is at most this many bytes. */
 inline constexpr size_t kMaxCardRelayOriginBytes = 128;
 /**
- * One relay origin is within MR004's bounds: an absolute `https://` URL of at most 128 bytes with a host, and no query,
- * fragment, credentials, spaces or control characters. The account card's, the locator's and the card's
+ * One relay origin is within the card's bounds: an absolute `https://` URL of at most 128 bytes with a host, and no
+ * query, fragment, credentials, spaces or control characters. The account card's, the locator's and the card's
  * (pp-specs contracts/sharing/CARD.md) relay entries.
  */
 bool IsCardRelayOrigin(const std::string& origin);

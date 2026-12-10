@@ -1,4 +1,4 @@
-# A consumer of the card alone (cmake/PpCoreCard.cmake), as pp-ledger's pp-client is: pp-cpp-common and pp-cpp-crypto
+# A consumer of the card alone (cmake/PpCoreCard.cmake), as the ledger's client is: pp-cpp-common and pp-cpp-crypto
 # at this repository's pins, then the card and its tests. CI (build.yml, the build job's "The card alone" step) builds
 # and runs it, and fails if pp-cpp-mesh-types or curl was fetched.
 #

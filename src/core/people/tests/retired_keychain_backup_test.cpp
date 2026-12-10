@@ -42,7 +42,7 @@ TEST(RetiredKeychainBackupTest, DeletesOnlyTheRetiredItem) {
   ASSERT_TRUE(store.Write("recovery-seed", {4}));
   EXPECT_TRUE(RemoveRetiredKeychainBackup(store));
   EXPECT_EQ(store.blobs.count("account-backup"), 0u);
-  EXPECT_EQ(store.blobs.count("recovery-seed"), 1u) << "the keychain store stays for M023's easy tier";
+  EXPECT_EQ(store.blobs.count("recovery-seed"), 1u) << "the keychain store stays for the recovery seed's easy tier";
 }
 
 } // namespace

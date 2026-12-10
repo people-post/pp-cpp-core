@@ -57,8 +57,9 @@ else()
 endif()
 
 # The tag: one the build was given, else a build tag on HEAD (a clean checkout only: a modified tree is not the
-# tagged build). Only the build-tag names count (release-compatibility DESIGN § Builds, tags and deploys), in this
-# order when HEAD has several; any other tag (a library's, a test's) means no tag.
+# tagged build). Only the build-tag names count, in this order when HEAD has several: `vX.Y.Z`, `vX.Y.Z-rc.N`,
+# `internal/<n>`, an app-prefixed release (`<app>/vX.Y.Z`, `<app>/vX.Y.Z-rc.N`), `node-internal/<n>`; any other tag (a
+# library's, a test's) means no tag.
 set(_tag "${BUILD_TAG}")
 if(_tag STREQUAL "" AND DEFINED ENV{PP_BUILD_TAG})
   set(_tag "$ENV{PP_BUILD_TAG}")
@@ -79,8 +80,8 @@ if(_tag STREQUAL "" AND _have_git AND NOT _dirty AND _commit STREQUAL _head)
       "^v${_version}$"
       "^v${_version}-rc\\.[0-9]+$"
       "^internal/[0-9]+$"
-      "^pp-node/v${_version}$"
-      "^pp-node/v${_version}-rc\\.[0-9]+$"
+      "^[a-z0-9-]+/v${_version}$"
+      "^[a-z0-9-]+/v${_version}-rc\\.[0-9]+$"
       "^node-internal/[0-9]+(-[0-9]+)*\\.[0-9]+$")
     foreach(_pattern IN LISTS _patterns)
       foreach(_candidate IN LISTS _tags)

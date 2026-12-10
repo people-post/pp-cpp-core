@@ -97,7 +97,7 @@ Roe<RegistrationResult> RelayRegistrationClient::FinishRegistration(
   PutSignedRelayCommand(body, signed_finish);
   body.set("kem_public_key_b64", kem_public_key_b64);
   if (!kem_binding_b64.empty()) {
-    body.set("kem_binding_b64", kem_binding_b64); // KEM binding v2 (SIGNED_FORMATS § 2.3)
+    body.set("kem_binding_b64", kem_binding_b64); // KEM binding v2
   }
   if (!peer_id.empty()) {
     body.set("peer_id", peer_id);
@@ -130,7 +130,7 @@ Roe<RegistrationResult> RelayRegistrationClient::FinishRegistration(
     if (auto message = root->getString("message")) {
       result.message = *message;
     }
-    // The org's token only (MR006); the legacy `llm_api_key` beside it is not read (relay 1.0 removes it, RC018).
+    // The org's token only; the legacy `llm_api_key` beside it is not read (relay 1.0 removes it).
     if (auto llm_token = root->getString("llm_token"); llm_token && takes_llm_key_.load(std::memory_order_relaxed)) {
       result.llm_token = *llm_token;
       result.llm_token_expires_at = root->getString("llm_token_expires_at").value_or("");

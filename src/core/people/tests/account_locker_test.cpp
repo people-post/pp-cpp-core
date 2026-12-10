@@ -1,4 +1,4 @@
-// The account locker (multi-device M023 §4): sealed, padded, signed snapshots any provider can hold.
+// The account locker: sealed, padded, signed snapshots any provider can hold.
 #include "core/people/AccountLocker.h"
 
 #include "core/crypto/CryptoUtil.h"
@@ -145,7 +145,7 @@ TEST(AccountLockerTest, PublishingMergesWhatAnotherDeviceStored) {
 
 TEST(AccountLockerTest, ASyncWithNothingNewerChangesNothingOnEitherDevice) {
   // The phone and the laptop each hold Bob as their own row (another local id), with the same register; their
-  // lists in another order. Whichever device merges, the stored state stands — no write, no nudge back (M023 s4).
+  // lists in another order. Whichever device merges, the stored state stands — no write, no nudge back.
   AccountLockerState phone = SampleState();
   phone.contact_clock = {{"account:bob", 1000, true, ContactUserFieldsDigest(phone.contacts[0])},
                          {"account:carol", 900, false, ""}};
@@ -171,7 +171,7 @@ TEST(AccountLockerTest, ASyncWithNothingNewerChangesNothingOnEitherDevice) {
 }
 
 TEST(AccountLockerTest, AGroupLeftOnOneDeviceStaysLeft) {
-  // M023 s4: the laptop left the hike group (epoch 4, a tombstone); the phone's stored copy is from epoch 3 and,
+  // The laptop left the hike group (epoch 4, a tombstone); the phone's stored copy is from epoch 3 and,
   // after the check, the phone's own record is a tombstone at the epoch it still had.
   AccountLockerState laptop = SampleState();
   AccountLockerState stored = SampleState(); // group:hike at epoch 3, we are in
@@ -193,7 +193,7 @@ TEST(AccountLockerTest, AGroupLeftOnOneDeviceStaysLeft) {
 }
 
 TEST(AccountLockerTest, ADissolvedGroupStaysDissolvedWhateverTheOtherCopySays) {
-  // G016: the owner ended the hike group at epoch 4. A copy at a higher epoch, or one where we were a member, does not
+  // The owner ended the hike group at epoch 4. A copy at a higher epoch, or one where we were a member, does not
   // bring it back — whichever side of the merge holds the tombstone.
   AccountLockerState dissolved = SampleState();
   dissolved.extras.groups[0].roster_epoch = 4;
@@ -448,8 +448,8 @@ TEST(AccountLockerTest, MoreEntriesThanTheLimitAreDroppedOnRead) {
   EXPECT_EQ(read->device_names.size(), kMaxDeviceNameEntries);
 }
 
-// Grants given to the account (multi-relay MR005) ride the locker, so a restored or linked device's first sends to
-// its grantors are not a stranger's (ACCOUNT_LOCKER § State JSON `grants`).
+// Grants given to the account ride the locker (its state's `grants`), so a restored or linked device's first sends to
+// its grantors are not a stranger's.
 AccountStateGrant GrantFrom(const std::string& grantor, int64_t issued_at, int64_t expires_at = 0,
                             const std::string& signature = "AXNpZw==") {
   return AccountStateGrant{.grantor_account_id = grantor,
@@ -500,9 +500,8 @@ TEST(AccountLockerTest, GrantsMergeToTheLatestPerGrantorWithoutTheExpired) {
       << "a tie keeps the same one on every device";
 }
 
-// D2 (ACCOUNT_LOCKER § State JSON `relays`): the locker carries our relays' addresses (each with its relay id,
-// SIGNED_FORMATS § 3.3), so a restore keeps the person's list; the copy from the newer card wins a merge, and an
-// untrusted copy is bounded.
+// The locker carries our relays' addresses (its state's `relays`, each with its relay id), so a restore keeps the
+// person's list; the copy from the newer card wins a merge, and an untrusted copy is bounded.
 TEST(AccountLockerTest, OurRelaysRoundTripAndTheNewerCardsListWinsAMerge) {
   const std::string kB = "relay:CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws";
   const std::string kA = "relay:CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo";

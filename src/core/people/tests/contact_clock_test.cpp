@@ -1,5 +1,4 @@
-// Contacts between an account's devices (multi-device M023 §7): per-contact registers, the newest wins, a removal
-// carries as a tombstone.
+// Contacts between an account's devices: per-contact registers, the newest wins, a removal carries as a tombstone.
 #include "core/people/AccountLocker.h"
 #include "core/people/ContactClock.h"
 

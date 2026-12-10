@@ -264,7 +264,7 @@ TEST_F(HttpBlobClientFilesTest, StartPutCompleteGivesTheShareLinkOnTheRelayOrigi
   EXPECT_EQ(starts[0].getNonNegInt("byte_length").value_or(0), 5016u) << "the ciphertext length is reserved";
   EXPECT_EQ(starts[0].getString("account_id").value_or(""), "account:u1");
   EXPECT_EQ(starts[0].getString("signature").value_or(""), test::FakeRelaySignatureB64()) << "typed";
-  EXPECT_EQ(starts[0].getString("audience").value_or(""), kAudience) << "the relay it is signed for (MR007-AUD)";
+  EXPECT_EQ(starts[0].getString("audience").value_or(""), kAudience) << "the relay it is signed for";
   EXPECT_EQ(starts[0].getIf<int64_t>("sign_version"), 4) << "the version byte its bytes carry";
   EXPECT_EQ(relay_.PutBytes(), 5016u);
   ASSERT_EQ(relay_.Bodies("complete").size(), 1u);
@@ -623,8 +623,8 @@ TEST_F(RelayFileMultipartTest, ProgressNeverGoesBackAndEndsAtTheWholeEvenWithARe
 }
 
 TEST(HttpBlobClientOriginTest, TheShareLinkOriginIsTheRelayBaseWithoutItsPath) {
-  EXPECT_EQ(RelayOriginOf("https://www.brief.global/api/relay"), "https://www.brief.global");
-  EXPECT_EQ(RelayOriginOf("https://www.brief.global/api/relay/"), "https://www.brief.global");
+  EXPECT_EQ(RelayOriginOf("https://www.example.net/api/relay"), "https://www.example.net");
+  EXPECT_EQ(RelayOriginOf("https://www.example.net/api/relay/"), "https://www.example.net");
   EXPECT_EQ(RelayOriginOf("http://127.0.0.1:8080/api/relay"), "http://127.0.0.1:8080");
   EXPECT_EQ(RelayOriginOf("https://relay.example/other/base"), "https://relay.example");
 }

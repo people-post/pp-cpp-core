@@ -18,9 +18,8 @@ namespace pp::core {
 class ContactsStore : public Module, public IContactBook, public IContactTrustAccess {
 public:
   /**
-   * Nested local/remote contact rows (+ empty overrides). A file of another version (older, newer, or none) is
-   * refused: release 1 starts clean (release-compatibility RC017), so no step from before it is kept
-   * (COMPATIBILITY.md § On-disk).
+   * Nested local/remote contact rows (+ empty overrides). A file of another version (older, newer, or none) is refused:
+   * release 1 starts clean, so no step from before it is kept.
    */
   static constexpr int kSchemaVersion = 3;
   static constexpr int kFloorSchemaVersion = 3;

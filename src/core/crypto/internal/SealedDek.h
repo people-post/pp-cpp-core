@@ -13,10 +13,9 @@
 namespace pp::core {
 
 /**
- * The profile DEK kept outside the PIN vault in two pieces that only open together (at-rest A013 grace window,
- * A014 biometric unlock): a file in the profile directory holding the DEK in an EncryptedPayload envelope under a
- * random 32-byte key, AAD bound to the profile, and a secure-blob entry holding that key. Never the PIN, never the
- * DEK in the clear.
+ * The profile DEK kept outside the PIN vault in two pieces that only open together (the grace window, biometric
+ * unlock): a file in the profile directory holding the DEK in an EncryptedPayload envelope under a random 32-byte key,
+ * AAD bound to the profile, and a secure-blob entry holding that key. Never the PIN, never the DEK in the clear.
  *
  * The file half and Forget are shared by every user. Seal / Open add the plain entry, version 1 + key 32 bytes
  * (BiometricUnlock); GraceUnlock keeps its own longer entry (key + boot id + expiry) around the file half.

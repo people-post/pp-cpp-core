@@ -71,12 +71,12 @@ struct RunLogArchive {
  */
 class RunLogBundle {
 public:
-  /** Every file of the three families next to `log_path` (pp-browser, metrics, diag), as LogFile::FamilyFiles. */
+  /** Every file of the three families next to `log_path` (the app's log, metrics, diag), as LogFile::FamilyFiles. */
   static std::vector<LogFileInfo> DirectoryFiles(const std::string& log_path);
 
   /**
    * Whether "Send run logs" can be tapped: always with `collect` on; otherwise only when `main_family` (the
-   * pp-browser files, LogFile::FamilyFiles(log_path)) holds a file besides this launch's.
+   * app log's files, LogFile::FamilyFiles(log_path)) holds a file besides this launch's.
    */
   static bool Sendable(const std::vector<LogFileInfo>& main_family, bool collect);
 

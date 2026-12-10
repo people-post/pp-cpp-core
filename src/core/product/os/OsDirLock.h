@@ -10,9 +10,9 @@ namespace pp::core::os {
 
 /**
  * An exclusive lock on a file, held until destroyed or the process ends (the OS drops it then, so a crash never leaves
- * it behind). pp-node holds one on its data root so a second process on the same folder exits instead of running the
- * same identity twice (projects/node-relay NR001: one data folder, one build at a time). POSIX flock, Windows LockFileEx;
- * both lock the open file, so a second Acquire in the same process fails too.
+ * it behind). A serving node holds one on its data root so a second process on the same folder exits instead of running
+ * the same identity twice (one data folder, one build at a time). POSIX flock, Windows LockFileEx; both lock the open
+ * file, so a second Acquire in the same process fails too.
  */
 class OsDirLock {
 public:

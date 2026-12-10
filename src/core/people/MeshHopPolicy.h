@@ -23,21 +23,21 @@ std::vector<mesh::MeshHopCandidate> CollectContactHopCandidates(const std::vecto
 /** Collect org seed peers from configured bootstrap multiaddrs. */
 std::vector<mesh::MeshHopCandidate> CollectSeedHopCandidates(const std::vector<std::string>& bootstrap_peers);
 
-/** Collect infra mesh_node peers from directory cache (N027 / n-dir). */
+/** Collect infra mesh_node peers from directory cache. */
 std::vector<mesh::MeshHopCandidate> CollectDirectoryHopCandidates(const std::vector<mesh::MeshDirectoryNode>& nodes);
 
 /**
- * Directory/DHT nodes advertising `ledger_gateway` (N029 Phase C prep).
+ * Directory/DHT nodes advertising `ledger_gateway`.
  * Unused by product dial paths until ledger transport lands.
  */
 std::vector<mesh::MeshHopCandidate> CollectLedgerGatewayHopCandidates(
     const std::vector<mesh::MeshDirectoryNode>& nodes);
 
-/** Collect DHT-discovered infra peers (n2-caps); same node shape as directory. */
+/** Collect DHT-discovered infra peers; same node shape as directory. */
 std::vector<mesh::MeshHopCandidate> CollectDhtHopCandidates(const std::vector<mesh::MeshDirectoryNode>& nodes);
 
 /**
- * Circuit hop order (nf / N014): contacts → directory → seeds when `prefer_contacts`;
+ * Circuit hop order: contacts → directory → seeds when `prefer_contacts`;
  * directory → seeds → contacts when false. Dedupes by peer_id (earlier tier wins).
  */
 std::vector<mesh::MeshHopCandidate> OrderCircuitHops(std::vector<mesh::MeshHopCandidate> contacts,
@@ -50,16 +50,15 @@ std::vector<mesh::MeshHopCandidate> OrderCircuitHops(std::vector<mesh::MeshHopCa
 std::vector<mesh::MeshDirectoryNode> DirectoryNodesForDial(std::vector<mesh::MeshDirectoryNode> nodes);
 
 /**
- * Circuit relays among `hops`: the configured org seeds, and peers the directory or the DHT lists with
- * `circuit_relay`. A contact's phone or a peer the DHT merely knows is no relay — it refuses a circuit
- * (#379) — so it is not offered as one.
+ * Circuit relays among `hops`: the configured org seeds, and peers the directory or the DHT lists with `circuit_relay`.
+ * A contact's phone or a peer the DHT merely knows is no relay — it refuses a circuit — so it is not offered as one.
  */
 std::vector<mesh::MeshHopCandidate> KeepCircuitRelays(std::vector<mesh::MeshHopCandidate> hops,
                                                       const std::vector<mesh::MeshDirectoryNode>& directory_nodes,
                                                       const std::vector<mesh::MeshDirectoryNode>& dht_nodes,
                                                       const std::vector<std::string>& org_seeds);
 
-/** Collect + order circuit/media hop candidates (n-dir + n2-caps). Omits seeds when `include_seeds` is false. */
+/** Collect + order circuit/media hop candidates. Omits seeds when `include_seeds` is false. */
 std::vector<mesh::MeshHopCandidate> BuildCircuitHopList(const std::vector<Contact>& contacts,
                                                         const std::vector<mesh::MeshDirectoryNode>& directory_nodes,
                                                         const std::vector<mesh::MeshDirectoryNode>& dht_nodes,
@@ -67,13 +66,13 @@ std::vector<mesh::MeshHopCandidate> BuildCircuitHopList(const std::vector<Contac
                                                         bool prefer_contacts, bool include_seeds = true);
 
 /**
- * A hop's residual capacity from the level it said for group calls (p2p-mesh N033): open 1, unsaid 0.9 (an older
- * node, or not asked lately), busy 0.4, full or draining 0 — ranking drops those, they would refuse a new call.
+ * A hop's residual capacity from the level it said for group calls: open 1, unsaid 0.9 (an older node, or not asked
+ * lately), busy 0.4, full or draining 0 — ranking drops those, they would refuse a new call.
  */
 double ResidualCapacityForLoad(mesh::ServiceLoad load);
 
 /**
- * Media hop rank (n4 / N020 short-term): filter → score over contacts ∪ seeds only.
+ * Media hop rank: filter → score over contacts ∪ seeds only.
  * Drops Other affinity, undialable, and recently_failed below quality floor.
  * Higher score first. Affinity is a bonus; residual capacity matters.
  * When `prefer_contacts` is false, OrgSeed outranks Contact at equal capacity (seeds first).
@@ -82,7 +81,7 @@ std::vector<mesh::MeshHopCandidate> RankMediaHops(std::vector<mesh::MeshHopCandi
                                                   bool prefer_contacts = true);
 
 /**
- * N023 ns1: escalate scope bands (link→site→social→org), rank within each via RankMediaHops.
+ * Escalate scope bands (link→site→social→org), rank within each via RankMediaHops.
  * `local_listen_multiaddr` enables same-/24 link boost among eligible contacts only.
  * `consumer_scopes` defaults to short-term mask (no public).
  */
@@ -94,7 +93,7 @@ std::vector<mesh::MeshHopCandidate> RankMediaHopsEscalating(
 mesh::RelayScopeMask CandidateRelayScopes(const mesh::MeshHopCandidate& candidate,
                                           const std::string& local_listen_multiaddr = {});
 
-/** Provider advertisement cap from reachability (N023). */
+/** Provider advertisement cap from reachability. */
 mesh::RelayScopeMask ProviderServeScopeMask(mesh::MeshReachabilityClass reachability, bool node_enabled);
 
 /** Drop hop whose peer_id equals `local_peer_id` (never dial self as media_relay). */
@@ -118,8 +117,8 @@ bool IsContactPeerId(const std::vector<Contact>& contacts, const std::string& pe
 std::vector<std::string> ContactPeerIds(const std::vector<Contact>& contacts);
 
 /**
- * projects/privacy T4 — relays trusted with both ends' addresses: the configured org seeds
- * (`org_seed_multiaddrs`, not directory-merged ones) and Friendly contacts' nodes.
+ * Relays trusted with both ends' addresses: the configured org seeds (`org_seed_multiaddrs`, not directory-merged ones)
+ * and Friendly contacts' nodes.
  */
 std::unordered_set<std::string> TrustedRelayPeerIds(const std::vector<Contact>& contacts,
                                                     const std::vector<std::string>& org_seed_multiaddrs);

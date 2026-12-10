@@ -8,17 +8,15 @@ namespace pp::core {
 
 struct CustomServices; // BackendTable.h
 
-inline constexpr const char* kProductDirName = "pp-browser";
-
 /** Which backend the user picked (config `backend.env`). `Custom` uses the URLs saved in the config file. */
 enum class BackendEnv { Prod, Staging, Dev, Custom };
 
 /**
- * Which kind of build this is (CMake PP_TESTER_BUILD; release-compatibility RC022). A **store** build is a release, a
- * release candidate (built once and promoted: it is the store binary) and anything shipped to users; a **tester** build
- * is an `internal/<n>` TestFlight upload, a tester APK or a desktop tester package. On a phone the two share one app and
- * one data container, so a tester build sees the store build's data: it never offers or opens production (no prod
- * origin is compiled, `Prod` is never available, its profile keys are never `prod` or `custom-…`).
+ * Which kind of build this is (CMake PP_TESTER_BUILD). A **store** build is a release, a release candidate (built once
+ * and promoted: it is the store binary) and anything shipped to users; a **tester** build is an `internal/<n>`
+ * TestFlight upload, a tester APK or a desktop tester package. On a phone the two share one app and one data container,
+ * so a tester build sees the store build's data: it never offers or opens production (no prod origin is compiled,
+ * `Prod` is never available, its profile keys are never `prod` or `custom-…`).
  */
 enum class BuildKind { Store, Tester };
 /** This build's kind: `Tester` exactly when configured with -DPP_TESTER_BUILD=ON. */
@@ -26,22 +24,21 @@ BuildKind ThisBuildKind();
 /** ThisBuildKind() == BuildKind::Tester. */
 bool IsTesterBuild();
 
-/** The former name `qa` parses as `Staging` (release-compatibility RC009 as amended); unknown names parse as `Prod`. */
+/** The former name `qa` parses as `Staging`; unknown names parse as `Prod`. */
 BackendEnv ParseBackendEnv(std::string_view name);
 const char* BackendEnvName(BackendEnv env);
 
 /**
- * Backend origin (scheme://host, no path, no trailing slash). Precedence: PP_BROWSER_ORIGIN, then the
+ * Backend origin (scheme://host, no path, no trailing slash). Precedence: PP_ORIGIN, then the
  * latched backend's compiled origin (`Staging` -> CMake PP_API_URL_STAGING, `Dev` -> PP_API_URL_DEV, `Prod` ->
  * PP_API_URL_PROD); none set yields "", and so does a `Custom` backend (its services are its table's: BackendTable.h). Read on every call. All URLs derived from it are empty when the origin is empty, which
  * disables the backend features.
  */
-std::string BriefOrigin();
+std::string BackendOrigin();
 /**
- * A compiled relay id that stands for an operator set not made yet (release-compatibility CUTOVER_PLAN: Leo makes the
- * dev, staging and prod sets and their certificate 1): the build's default for each until then. It **fails closed**: it
- * is no relay id, so the org relay of that environment is not used (nothing is signed for it, and it is never pinned
- * on first use); release checks refuse it (`scripts/check/check_relay_ids.sh`).
+ * A compiled relay id that stands for an operator set not made yet: the build's default for each environment until its
+ * set and first certificate are made. It **fails closed**: it is no relay id, so the org relay of that environment is
+ * not used (nothing is signed for it, and it is never pinned on first use); the app's release checks refuse it.
  */
 inline constexpr char kPendingRelayId[] = "pending";
 /** `relay_id` is the placeholder (kPendingRelayId). */
@@ -51,10 +48,10 @@ inline bool IsPendingRelayId(std::string_view relay_id) {
 
 /**
  * The compile-time origins (CMake PP_API_URL_PROD / _STAGING / _DEV), their relays' ids (PP_RELAY_ID_PROD / _STAGING /
- * _DEV: `relay:…`, kPendingRelayId, or "" for none — multi-relay MR008 as SIGNED_FORMATS § 3.3 amends it: the
- * org relay's address ships with the build) and each relay's newest certificate at build time, the floor a fresh
- * install starts from (`config/relay-certs/<env>.cert`, standard base64; "" for none: § 3.5, Q10), and the build's kind.
- * In a `Tester` build the prod fields are never used, whatever they hold (CMake refuses a prod origin there anyway).
+ * _DEV: `relay:…`, kPendingRelayId, or "" for none — the org relay's address ships with the build) and each relay's
+ * newest certificate at build time, the floor a fresh install starts from (`config/relay-certs/<env>.cert`, standard
+ * base64; "" for none), and the build's kind. In a `Tester` build the prod fields are never used, whatever they hold
+ * (CMake refuses a prod origin there anyway).
  */
 struct CompiledOrigins {
   const char* prod = "";
@@ -80,7 +77,7 @@ BackendEnv CompiledBackendFor(BackendEnv backend, const CompiledOrigins& compile
  * Whether `env` can run (and Settings lists it): `Custom` always; `Prod` in a store build only (never in a tester build);
  * `Staging` / `Dev` only with a compiled origin — and in a tester build only when their relay id is also not the
  * placeholder (IsPendingRelayId: that relay is refused, so no account could be set up there). A store build ignores the
- * relay ids here, as before (release-compatibility RC022).
+ * relay ids here, as before.
  */
 bool BackendAvailableIn(BackendEnv env, const CompiledOrigins& compiled);
 /**
@@ -105,14 +102,14 @@ public:
   ScopedCompiledOriginsForTest& operator=(const ScopedCompiledOriginsForTest&) = delete;
 };
 /**
- * The rule behind BriefOrigin(), with its inputs passed in. The UI demo app (`ui_demo`) has no backend: always "".
- * Otherwise `env_origin` (PP_BROWSER_ORIGIN, may be null) wins over `compiled`'s origin for `backend` (`Prod` / `Custom`,
+ * The rule behind BackendOrigin(), with its inputs passed in. The UI demo app (`ui_demo`) has no backend: always "".
+ * Otherwise `env_origin` (PP_ORIGIN, may be null) wins over `compiled`'s origin for `backend` (`Prod` / `Custom`,
  * and in a tester build a `Staging` / `Dev` it cannot use: FallbackBackendIn's — prod's in a store build, the first usable
  * tester environment's or none in a tester build).
  */
-std::string ResolveBriefOrigin(bool ui_demo, const char* env_origin, BackendEnv backend,
-                               const CompiledOrigins& compiled);
-/** The org relay's identity as the build (or PP_BROWSER_ORIGIN's PP_BROWSER_RELAY_ID) names it. */
+std::string ResolveBackendOrigin(bool ui_demo, const char* env_origin, BackendEnv backend,
+                                 const CompiledOrigins& compiled);
+/** The org relay's identity as the build (or PP_ORIGIN's PP_RELAY_ID) names it. */
 struct OrgRelayIdentity {
   /** `relay:…`; kPendingRelayId (the environment's operator set is not made yet: fails closed); "" for none. */
   std::string relay_id;
@@ -120,33 +117,33 @@ struct OrgRelayIdentity {
   std::string certificate_b64;
 };
 /**
- * The relay id the org's relay (BriefRelayBaseUrl) must prove (MR008, SIGNED_FORMATS § 3.5), and the build's
- * certificate for it: `compiled`'s for `backend` (`Staging` / `Dev` → their own; `Prod`, and in a tester build a
- * `Staging` / `Dev` it cannot use → FallbackBackendIn's: prod's in a store build, the first usable of staging's / dev's or
- * none in a tester build, never prod's); none for `Custom` (it names its own in its table, #742) and in the UI demo app. When
- * `env_origin` (PP_BROWSER_ORIGIN) replaces the compiled origin, `env_relay_id` (PP_BROWSER_RELAY_ID, may be null) and
- * no certificate: none there, a developer build pins that relay on its first valid certificate (warned) and a release
+ * The relay id the org's relay (BackendRelayBaseUrl) must prove, and the build's certificate for it: `compiled`'s for
+ * `backend` (`Staging` / `Dev` → their own; `Prod`, and in a tester build a `Staging` / `Dev` it cannot use →
+ * FallbackBackendIn's: prod's in a store build, the first usable of staging's / dev's or none in a tester build, never
+ * prod's); none for `Custom` (it names its own in its table) and in the UI demo app. When `env_origin`
+ * (PP_ORIGIN) replaces the compiled origin, `env_relay_id` (PP_RELAY_ID, may be null) and no
+ * certificate: none there, a developer build pins that relay on its first valid certificate (warned) and a release
  * build does not use it.
  */
 OrgRelayIdentity ResolveOrgRelayIdentity(bool ui_demo, const char* env_origin, BackendEnv backend,
                                          const CompiledOrigins& compiled, const char* env_relay_id = nullptr);
 /**
- * Whether the org's relay may be pinned on its first valid certificate when no relay id is named for it (multi-relay
- * MR008 item 4): in a developer build, or on a compiled backend (`compiled_backend`: prod / staging / dev, no PP_BROWSER_ORIGIN) —
- * a build that names no relay id is a dogfood one (release workflows refuse it). A custom backend or
- * PP_BROWSER_ORIGIN in a release build names its relay's id, or that relay is not used. A pending relay id
- * (kPendingRelayId) is never taken on first use: the hub refuses it before asking this.
+ * Whether the org's relay may be pinned on its first valid certificate when no relay id is named for it: in a developer
+ * build, or on a compiled backend (`compiled_backend`: prod / staging / dev, no PP_ORIGIN) — a build that names
+ * no relay id is a dogfood one (release workflows refuse it). A custom backend or PP_ORIGIN in a release build
+ * names its relay's id, or that relay is not used. A pending relay id (kPendingRelayId) is never taken on first use:
+ * the hub refuses it before asking this.
  */
 inline bool OrgRelayFirstUseAllowed(bool developer_build, bool compiled_backend) {
   return developer_build || compiled_backend;
 }
 /** ResolveOrgRelayIdentity for this process (the latched backend). */
-OrgRelayIdentity BriefOrgRelayIdentity();
-/** BriefOrgRelayIdentity's relay id. */
-std::string BriefRelayId();
-/** The compile-time prod relay's id ("" unless configured; pp-node's default with the compiled URL). */
+OrgRelayIdentity BackendOrgRelayIdentity();
+/** BackendOrgRelayIdentity's relay id. */
+std::string BackendRelayId();
+/** The compile-time prod relay's id ("" unless configured; a serving node's default with the compiled URL). */
 const char* CompiledDefaultRelayId();
-/** The compile-time prod relay's certificate ("" unless configured, and in a tester build; pp-node's floor). */
+/** The compile-time prod relay's certificate ("" unless configured, and in a tester build; a serving node's floor). */
 const char* CompiledDefaultRelayCertificate();
 /** False in the UI demo app: nothing may leave the device (crash reports, run logs). */
 inline bool UploadAllowed(bool ui_demo) {
@@ -208,23 +205,33 @@ void LatchActiveBackend(BackendEnv requested, CustomServices custom);
 bool ActiveBackendLatched();
 /** Tests only. */
 void ResetActiveBackendForTest();
-/** True when PP_BROWSER_ORIGIN is set and non-empty. */
+/**
+ * True when PP_ORIGIN is set and non-empty. The variables this file reads were renamed: PP_ORIGIN, PP_RELAY_ID and
+ * PP_BACKEND_LLM_STREAM_URL were PP_BROWSER_ORIGIN, PP_BROWSER_RELAY_ID and PP_BROWSER_BRIEF_STREAM_URL; a former name
+ * is still read, with a warning, when the new one is not set (core/base/RenamedEnv.h).
+ */
 bool OriginEnvOverrideActive();
 
 /** The active backend table's LLM gateway ("" when it has none: a custom backend that names none). */
-std::string BriefLlmBaseUrl();
-/** The backend URLs derived from an `origin` (as BriefOrigin() gives it); each "" when the origin is "". */
-std::string BriefLlmBaseUrlFor(const std::string& origin);
-std::string BriefRelayBaseUrlFor(const std::string& origin);
-std::string BriefMcpUrlFor(const std::string& origin);
-/** Dev override for the brief_AI stream endpoint (PP_BROWSER_BRIEF_STREAM_URL); empty = derive from the LLM base URL. */
-std::string BriefStreamUrlOverride();
-/** The rule behind BriefStreamUrlOverride(), inputs passed in: always "" in the UI demo app (no backend, no redirect). */
-std::string ResolveBriefStreamUrlOverride(bool ui_demo, const char* env_url);
-std::string BriefRelayBaseUrl();
-std::string BriefMcpUrl();
+std::string BackendLlmBaseUrl();
+/** The backend URLs derived from an `origin` (as BackendOrigin() gives it); each "" when the origin is "". */
+std::string BackendLlmBaseUrlFor(const std::string& origin);
+std::string BackendRelayBaseUrlFor(const std::string& origin);
+std::string BackendMcpUrlFor(const std::string& origin);
+/**
+ * Dev override for the backend LLM's streamed-answer endpoint (PP_BACKEND_LLM_STREAM_URL); empty = derive from the LLM
+ * base URL.
+ */
+std::string BackendLlmStreamUrlOverride();
+/**
+ * The rule behind BackendLlmStreamUrlOverride(), inputs passed in: always "" in the UI demo app (no backend, no
+ * redirect).
+ */
+std::string ResolveBackendLlmStreamUrlOverride(bool ui_demo, const char* env_url);
+std::string BackendRelayBaseUrl();
+std::string BackendMcpUrl();
 
-/** Config/data/cache root basename. */
+/** The per-user config / data / cache folder's name: the app's ProductIdentity::dir_name (core/base/ProductIdentity.h). */
 const char* ProductDirBasename();
 
 } // namespace pp::core

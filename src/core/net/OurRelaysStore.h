@@ -30,7 +30,7 @@ struct RelayRegistrationRecord {
   std::string expires_at;
   /** Registered: the `issued_at` of the card it took (a newer card registers there again). */
   int64_t card_issued_at = 0;
-  /** Registered: the registration's id there (MR007: a revoke names it). */
+  /** Registered: the registration's id there (a revoke names it). */
   std::string registration_id;
   /** When it answered (Unix ms). */
   int64_t at_ms = 0;
@@ -39,10 +39,9 @@ struct RelayRegistrationRecord {
 };
 
 /**
- * One relay of ours: its address — its base URL and the relay id it must prove (multi-relay MR008 as
- * release-compatibility SIGNED_FORMATS § 3.3 amends it: from the relay link it was added by, the build's or the
- * config's for the org's relay, our own card on a linked device; none only for a bare origin, which a developer build
- * checks on first use, or the org's relay in a build that names none) — and its last registration.
+ * One relay of ours: its address — its base URL and the relay id it must prove (from the relay link it was added by,
+ * the build's or the config's for the org's relay, our own card on a linked device; none only for a bare origin, which
+ * a developer build checks on first use, or the org's relay in a build that names none) — and its last registration.
  */
 struct OurRelayEntry {
   std::string origin;
@@ -61,16 +60,16 @@ inline constexpr const char kRegistrationUpgrade[] = "upgrade";
 inline constexpr const char kRegistrationRelayUpgrade[] = "relay_upgrade";
 inline constexpr const char kRegistrationCard[] = "card";
 /**
- * Why a registration failed, as a code the page words: unreachable (no answer: a transport failure, a timeout, a
- * 5xx), refused (the relay answered no), identity (its identity is not in force: changed, taken or not given), upgrade
- * (the relay needs a newer version of this app: 426 `client_upgrade_required`), relay_upgrade (the relay is older
- * than this app and needs an update: 400 `relay_upgrade_required`, U11), card (the relay did not take our account
- * card: a 400 card code at register/finish, X12), other. A reader that does not know a code words it as a plain
- * failure (MyRelays), so codes can be added.
+ * Why a registration failed, as a code the page words: unreachable (no answer: a transport failure, a timeout, a 5xx),
+ * refused (the relay answered no), identity (its identity is not in force: changed, taken or not given), upgrade (the
+ * relay needs a newer version of this app: 426 `client_upgrade_required`), relay_upgrade (the relay is older than this
+ * app and needs an update: 400 `relay_upgrade_required`), card (the relay did not take our account card: a 400 card
+ * code at register/finish), other. A reader that does not know a code words it as a plain failure (MyRelays), so codes
+ * can be added.
  */
 std::string RelayRegistrationFailureCode(const Error& error);
 
-/** My relays (multi-relay R3, MR006): ours, preferred first. */
+/** My relays: ours, preferred first. */
 struct OurRelaysList {
   std::vector<OurRelayEntry> relays;
 
@@ -96,9 +95,9 @@ Roe<OurRelaysList> WithRelayRemoved(const OurRelaysList& list, const std::string
 Roe<OurRelaysList> WithRelayPreferred(const OurRelaysList& list, const std::string& origin);
 
 /**
- * The list of the profile (docs/contracts/DATA_LAYOUT.md `our_relays.json`): user data, seeded once from the
- * deployment's relay and config `relay.extra_base_urls` (OurRelayOrigins); afterwards the config is only a new
- * profile's default. Each relay keeps its last registration. Thread-safe (a registration answers on a worker).
+ * The list of the profile (`our_relays.json`): user data, seeded once from the deployment's relay and config
+ * `relay.extra_base_urls` (OurRelayOrigins); afterwards the config is only a new profile's default. Each relay keeps
+ * its last registration. Thread-safe (a registration answers on a worker).
  */
 class OurRelaysStore {
 public:
@@ -106,7 +105,7 @@ public:
 
   /**
    * The kept list; with none kept (a new profile), or one not readable, `org_relay` (named `org_relay_id`, the build's
-   * or the config's) then `extras` (config `relay.extra_base_urls`: relay links `…#relay:…`, MR008), saved. An extra
+   * or the config's) then `extras` (config `relay.extra_base_urls`: relay links `…#relay:…`), saved. An extra
    * whose link names no relay id is seeded only when `bare_allowed` (a developer build: checked on first use); one
    * whose fragment is no relay id never. A file of an older `schema_version` (one naming PeerIds) reads as none. A newer app's file (a newer `schema_version`) is refused and never written: the seed is used
    * in memory and changes are refused.

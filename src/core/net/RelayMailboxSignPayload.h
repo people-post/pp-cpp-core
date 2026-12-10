@@ -12,9 +12,9 @@
 namespace pp::core {
 
 /**
- * The mailbox's signed bytes (pp-specs contracts/relay/PROTOCOL.md § `relay-api` ops; release-compatibility
- * SIGNED_FORMATS § 2.8): the relay-api ops a relay's mailbox serves, from plain fields, so a relay that checks them
- * (pp-node-plus) and a client that signs them build the same bytes. Each is
+ * The mailbox's signed bytes (pp-specs contracts/relay/PROTOCOL.md § `relay-api` ops): the relay-api ops a relay's
+ * mailbox serves, from plain fields, so a relay that checks them (a node's) and a client that signs them build the same
+ * bytes. Each is
  *
  *   "pp-browser:relay-api" 00 ‖ u8 4 ‖ LenUtf8 audience ‖ u8 op ‖ i64 timestamp ‖ …the op's fields… ‖ ext area
  *

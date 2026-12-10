@@ -16,8 +16,8 @@
 namespace pp::core {
 namespace {
 
-// Each of our relay inboxes keeps its own poll cursor (multi-relay R2; DATA_LAYOUT `relay_inbox_cursor.json`): the
-// preferred relay's under `cursor`, the others' under `relays` by origin.
+// Each of our relay inboxes keeps its own poll cursor (`relay_inbox_cursor.json`): the preferred relay's under
+// `cursor`, the others' under `relays` by origin.
 
 class RelayInboxCursorTest : public ::testing::Test {
 protected:
@@ -78,8 +78,8 @@ TEST_F(RelayInboxCursorTest, TheRegistrationEachCursorCountsInComesBackBesideThe
       << "written empty too";
 }
 
-// INVENTORY S3: the file says its schema from now on (a file without one, as above, is today's); a newer app's is not
-// read — that inbox is fetched from its oldest message, which the receive pipeline drops as seen — and never written.
+// The file says its schema from now on (a file without one, as above, is today's); a newer app's is not read — that
+// inbox is fetched from its oldest message, which the receive pipeline drops as seen — and never written.
 TEST_F(RelayInboxCursorTest, TheFileSaysItsVersionAndANewerOneIsLeftAlone) {
   const auto path = dir_ / "relay_inbox_cursor.json";
   const auto read = [&path]() {

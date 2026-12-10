@@ -27,7 +27,7 @@ public:
   const std::string& ProfileId() const { return profile_id_; }
 
   Roe<void> Create(std::string_view pin);
-  /** New vault wrapping an existing DEK (link-device import — M004/M012). */
+  /** New vault wrapping an existing DEK (link-device import). */
   Roe<void> CreateWithDek(std::string_view pin, ByteVector dek);
   /**
    * Wrap `dek` with `pin`. If a vault already exists, verifies `pin` first (this

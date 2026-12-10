@@ -14,10 +14,10 @@
 namespace pp::core {
 
 /**
- * A moment on the device's own clocks, never the wall clock (DEV/PLAN-pin-grace.md, #21 phase 1): `boot_id` names
- * this boot session (iOS kern.bootsessionuuid, Android BOOT_COUNT; all zero where the platform has none), and
- * `mono_seconds` is a clock that only moves forward within it (iOS mach_continuous_time, Android elapsedRealtime).
- * A grace entry from another boot is expired; changing the system time changes nothing.
+ * A moment on the device's own clocks, never the wall clock: `boot_id` names this boot session (iOS
+ * kern.bootsessionuuid, Android BOOT_COUNT; all zero where the platform has none), and `mono_seconds` is a clock that
+ * only moves forward within it (iOS mach_continuous_time, Android elapsedRealtime). A grace entry from another boot is
+ * expired; changing the system time changes nothing.
  *
  * `mono_seconds <= 0` means "no clock" (the platform could not read it): GraceUnlock fails closed. TryUnlock answers
  * Missing without reading or deleting anything; Remember and Touch succeed and write nothing (0 minutes still

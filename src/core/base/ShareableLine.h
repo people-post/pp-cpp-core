@@ -42,7 +42,7 @@ private:
 };
 
 /**
- * One `event=<name> k=v k=v…` line for a file that may leave the device (docs/contracts/DIAGNOSTICS.md).
+ * One `event=<name> k=v k=v…` line for a file that may leave the device.
  * The values it takes cannot carry content, names or raw ids: numbers, durations, booleans, words from the
  * source (ShareWord), a runtime string only when it is one of a fixed list (Pick), ids only as a short keyed
  * hash (Ref), errors only as category and code (Fail). There is deliberately no way to add free text — a
@@ -99,7 +99,7 @@ public:
    */
   ShareableLine& RandomId(ShareWord key, std::string_view id);
 
-  /** An error as `category.code` (foundation/error/AppError) — never its message. */
+  /** An error as `category.code` (core/error/AppError) — never its message. */
   ShareableLine& Fail(ShareWord key, const Error& error);
 
   const std::string& str() const { return text_; }

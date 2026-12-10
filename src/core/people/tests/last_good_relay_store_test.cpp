@@ -29,7 +29,7 @@ protected:
   std::filesystem::path data_dir_;
 };
 
-// K015: the relay that carried the latest circuit leads; the list stays short and has no repeats.
+// The relay that carried the latest circuit leads; the list stays short and has no repeats.
 TEST_F(LastGoodRelayStoreTest, TheLatestRelayLeadsAndTheListStaysShort) {
   LastGoodRelayStore store;
   EXPECT_TRUE(store.Note("QmA"));
@@ -44,7 +44,7 @@ TEST_F(LastGoodRelayStoreTest, TheLatestRelayLeadsAndTheListStaysShort) {
   EXPECT_FALSE(store.Note(""));
 }
 
-// K015: what a run learned is what the next one starts with.
+// What a run learned is what the next one starts with.
 TEST_F(LastGoodRelayStoreTest, ARestartReadsWhatTheLastRunSaved) {
   {
     LastGoodRelayStore store(Path());

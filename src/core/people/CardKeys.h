@@ -15,9 +15,9 @@
 namespace pp::core {
 
 /**
- * The keys an account card and a key card carry are typed (docs/contracts/SIGNED_EXTENSIONS.md § Typed blobs; ACCOUNT_CARD
- * § Key card); an identity holds raw ones (`LocalIdentity`), and `MlDsa`, `HybridKem` and the identities (Account ID,
- * PeerId, fingerprints) take raw ones. These are the crossings.
+ * The keys an account card and a key card carry are typed (the algorithm id, then the key); an identity holds raw ones
+ * (`LocalIdentity`), and `MlDsa`, `HybridKem` and the identities (Account ID, PeerId, fingerprints) take raw ones.
+ * These are the crossings.
  */
 
 /**
@@ -48,7 +48,7 @@ using AccountRawSignFn = std::function<Roe<std::string>(const ByteVector&)>;
 /**
  * The key card of an account whose raw keys an identity holds (`LocalIdentity::account_signing_public_key_b64`,
  * `kem_public_key_b64`): the keys typed, and the KEM binding v2 the account signs with `sign`
- * (foundation/crypto/KemKeyBinding.h). Our own card, pp-node's directory row, registration.
+ * (core/crypto/KemKeyBinding.h). Our own card, a node's directory row, registration.
  */
 Roe<KeyCard> MakeKeyCard(const std::string& account_id, const std::string& raw_signing_public_key_b64,
                          const std::string& raw_kem_public_key_b64, const AccountRawSignFn& sign);

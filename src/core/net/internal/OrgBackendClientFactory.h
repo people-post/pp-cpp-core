@@ -9,7 +9,7 @@
 
 namespace pp::core {
 
-/** The backend's clients net owns (the relay's message client is messaging's: lib/messaging/HttpRelayClient). */
+/** The backend's clients net owns (the relay's message client is messaging's: HttpRelayClient). */
 struct OrgBackendClients {
   std::unique_ptr<mesh::IDirectoryClient> directory;
   std::unique_ptr<IRegistrationClient> registration;

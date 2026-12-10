@@ -18,7 +18,7 @@ function(pp_core_add_base_library target)
   pp_core_apply_warnings(${target})
 endfunction()
 
-# Prefer this name under src/foundation/ (same implementation as pp_core_add_base_library).
+# Prefer this name for a foundation library (same implementation as pp_core_add_base_library).
 function(pp_core_add_foundation_library target)
   pp_core_add_base_library(${target} ${ARGN})
 endfunction()

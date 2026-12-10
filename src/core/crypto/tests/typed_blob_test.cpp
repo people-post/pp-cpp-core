@@ -1,6 +1,6 @@
-// Typed keys and signatures (docs/contracts/SIGNED_EXTENSIONS.md § Typed blobs): pp-browser's reads and writes over
-// pp-cpp-crypto's AlgId, their error mapping (an unknown algorithm is "update needed", anything else a refusal), and
-// pp-specs' copy of pp-cpp-crypto's frozen alg_id_vectors.json read through them byte for byte.
+// Typed keys and signatures: the reads and writes over pp-cpp-crypto's AlgId, their error mapping (an unknown algorithm
+// is "update needed", anything else a refusal), and pp-specs' copy of pp-cpp-crypto's frozen alg_id_vectors.json read
+// through them byte for byte.
 
 #include "core/crypto/TypedBlob.h"
 
@@ -51,7 +51,7 @@ std::string StatusName(const TypedBlobStatus status) {
   return "?";
 }
 
-// RC020-TYPED: the four typed blobs signed objects carry are one id byte longer than the raw algorithm bytes.
+// The four typed blobs signed objects carry are one id byte longer than the raw algorithm bytes.
 TEST(TypedBlobTest, TheFourTypedBlobsAreTheirIdThenTheRawBytes) {
   const MlDsaKeyPair keys = Keys(0x01);
   const HybridKemKeyPair kem = HybridKem::GenerateKeyPairFromSeed(ByteVector(64, 0x02)).value();
@@ -104,7 +104,7 @@ TEST(TypedBlobTest, TheBase64FormReadsBack) {
   EXPECT_EQ(read.raw, keys.public_key);
 }
 
-// RC020-ALG / U1: an unknown algorithm id is "update needed" (NewerFormat), whatever follows it.
+// An unknown algorithm id is "update needed" (NewerFormat), whatever follows it.
 TEST(TypedBlobTest, AnUnknownAlgorithmIsUpdateNeeded) {
   ByteVector blob(1 + kMlDsa65PublicKeyBytes, 0);
   blob[0] = 2;
@@ -115,7 +115,7 @@ TEST(TypedBlobTest, AnUnknownAlgorithmIsUpdateNeeded) {
   EXPECT_EQ(ReadTypedBlob(BlobKind::kSignature, ByteVector{0xff}, "sig").status, TypedBlobStatus::UnknownAlgorithm);
 }
 
-// RC020-ALG: empty, not base64, id 0 or a wrong size is malformed: a refusal, never "update needed".
+// Empty, not base64, id 0 or a wrong size is malformed: a refusal, never "update needed".
 TEST(TypedBlobTest, AMalformedBlobIsARefusalNotUpdateNeeded) {
   const ByteVector short_key(kMlDsa65PublicKeyBytes, 1); // id 1, one byte short
   ByteVector id_zero(1 + kMlDsa65PublicKeyBytes, 0);
@@ -158,7 +158,7 @@ TEST(TypedBlobTest, ASignatureVerifiesOnlyWithAKeyOfItsAlgorithm) {
   EXPECT_FALSE(VerifyTyped(unread, message, sig));
 }
 
-// RC020-VEC: the copy of pp-cpp-crypto's vectors, read through pp-browser's helpers: every blob's status, its id and
+// The copy of pp-cpp-crypto's vectors, read through these helpers: every blob's status, its id and
 // raw bytes, and the same bytes written back.
 TEST(TypedBlobTest, TheLibrarysAlgIdVectorsReadThroughTheseHelpers) {
   const pp::common::Object vectors = kAlgIdVectors.Read();

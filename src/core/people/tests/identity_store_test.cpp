@@ -75,7 +75,7 @@ TEST_F(IdentityStoreTest, ANewAccountDerivesFromARecoverySeedItKeeps) {
     ASSERT_TRUE(identity);
     account_id = identity->account_id;
     auto seed = store.RecoverySeed();
-    ASSERT_TRUE(seed && *seed) << "M023: a new account has a recovery seed";
+    ASSERT_TRUE(seed && *seed) << "a new account has a recovery seed";
     phrase = EncodeRecoveryPhrase(**seed).value().Reveal();
   }
   // The phrase alone names the account (as a restore will find it).
@@ -122,9 +122,9 @@ TEST_F(IdentityStoreTest, KeepsTheRegistration) {
   LocalIdentity identity = *created;
   identity.nickname = "alice";
   identity.registered = true;
-  identity.brief_llm_api_key = "brf_llm_testkeyABCDEFGHIJKLMNOP";
-  identity.brief_llm_token_expires_at = "2099-01-08T00:00:00.000Z";
-  identity.brief_llm_guest_api_key = "brf_guest_testkeyABCDEFGHIJKLMNOP";
+  identity.backend_llm_api_key = "brf_llm_testkeyABCDEFGHIJKLMNOP";
+  identity.backend_llm_token_expires_at = "2099-01-08T00:00:00.000Z";
+  identity.backend_llm_guest_api_key = "brf_guest_testkeyABCDEFGHIJKLMNOP";
   identity.registered = true;
   identity.registration_expires_at = "2099-06-01T00:00:00.000Z";
   identity.registered_backend_url = "https://relay.example.test";
@@ -135,9 +135,9 @@ TEST_F(IdentityStoreTest, KeepsTheRegistration) {
   ASSERT_TRUE(reloaded.SetDek(MakeTestDek()));
   auto loaded = reloaded.LoadOrCreate();
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
-  EXPECT_EQ(loaded->brief_llm_api_key, "brf_llm_testkeyABCDEFGHIJKLMNOP");
-  EXPECT_EQ(loaded->brief_llm_token_expires_at, "2099-01-08T00:00:00.000Z") << "renewed before it, RC018 item 2";
-  EXPECT_EQ(loaded->brief_llm_guest_api_key, "brf_guest_testkeyABCDEFGHIJKLMNOP");
+  EXPECT_EQ(loaded->backend_llm_api_key, "brf_llm_testkeyABCDEFGHIJKLMNOP");
+  EXPECT_EQ(loaded->backend_llm_token_expires_at, "2099-01-08T00:00:00.000Z") << "renewed before it";
+  EXPECT_EQ(loaded->backend_llm_guest_api_key, "brf_guest_testkeyABCDEFGHIJKLMNOP");
   EXPECT_TRUE(loaded->registered);
   EXPECT_EQ(loaded->registration_expires_at, "2099-06-01T00:00:00.000Z");
   EXPECT_EQ(loaded->registered_backend_url, "https://relay.example.test");
@@ -202,8 +202,8 @@ TEST_F(IdentityStoreTest, WritesSchemaVersionOnCreate) {
   EXPECT_EQ(static_cast<int>(root->getIf<int64_t>("schema_version").value_or(-1)), IdentityStore::kSchemaVersion);
 }
 
-// identity.enc's floor is release 1's schema, 4 (release-compatibility RC017: every tester reinstalls): an older file
-// is refused, not stepped up, and left as it is; the profile is wiped.
+// identity.enc's floor is release 1's schema, 4 (every tester reinstalls): an older file is refused, not stepped up,
+// and left as it is; the profile is wiped.
 TEST_F(IdentityStoreTest, AFileBelowTheFloorIsRefusedAndLeftAsItIs) {
   const ByteVector dek = MakeTestDek();
   const std::string aad = FileCipher::BuildAad("identity", "test-profile");
@@ -381,11 +381,11 @@ TEST_F(IdentityStoreTest, AFailedSaveLeavesTheIdentityAsItWas) {
   }
 
   auto modified = store.Modify([](LocalIdentity& identity) {
-    identity.brief_llm_guest_api_key = "brf_guest_unsaved";
+    identity.backend_llm_guest_api_key = "brf_guest_unsaved";
     return true;
   });
   EXPECT_FALSE(static_cast<bool>(modified));
-  EXPECT_TRUE(store.Get().value().brief_llm_guest_api_key.empty()) << "Modify: nothing half-applied";
+  EXPECT_TRUE(store.Get().value().backend_llm_guest_api_key.empty()) << "Modify: nothing half-applied";
 
   LocalIdentity changed = store.Get().value();
   changed.nickname = "unsaved-name";
@@ -397,10 +397,10 @@ TEST_F(IdentityStoreTest, AFailedSaveLeavesTheIdentityAsItWas) {
   EXPECT_FALSE(std::filesystem::exists(file));
 
   ASSERT_TRUE(static_cast<bool>(store.Modify([](LocalIdentity& identity) {
-    identity.brief_llm_guest_api_key = "brf_guest_saved";
+    identity.backend_llm_guest_api_key = "brf_guest_saved";
     return true;
   })));
-  EXPECT_EQ(store.Get().value().brief_llm_guest_api_key.Reveal(), "brf_guest_saved");
+  EXPECT_EQ(store.Get().value().backend_llm_guest_api_key.Reveal(), "brf_guest_saved");
   EXPECT_TRUE(std::filesystem::exists(file));
 }
 
@@ -469,8 +469,8 @@ TEST_F(IdentityStoreTest, OurCardIsSealedBesideTheIdentityAndOnlyANewerOneReplac
   EXPECT_EQ(reloaded.OwnCard().value()->nickname, "newer");
 }
 
-// INVENTORY S1: own_card.enc from a newer app is refused, and a card of ours is never written over it (a downgrade
-// would lose what the newer app kept there); the card is read from the chat store meanwhile.
+// own_card.enc from a newer app is refused, and a card of ours is never written over it (a downgrade would lose what
+// the newer app kept there); the card is read from the chat store meanwhile.
 TEST_F(IdentityStoreTest, ANewerOwnCardFileIsRefusedAndNeverWrittenOver) {
   IdentityStore store(data_dir_.string(), "test-profile");
   ASSERT_TRUE(store.SetDek(MakeTestDek()));
@@ -514,7 +514,7 @@ TEST_F(IdentityStoreTest, ANewDekForALinkOrRestoreDropsTheOldAccountsCard) {
 
 } // namespace
 
-// ---- profile-model P3: the registration slot and the Brief LLM token are the backend's ----------------------------
+// ---- The registration slot and the backend LLM token are the backend's ----------------------------------------------
 
 namespace {
 
@@ -529,7 +529,7 @@ LocalIdentity Registered(LocalIdentity identity) {
   identity.registered = true;
   identity.registration_id = "reg-1";
   identity.registered_backend_url = "https://relay.example.test/api/relay";
-  identity.brief_llm_api_key = "token-1";
+  identity.backend_llm_api_key = "token-1";
   identity.registered_card_issued_at = 7;
   return identity;
 }
@@ -562,7 +562,7 @@ TEST_F(IdentityStoreTest, TheRegistrationIsKeptInItsBackendsFileNotInIdentityEnc
   ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
   EXPECT_TRUE(back->registered);
   EXPECT_EQ(back->registration_id, "reg-1");
-  EXPECT_EQ(back->brief_llm_api_key.Reveal(), "token-1");
+  EXPECT_EQ(back->backend_llm_api_key.Reveal(), "token-1");
   EXPECT_EQ(back->registered_card_issued_at, 7);
 }
 
@@ -596,7 +596,7 @@ TEST_F(IdentityStoreTest, AnIdentityThatStillHoldsTheRegistrationGivesItUpAtTheN
   auto back = reloaded.LoadOrCreate();
   ASSERT_TRUE(static_cast<bool>(back));
   EXPECT_EQ(back->registration_id, "reg-1");
-  EXPECT_EQ(back->brief_llm_api_key.Reveal(), "token-1");
+  EXPECT_EQ(back->backend_llm_api_key.Reveal(), "token-1");
 }
 
 // The file is sealed for its profile and backend: put under another backend, it does not open.

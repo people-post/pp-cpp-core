@@ -1,5 +1,6 @@
 #include "core/diagnostics/CrashDump.h"
 
+#include "core/base/ProductIdentity.h"
 #include "core/diagnostics/internal/CrashBreadcrumbs.h"
 #include "core/types/CommonNames.h"
 
@@ -24,7 +25,7 @@
 #if (defined(__APPLE__) || defined(__linux__)) && !defined(__ANDROID__)
 #include <dlfcn.h>
 #include <execinfo.h>
-#define PP_BROWSER_HAS_EXECINFO_BACKTRACE 1
+#define PP_HAS_EXECINFO_BACKTRACE 1
 #elif defined(__ANDROID__)
 // Android: unwind with the C++ ABI unwinder and name each frame with dladdr.
 #include <dlfcn.h>
@@ -50,7 +51,9 @@ char g_product[64] = "app";
 char g_version[64] = "0";
 char g_commit[48] = {};
 char g_tag[64] = {};
-#if defined(PP_BROWSER_HAS_EXECINFO_BACKTRACE)
+/** The dump's first line without its newline (ProductIdentity::crash_dump_title), copied by Install for the handlers. */
+char g_title[64] = {};
+#if defined(PP_HAS_EXECINFO_BACKTRACE)
 // Main image load address ("%p"), resolved at Install — lets tools map ASLR frames to the binary.
 char g_image_base[32] = {};
 #endif
@@ -124,7 +127,8 @@ void WriteSignalDump(int signo) {
     return;
   }
 
-  WriteCString(fd, "pp-browser crash dump\n");
+  WriteCString(fd, g_title);
+  WriteCString(fd, "\n");
   WriteCString(fd, "product=");
   WriteCString(fd, g_product);
   WriteCString(fd, "\nversion=");
@@ -145,7 +149,7 @@ void WriteSignalDump(int signo) {
   std::snprintf(num, sizeof(num), "%d\n", signo);
   WriteCString(fd, num);
 
-#if defined(PP_BROWSER_HAS_EXECINFO_BACKTRACE)
+#if defined(PP_HAS_EXECINFO_BACKTRACE)
   if (g_image_base[0] != '\0') {
     WriteCString(fd, "image_base=");
     WriteCString(fd, g_image_base);
@@ -158,7 +162,7 @@ void WriteSignalDump(int signo) {
 
   WriteCString(fd, "--- breadcrumbs ---\n");
   // Static, not on the stack: the handler runs on the small alternate signal stack, where 24 KB plus the unwinder
-  // overflowed it and the dump never got its backtrace (B126, 2026-11-04). The handler runs once (g_writing).
+  // overflowed it and the dump never got its backtrace. The handler runs once (g_writing).
   static char crumbs[kBreadcrumbDumpBytes];
   CrashBreadcrumbs::CopySignalSafe(crumbs, sizeof(crumbs));
   WriteCString(fd, crumbs);
@@ -180,7 +184,7 @@ void RestorePreviousHandlers() {
 /**
  * Write our dump, then hand the signal back to whoever had it before us — Android's debuggerd
  * (tombstone, `logcat -b crash`), macOS ReportCrash, or the default action — instead of exiting:
- * exiting here swallowed the system's crash report (B126: an fdsan abort left 87 bytes and no
+ * exiting here swallowed the system's crash report (an fdsan abort left 87 bytes and no
  * tombstone). The previous handlers go back first, so a fault while writing (the unwinder) reaches
  * the system handler too instead of cutting the dump off silently. This signal is blocked while
  * we run: the raise is delivered as we return; a fault re-executes and traps into it anyway.
@@ -205,7 +209,7 @@ LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* /*info*/) {
   if (f == nullptr) {
     return EXCEPTION_CONTINUE_SEARCH;
   }
-  std::fprintf(f, "pp-browser crash dump\nproduct=%s\nversion=%s\n", g_product, g_version);
+  std::fprintf(f, "%s\nproduct=%s\nversion=%s\n", g_title, g_product, g_version);
   if (g_commit[0] != '\0') {
     std::fprintf(f, "commit=%s\n", g_commit);
   }
@@ -278,7 +282,7 @@ _Unwind_Reason_Code CollectFrame(_Unwind_Context* ctx, void* arg) {
 #endif
 
 void CrashDump::WriteNativeBacktrace(int fd) {
-#if defined(PP_BROWSER_HAS_EXECINFO_BACKTRACE)
+#if defined(PP_HAS_EXECINFO_BACKTRACE)
   char num[32];
   void* frames[64];
   const int nframes = ::backtrace(frames, 64);
@@ -337,6 +341,7 @@ void CrashDump::Install(const std::string& data_dir, const CrashIdentity& identi
   std::snprintf(g_version, sizeof(g_version), "%s", identity.version.c_str());
   std::snprintf(g_commit, sizeof(g_commit), "%s", identity.commit.c_str());
   std::snprintf(g_tag, sizeof(g_tag), "%s", identity.tag.c_str());
+  std::snprintf(g_title, sizeof(g_title), "%s", CurrentProductIdentity().crash_dump_title.c_str());
 
   EnsureDiagnosticsDir(data_dir);
   const std::string path = PendingPath(data_dir);
@@ -345,7 +350,7 @@ void CrashDump::Install(const std::string& data_dir, const CrashIdentity& identi
   CrashBreadcrumbs::InstallLoggerHandler();
   CrashBreadcrumbs::Append(std::string("CrashDump installed path=") + path);
 
-#if defined(PP_BROWSER_HAS_EXECINFO_BACKTRACE)
+#if defined(PP_HAS_EXECINFO_BACKTRACE)
   Dl_info info{};
   if (::dladdr(reinterpret_cast<void*>(&CrashDump::Install), &info) != 0 && info.dli_fbase != nullptr) {
     std::snprintf(g_image_base, sizeof(g_image_base), "%p", info.dli_fbase);
@@ -400,7 +405,8 @@ void CrashDump::WritePending(const std::string& data_dir, const std::string& rea
   if (!out) {
     return;
   }
-  out << "pp-browser crash dump\n";
+  // After Install, the title the handlers write; before it (a dump written without Install, in tests), the identity's.
+  out << (g_title[0] != '\0' ? std::string(g_title) : CurrentProductIdentity().crash_dump_title) << "\n";
   out << "product=" << g_product << "\n";
   out << "version=" << g_version << "\n";
   if (g_commit[0] != '\0') {

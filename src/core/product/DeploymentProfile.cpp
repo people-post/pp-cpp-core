@@ -1,9 +1,10 @@
 #include "core/product/DeploymentProfile.h"
 
+#include "core/base/ProductIdentity.h"
+#include "core/base/RenamedEnv.h"
 #include "core/product/BackendTable.h"
 #include "core/product/DevTools.h"
 
-#include <cstdlib>
 #include <optional>
 #include <utility>
 
@@ -15,8 +16,8 @@
 #define PP_API_URL_PROD ""
 #endif
 
-// CMake PP_TESTER_BUILD (release-compatibility RC022): a tester build never compiles a prod origin. CMake refuses one;
-// this is the same rule where the origin is compiled in.
+// CMake PP_TESTER_BUILD: a tester build never compiles a prod origin. CMake refuses one; this is the same rule where the
+// origin is compiled in.
 #ifndef PP_TESTER_BUILD
 #define PP_TESTER_BUILD 0
 #endif
@@ -60,6 +61,16 @@ std::optional<BackendEnv>& Latched() {
 CustomServices& LatchedCustomServices() {
   static CustomServices services;
   return services;
+}
+
+/** PP_ORIGIN (formerly PP_BROWSER_ORIGIN), or null. */
+const char* OriginEnv() {
+  return ReadRenamedEnv("PP_ORIGIN", "PP_BROWSER_ORIGIN");
+}
+
+/** PP_RELAY_ID (formerly PP_BROWSER_RELAY_ID), or null. */
+const char* RelayIdEnv() {
+  return ReadRenamedEnv("PP_RELAY_ID", "PP_BROWSER_RELAY_ID");
 }
 
 std::string Derive(const std::string& origin, const char* path) {
@@ -176,7 +187,7 @@ bool BackendAvailableIn(const BackendEnv env, const CompiledOrigins& compiled) {
     case BackendEnv::Staging:
     case BackendEnv::Dev:
       // A tester build has no prod to fall back on, so an environment whose relay is a placeholder (its operator set
-      // not made yet: refused, so no account can be set up there) is not one it can use (release-compatibility RC022).
+      // not made yet: refused, so no account can be set up there) is not one it can use.
       return *CompiledOriginFor(env, compiled) != '\0' &&
              (compiled.kind == BuildKind::Store || !IsPendingRelayId(TestEnvRelayIdFor(env, compiled)));
     case BackendEnv::Prod:
@@ -261,18 +272,17 @@ void ResetActiveBackendForTest() {
 }
 
 bool OriginEnvOverrideActive() {
-  // The UI demo app ignores the variable (ResolveBriefOrigin), so its profile key never turns into custom-<hash>.
-  const char* env = std::getenv("PP_BROWSER_ORIGIN");
-  return !kUiDemoBuild && env != nullptr && *env != '\0';
+  // The UI demo app ignores the variable (ResolveBackendOrigin), so its profile key never turns into custom-<hash>.
+  return !kUiDemoBuild && OriginEnv() != nullptr;
 }
 
-std::string ResolveBriefOrigin(const bool ui_demo, const char* env_origin, const BackendEnv backend,
-                               const CompiledOrigins& compiled) {
+std::string ResolveBackendOrigin(const bool ui_demo, const char* env_origin, const BackendEnv backend,
+                                 const CompiledOrigins& compiled) {
   if (ui_demo) {
     return {};
   }
   // A custom backend has no origin of its own: its services are the ones its table names (BackendTable), never the
-  // fallback environment's (#741). Prod, and a staging / dev a tester build cannot use, take the fallback's origin:
+  // fallback environment's. Prod, and a staging / dev a tester build cannot use, take the fallback's origin:
   // prod's in a store build.
   if (backend == BackendEnv::Custom && !(env_origin && *env_origin)) {
     return {};
@@ -295,7 +305,7 @@ OrgRelayIdentity ResolveOrgRelayIdentity(const bool ui_demo, const char* env_ori
     // The override's relay: its own relay id, or none; its certificate is fetched (the build's are other relays').
     return {.relay_id = env_relay_id ? std::string(env_relay_id) : std::string()};
   }
-  // A custom backend names its own relay id, or none: it never takes the fallback's (#742). Prod takes prod's in a store
+  // A custom backend names its own relay id, or none: it never takes the fallback's. Prod takes prod's in a store
   // build; in a tester build the first usable one of staging's and dev's, or none, never prod's.
   if (backend == BackendEnv::Custom) {
     return {};
@@ -317,52 +327,53 @@ OrgRelayIdentity ResolveOrgRelayIdentity(const bool ui_demo, const char* env_ori
 }
 
 BackendTable ActiveBackendTable() {
-  return ResolveBackendTable(kUiDemoBuild, std::getenv("PP_BROWSER_ORIGIN"), std::getenv("PP_BROWSER_RELAY_ID"),
-                             ActiveBackend(), BuildCompiledOrigins(), LatchedCustomServices());
+  return ResolveBackendTable(kUiDemoBuild, OriginEnv(), RelayIdEnv(), ActiveBackend(), BuildCompiledOrigins(),
+                             LatchedCustomServices());
 }
 
 BackendTable DefaultBackendTable() {
   // What a config with nothing saved starts from: a custom backend starts with no service (its own come from the file).
   const BackendEnv backend = ActiveBackend();
-  return ResolveBackendTable(kUiDemoBuild, std::getenv("PP_BROWSER_ORIGIN"), std::getenv("PP_BROWSER_RELAY_ID"),
-                             backend, BuildCompiledOrigins(), CustomServices{});
+  return ResolveBackendTable(kUiDemoBuild, OriginEnv(), RelayIdEnv(), backend, BuildCompiledOrigins(),
+                             CustomServices{});
 }
 
-OrgRelayIdentity BriefOrgRelayIdentity() {
+OrgRelayIdentity BackendOrgRelayIdentity() {
   const BackendTable table = ActiveBackendTable();
   return {.relay_id = table.org_relay_id, .certificate_b64 = table.org_relay_certificate_b64};
 }
 
-std::string BriefRelayId() {
-  return BriefOrgRelayIdentity().relay_id;
+std::string BackendRelayId() {
+  return BackendOrgRelayIdentity().relay_id;
 }
 
-std::string BriefOrigin() {
-  return ResolveBriefOrigin(kUiDemoBuild, std::getenv("PP_BROWSER_ORIGIN"), ActiveBackend(), BuildCompiledOrigins());
+std::string BackendOrigin() {
+  return ResolveBackendOrigin(kUiDemoBuild, OriginEnv(), ActiveBackend(), BuildCompiledOrigins());
 }
 
-std::string BriefLlmBaseUrlFor(const std::string& origin) {
+std::string BackendLlmBaseUrlFor(const std::string& origin) {
   return Derive(origin, "/api/llm/v1");
 }
 
-std::string BriefRelayBaseUrlFor(const std::string& origin) {
+std::string BackendRelayBaseUrlFor(const std::string& origin) {
   return Derive(origin, "/api/relay");
 }
 
-std::string BriefMcpUrlFor(const std::string& origin) {
+std::string BackendMcpUrlFor(const std::string& origin) {
   return Derive(origin, "/mcp");
 }
 
-std::string BriefLlmBaseUrl() {
+std::string BackendLlmBaseUrl() {
   return ActiveBackendTable().llm_gateway_url;
 }
 
-std::string ResolveBriefStreamUrlOverride(const bool ui_demo, const char* env_url) {
+std::string ResolveBackendLlmStreamUrlOverride(const bool ui_demo, const char* env_url) {
   return (ui_demo || !env_url) ? std::string() : std::string(env_url);
 }
 
-std::string BriefStreamUrlOverride() {
-  return ResolveBriefStreamUrlOverride(kUiDemoBuild, std::getenv("PP_BROWSER_BRIEF_STREAM_URL"));
+std::string BackendLlmStreamUrlOverride() {
+  return ResolveBackendLlmStreamUrlOverride(kUiDemoBuild,
+                                            ReadRenamedEnv("PP_BACKEND_LLM_STREAM_URL", "PP_BROWSER_BRIEF_STREAM_URL"));
 }
 
 bool RunIfUploadAllowed(const bool ui_demo, const std::function<void()>& sender) {
@@ -375,16 +386,16 @@ bool RunIfUploadAllowed(const bool ui_demo, const std::function<void()>& sender)
   return true;
 }
 
-std::string BriefRelayBaseUrl() {
+std::string BackendRelayBaseUrl() {
   return ActiveBackendTable().org_relay_url;
 }
 
-std::string BriefMcpUrl() {
+std::string BackendMcpUrl() {
   return ActiveBackendTable().promoted_mcp_url;
 }
 
 const char* ProductDirBasename() {
-  return kProductDirName;
+  return CurrentProductIdentity().dir_name.c_str();
 }
 
 } // namespace pp::core

@@ -9,7 +9,7 @@ namespace pp::core {
 
 inline constexpr size_t kAttachmentContentHashSize = 32;
 
-/** BLAKE2b-256 of attachment plaintext (D075 / R016). */
+/** BLAKE2b-256 of attachment plaintext. */
 Roe<ByteVector> AttachmentContentHash(const ByteVector& plaintext);
 
 } // namespace pp::core

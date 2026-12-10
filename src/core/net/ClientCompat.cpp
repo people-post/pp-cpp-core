@@ -147,7 +147,7 @@ int ComparePrerelease(std::string_view a, std::string_view b) {
   }
 }
 
-/** A switch name the relay answers (SPECS § client-compat `switches`). */
+/** A switch name the relay answers (client-compat `switches`). */
 bool IsSwitchName(const std::string& name) {
   if (name.empty() || name.size() > 64) {
     return false;
@@ -374,7 +374,7 @@ Roe<ClientCompatDocument> ParseClientCompatDocument(std::string_view json_text) 
   if (!schema_version_opt) {
     return Error("client-compat missing schema_version");
   }
-  // A newer schema_version is read for the fields this reader knows (T15); the relay keeps them meaning the same.
+  // A newer schema_version is read for the fields this reader knows; the relay keeps them meaning the same.
   if (*schema_version_opt < 1 || *schema_version_opt > INT32_MAX) {
     return Error("Invalid client-compat schema_version");
   }
@@ -428,7 +428,7 @@ Roe<ClientCompatDocument> ParseClientCompatDocument(std::string_view json_text) 
     // Malformed / incomplete enabled block: omit (fail-open for Support only).
   }
   // Non-object support: omit (do not fail the whole document).
-  // Release-1 fields (A1, A2, O2): each read alone, a malformed one left out without failing the document.
+  // Release-1 fields: each read alone, a malformed one left out without failing the document.
   doc.relay_version = root->getString("relay_version").value_or("");
   doc.app_range = ParseRange(root->getObject("app_range"));
   doc.node_range = ParseRange(root->getObject("node_range"));
@@ -499,8 +499,8 @@ Roe<ClientCompatCacheEntry> LoadClientCompatCache(const std::string& profile_dat
   if (!root) {
     return Error("Invalid client_compat cache");
   }
-  // A file from before A4 names no version (read as it is); a newer app's file is no cache here, and is never written
-  // over (SaveClientCompatCache): local data moves forward only (release-compatibility DESIGN § Rollback).
+  // An older app's file names no version (read as it is); a newer app's file is no cache here, and is never written
+  // over (SaveClientCompatCache): local data moves forward only.
   if (root->getIf<int64_t>("schema_version").value_or(0) > kClientCompatCacheFileVersion) {
     return AppError::NewerFormat("client_compat cache written by a newer app");
   }

@@ -8,7 +8,7 @@ pp_core_add_lib_library(pp_core_net
   SOURCES
     BlobClient.cpp
     BlobQuota.cpp
-    BriefGuestLlmClient.cpp
+    BackendGuestLlmClient.cpp
     ClientCompat.cpp
     HttpBlobClient.cpp
     HttpLockerClient.cpp
@@ -42,7 +42,7 @@ pp_core_add_lib_library(pp_core_net
     pp_core_people
     CURL::libcurl)
 
-# Post-DNS SSRF guard socket (OS backend next to HttpClient; see docs/architecture/PLATFORM_CODE.md).
+# Post-DNS SSRF guard socket (OS backend next to HttpClient).
 if(WIN32)
   target_sources(pp_core_net PRIVATE PublicOnlySocket_Win32.cpp)
 else()
@@ -50,7 +50,7 @@ else()
 endif()
 
 if(PP_BUILD_TESTS)
-  # Mock backend clients: test binaries only, never linked into the app or pp-node.
+  # Mock backend clients: test binaries only, never linked into the app or a serving node.
   pp_core_add_lib_library(pp_core_net_testing
     SOURCES
       testing/MockOrgBackendClients.cpp
@@ -64,7 +64,7 @@ include(PpCoreBase)
 pp_core_add_domain_library(pp_core_net_registration
   SOURCES
     RegistrationClient.cpp
-    BriefLlmKeyRenewal.cpp
+    BackendLlmKeyRenewal.cpp
     ProviderReceipts.cpp
     RelayRegistrationsWorkflow.cpp
   PUBLIC_LIBS

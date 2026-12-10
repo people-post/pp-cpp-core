@@ -44,8 +44,8 @@ struct ProfileUnlockUiPorts {
    */
   std::function<void(bool waiting)> show_waiting_device_unlock;
   /**
-   * Face / fingerprint unlock is no longer set up (the entry or `biometric.bin` gone, at-rest A014): the door's
-   * face / fingerprint key goes and `hint` (pin.biometric_reset_hint) shows on it.
+   * Face / fingerprint unlock is no longer set up (the entry or `biometric.bin` gone): the door's face / fingerprint
+   * key goes and `hint` (pin.biometric_reset_hint) shows on it.
    */
   std::function<void(const std::string& hint)> show_biometric_reset;
   /**
@@ -67,17 +67,17 @@ struct ProfileUnlockPorts {
   std::function<bool()> pin_is_default;
   std::function<void(bool is_default)> set_pin_is_default;
   /**
-   * Link this device (multi-device M027): the main device's reply, scanned or pasted, opened with this device's
-   * one-time key; the account comes from its seed under a DEK of this device's, wrapped with `pin`.
+   * Link this device: the main device's reply, scanned or pasted, opened with this device's one-time key; the account
+   * comes from its seed under a DEK of this device's, wrapped with `pin`.
    */
   std::function<Roe<void>(const SecretText& pin, const std::string& reply)> import_link_device;
-  /** Fresh install: the account back from its recovery phrase (M023) under `pin` for this device. */
+  /** Fresh install: the account back from its recovery phrase under `pin` for this device. */
   /** `saved_copies`: saved copies of the account the user picked (exported locker files' text). */
   std::function<Roe<void>(const SecretText& pin, const SecretText& phrase,
                           const std::vector<std::string>& saved_copies)>
       restore_recovery_phrase;
 
-  // --- PIN grace window (#21 phase 1, DEV/PLAN-pin-grace.md). Without try_grace_unlock there is no grace step. ---
+  // --- PIN grace window. Without try_grace_unlock there is no grace step. ---
   /** The window the user chose, in minutes; 0 = off (the PIN is asked at every cold start). */
   std::function<int()> grace_minutes;
   /** ProfileSecretsEngine::TryGraceUnlock: Found means the vault is open with the remembered DEK. */
@@ -85,13 +85,13 @@ struct ProfileUnlockPorts {
   /** ProfileSecretsEngine::RememberGrace after a PIN unlock; a failure is reported, never fatal. */
   std::function<Roe<void>(int minutes)> remember_grace;
   /**
-   * A PIN the user chose opened the vault (typed on the gate, set on it, or the one an account was brought here
-   * under): called once per unlock, on the UI thread, with that PIN — never for the app's default PIN. The app keeps
-   * the PIN's kind (`pin_digits`, DEV/PLAN-pin-gate-redesign.md B) from it; the gate cannot read preferences.
+   * A PIN the user chose opened the vault (typed on the gate, set on it, or the one an account was brought here under):
+   * called once per unlock, on the UI thread, with that PIN — never for the app's default PIN. The app keeps the PIN's
+   * kind (`pin_digits`) from it; the gate cannot read preferences.
    */
   std::function<void(const SecretText& pin)> on_pin_verified;
-  // --- Face / fingerprint unlock (at-rest A014, DEV/PLAN-pin-gate-redesign.md C). Without try_biometric_unlock or
-  // biometric_enabled there is no biometric step. Order: default PIN → grace window → biometric → dev PIN → the door.
+  // --- Face / fingerprint unlock. Without try_biometric_unlock or biometric_enabled there is no biometric step.
+  // Order: default PIN → grace window → biometric → dev PIN → the door.
   /** The switch is on for this profile (ProfileSecretsEngine::BiometricEnabled). */
   std::function<bool()> biometric_enabled;
   /**

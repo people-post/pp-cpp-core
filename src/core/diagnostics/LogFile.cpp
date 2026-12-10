@@ -3,6 +3,7 @@
 #include "common/Logger.h"
 #include "core/base/Diag.h"
 #include "core/base/Metrics.h"
+#include "core/base/ProductIdentity.h"
 #include "core/types/CommonNames.h"
 
 #include <algorithm>
@@ -19,7 +20,7 @@ namespace pp::core {
 namespace fs = std::filesystem;
 
 std::string LogFile::DefaultPath(const std::string& data_dir) {
-  return (fs::path(data_dir) / "logs" / "pp-browser.log").string();
+  return (fs::path(data_dir) / "logs" / CurrentProductIdentity().log_file_name).string();
 }
 
 std::string LogFile::RotatedPath(const std::string& path, const std::size_t index) {
@@ -186,7 +187,7 @@ std::string LogFile::Install(const std::string& path) {
   fs::create_directories(fs::path(path).parent_path(), ec);
   Rotate(path);
   // Logs carry PeerIds / account ids — keep them owner-only (no-op on Windows ACLs). The file is created
-  // and locked down before the handler opens it, so it never exists with umask permissions (PB-062).
+  // and locked down before the handler opens it, so it never exists with umask permissions.
   CreateOwnerOnly(path);
 
   std::shared_ptr<logging::FileHandler> handler;

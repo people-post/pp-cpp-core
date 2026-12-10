@@ -1,5 +1,5 @@
-// Tests free long-lived owners the way the app does (THREADING.md § Teardown quiesce): what an owner posted raw
-// `this` for runs while it is alive or not at all, and the next test starts with an open runtime.
+// Tests free long-lived owners the way the app does: what an owner posted raw `this` for runs while it is alive or not
+// at all, and the next test starts with an open runtime.
 #include "core/base/testing/TeardownLikeTheApp.h"
 
 #include "common/runtime/AppRuntime.h"

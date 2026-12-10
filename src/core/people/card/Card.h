@@ -23,9 +23,9 @@
  * (a QR code, a link, paste), the file `.ppcard` carries (keys, signed account cards).
  *
  * This is the codec: the JSON, the text form, the signing bytes of `ledger-key` and `relay-host` and their checks, the
- * fingerprint, the earlier formats read as cards. It links pp-cpp-common, pp-cpp-crypto and pp-cpp-core's crypto
- * only, so pp-ledger's `pp-client` and pp-node link it alone. Checking a `messaging` entry's account card is the
- * account card's (core/people/CardMessaging.h); fetching one for an Account ID is the app's.
+ * fingerprint, the earlier formats read as cards. It links pp-cpp-common, pp-cpp-crypto and pp-cpp-core's crypto only,
+ * so the ledger's client and a node link it alone. Checking a `messaging` entry's account card is the account card's
+ * (core/people/CardMessaging.h); fetching one for an Account ID is the app's.
  */
 namespace pp::core {
 
@@ -78,7 +78,7 @@ struct CardReach {
   bool operator==(const CardReach&) const = default;
 };
 
-/** Where to reach the account in the app (ACCOUNT_CARD). */
+/** Where to reach the account in the app. */
 struct CardMessaging {
   std::string account_id;
   std::vector<CardReach> reach;
@@ -251,9 +251,9 @@ using CardAccountCardCheck = std::function<Roe<void>(const CardMessaging& messag
  * is dropped, with why. Refused: no name, no entries or more than 8, none left, or a field of a secret format anywhere
  * (FILES.md § Never a secret).
  *
- * A `messaging` entry carrying an account card is checked by `check_account_card`. Without one (this target alone:
- * pp-client, pp-node) the entry is one this reader cannot check: skipped, a CardOtherEntry kept on saving (CARD.md §
- * The card). An app that shows contacts reads with ReadCardFileChecked (core/people/CardMessaging.h).
+ * A `messaging` entry carrying an account card is checked by `check_account_card`. Without one (this target alone: the
+ * ledger's client, a node) the entry is one this reader cannot check: skipped, a CardOtherEntry kept on saving (CARD.md
+ * § The card). An app that shows contacts reads with ReadCardFileChecked (core/people/CardMessaging.h).
  *
  * The earlier files read as cards (CARD.md § Earlier formats): `pp-relay-operator-request` v1 as one unsigned
  * `relay-host` entry, `pp-ledger-apps-keycard` v1 as one unsigned `ledger-key` entry.

@@ -8,18 +8,17 @@
 namespace pp::core {
 
 /**
- * Which accounts a backend's profiles may meet (profile-model PM001): `main` is prod and the store app's custom
- * backends; `test-custom` is a tester app's custom backends.
+ * Which accounts a backend's profiles may meet: `main` is prod and the store app's custom backends; `test-custom` is a
+ * tester app's custom backends.
  */
 enum class BackendNetwork { Main, Staging, Dev, TestCustom };
 const char* BackendNetworkName(BackendNetwork network);
 
 /**
- * The services a custom backend's table names, as the config file gives them (profile-model PM002, PM011). Every field
- * is optional: a service the user did not give is **absent** and what needs it is off — it never falls back to a
- * built-in backend's address. Only the keys of `backend.services` live in the config file's new optional object
- * (`config_version` is unchanged); the org relay, registration and directory are the existing `relay`, `registration`
- * and `directory` keys.
+ * The services a custom backend's table names, as the config file gives them. Every field is optional: a service the
+ * user did not give is **absent** and what needs it is off — it never falls back to a built-in backend's address. Only
+ * the keys of `backend.services` live in the config file's new optional object (`config_version` is unchanged); the org
+ * relay, registration and directory are the existing `relay`, `registration` and `directory` keys.
  */
 struct CustomServices {
   /** The org's relay: `https://host/api/relay` and the relay id (`relay:…`) it must prove; "" names none (fails closed). */
@@ -48,13 +47,13 @@ struct CustomServices {
 };
 
 /**
- * A backend: an id, a network and one address per service (profile-model PM002). The built-in tables (`prod`,
- * `staging`, `dev`) are compiled from the build's origins (CompiledOrigins, filled in from the one origin each);
- * a custom one is the user's (CustomServices). **A service with an empty address is absent: whatever needs it is off and
- * nothing is sent to another backend.** The relay ids ride with the relay-shaped services.
+ * A backend: an id, a network and one address per service. The built-in tables (`prod`, `staging`, `dev`) are compiled
+ * from the build's origins (CompiledOrigins, filled in from the one origin each); a custom one is the user's
+ * (CustomServices). **A service with an empty address is absent: whatever needs it is off and nothing is sent to
+ * another backend.** The relay ids ride with the relay-shaped services.
  */
 struct BackendTable {
-  /** `prod`, `staging`, `dev`; a custom table is `custom` / `test-custom` (its PM010 id is CustomBackendId). */
+  /** `prod`, `staging`, `dev`; a custom table is `custom` / `test-custom` (its id is CustomBackendId). */
   std::string id;
   BackendNetwork network = BackendNetwork::Main;
   /** The org's relay, the relay id it must prove ("" none; kPendingRelayId fails closed), the build's certificate. */
@@ -69,11 +68,11 @@ struct BackendTable {
   std::string account_locker_url;
   /** `GET <this>/v1/client-compat`: support, relay certificate, switches. */
   std::string client_compat_url;
-  /** The Brief LLM gateway, `…/api/llm/v1` (the brief preset's base URL). */
+  /** The backend LLM gateway, `…/api/llm/v1` (the base URL of the app's preset for it). */
   std::string llm_gateway_url;
-  /** The Brief LLM token service, `…/api/llm/v1` (`/token/renew` is appended). */
+  /** The backend LLM token service, `…/api/llm/v1` (`/token/renew` is appended). */
   std::string llm_token_url;
-  /** The promoted MCP the profile starts with (a seed: the user's own value wins, PM011). */
+  /** The promoted MCP the profile starts with (a seed: the user's own value wins). */
   std::string promoted_mcp_url;
   /** Where crash reports go (a base URL; `/v1/crash-reports` is appended unless the compat document names its own). */
   std::string crash_intake_url;
@@ -89,20 +88,20 @@ struct BackendTable {
 /** The table of built-in backend `env` (`Prod` / `Staging` / `Dev`) in a build with `compiled`; `Custom` yields an empty custom table. */
 BackendTable BuiltInBackendTable(BackendEnv env, const CompiledOrigins& compiled);
 /**
- * The table PP_BROWSER_ORIGIN names: every service under that one origin (a developer's explicit choice), the org relay's
- * id as PP_BROWSER_RELAY_ID gives it. Empty origin: an empty table. It is a custom backend of `kind`'s network.
+ * The table PP_ORIGIN names: every service under that one origin (a developer's explicit choice), the org relay's
+ * id as PP_RELAY_ID gives it. Empty origin: an empty table. It is a custom backend of `kind`'s network.
  */
 BackendTable OriginBackendTable(const std::string& origin, const std::string& relay_id, BuildKind kind);
 /** A custom backend's table: exactly what `services` names, nothing taken from anywhere else. */
 BackendTable CustomBackendTable(const CustomServices& services, BuildKind kind);
 /**
- * The rule behind ActiveBackendTable(), inputs passed in: the UI demo app has no backend (empty table); PP_BROWSER_ORIGIN
+ * The rule behind ActiveBackendTable(), inputs passed in: the UI demo app has no backend (empty table); PP_ORIGIN
  * (`env_origin`) names an origin table; `Custom` is `custom`'s table; anything else the built-in table.
  */
 BackendTable ResolveBackendTable(bool ui_demo, const char* env_origin, const char* env_relay_id, BackendEnv backend,
                                  const CompiledOrigins& compiled, const CustomServices& custom);
 
-/** The table of the backend this process runs against (the latch, PP_BROWSER_ORIGIN, the custom services latched with it). */
+/** The table of the backend this process runs against (the latch, PP_ORIGIN, the custom services latched with it). */
 BackendTable ActiveBackendTable();
 /** The table a config with nothing saved starts from: ActiveBackendTable(), but a custom backend starts empty. */
 BackendTable DefaultBackendTable();

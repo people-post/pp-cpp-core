@@ -8,7 +8,7 @@
 namespace pp::core {
 namespace {
 
-// Capabilities name keys; the app's catalogs answer through the translator it installs (capability-repos CR015).
+// Capabilities name keys; the app's catalogs answer through the translator it installs.
 TEST(LocalizedTest, AKeyReadsAsItselfWithNoTranslator) {
   SetTranslator({});
   EXPECT_EQ(Localized("call.status.reconnecting"), "call.status.reconnecting");

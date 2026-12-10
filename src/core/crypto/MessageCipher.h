@@ -11,7 +11,7 @@ namespace pp::core {
 /** A nonce and the ciphertext (tag appended). */
 using EncryptedBlob = pp::crypto::XChaCha20Poly1305::Sealed;
 
-/** XChaCha20-Poly1305 for messages, blobs and keys — pp-cpp-crypto's, with pp-browser's key size. */
+/** XChaCha20-Poly1305 for messages, blobs and keys — pp-cpp-crypto's, with our key size. */
 class MessageCipher {
 public:
   static Roe<EncryptedBlob> Encrypt(const ByteVector& session_key, const ByteVector& plaintext, const ByteVector& aad,

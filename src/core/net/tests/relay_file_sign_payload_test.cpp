@@ -6,9 +6,9 @@
 namespace pp::core {
 namespace {
 
-// The blob store's calls' bytes (SIGNED_FORMATS § 2.8: version 4, the relay's PeerId after it, MR007-AUD; the empty
-// area last; computed independently with a struct script — the relay checks the same bytes in relay_sign_vectors.json):
-// one byte off is a 401 on every attachment.
+// The blob store's calls' bytes (version 4, the relay's PeerId after it; the empty area last; computed independently
+// with a struct script — the relay checks the same bytes in relay_sign_vectors.json): one byte off is a 401 on every
+// attachment.
 constexpr const char kAudience[] = "QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBvP";
 constexpr const char kUser[] = "account:GfmolD8fsSJ4FcK1d_6wOhTbZaVr0_ELv9iiZG0_Idk";
 constexpr const char kBlob[] = "11111111-2222-3333-4444-555555555555";

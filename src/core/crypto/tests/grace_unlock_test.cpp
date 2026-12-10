@@ -260,7 +260,7 @@ TEST_F(GraceUnlockTest, RememberWithoutAClockWritesNothing) {
   EXPECT_TRUE(NothingLeft());
 }
 
-// A015: "Always" never runs out within a boot (same entry format), but another boot still reads as expired.
+// "Always" never runs out within a boot (same entry format), but another boot still reads as expired.
 TEST_F(GraceUnlockTest, AlwaysIsOpenHoursLaterOnTheSameBoot) {
   ASSERT_TRUE(static_cast<bool>(grace_->Remember(TestDek(), kUnlockGraceAlways, Clock(1000, 7))));
   EXPECT_EQ(store_.items.at(grace_->EntryName()).size(), 57u) << "the entry format does not change";
@@ -504,7 +504,7 @@ TEST_F(ProfileSecretsEngineGraceTest, ApplyingAWindowWithoutAnEntryWritesOne) {
   EXPECT_TRUE(store_.items.empty()) << "off forgets";
 }
 
-// The transfer code's PIN check (#113): the vault is opened on the side, the unlocked state is left as it was.
+// The transfer code's PIN check: the vault is opened on the side, the unlocked state is left as it was.
 TEST_F(ProfileSecretsEngineGraceTest, VerifyPinAcceptsTheRightPinAndRejectsAWrongOne) {
   int unlocked_calls = 0;
   engine_.SetOnUnlocked([&]() { ++unlocked_calls; });

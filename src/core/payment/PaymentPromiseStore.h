@@ -14,11 +14,11 @@
 namespace pp::core {
 
 /**
- * Local durable store for payment promise receipts (P002 / P003).
+ * Local durable store for payment promise receipts.
  * Persists under profile `payment_promises.json`.
  *
  * Committed receipts live in `promises[]`. Inbound remote receipts stage in
- * `pending_inbound[]` until the user Accepts or Ignores them (P003). Schema 2, also its floor (DATA_LAYOUT).
+ * `pending_inbound[]` until the user Accepts or Ignores them. Schema 2, also its floor.
  */
 class PaymentPromiseStore : public Module {
 public:
@@ -41,7 +41,7 @@ public:
   Roe<void> Upsert(PaymentPromise promise);
   Roe<bool> Remove(const std::string& promise_id);
 
-  /** Stage a remote signed receipt without committing it (P003). */
+  /** Stage a remote signed receipt without committing it. */
   Roe<void> StageInbound(PaymentPromise promise);
   Roe<std::optional<PaymentPromise>> GetPendingInbound(const std::string& promise_id) const;
   Roe<std::vector<PaymentPromise>> ListPendingInbound() const;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Guard lib peer CMake PUBLIC_LIBS edges (North Star).
-# The link side of scripts/check/check_module_deps.py: a lib peer links another only down the capability order
-# (projects/capability-repos CR013); the pairs come from check_capability_edges.py --lib-edges.
+# The link side of scripts/check/check_module_deps.py: a lib peer links another only down the capability order; the
+# pairs come from check_capability_edges.py --lib-edges.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -47,7 +47,7 @@ def peer_of(lib):
 fail = 0
 # Every pp_lib_* name in a peer's (non-test) CMake — helper PUBLIC_LIBS, variables, raw
 # target_link_libraries — must belong to that peer. Sub-libraries count as their peer.
-# src/lib and the capability folders' lib/ (capabilities/<name>/src mirrors src/, CR022).
+# src/lib and the capability folders' lib/ (capabilities/<name>/src mirrors src/).
 lib_roots = [p for p in [root / "src" / "lib", *sorted((root / "capabilities").glob("*/src/lib"))] if p.is_dir()]
 for peer_dir in sorted(p for lib_root in lib_roots for p in lib_root.iterdir() if p.is_dir()):
     owner = f"pp_lib_{peer_dir.name}"
@@ -62,7 +62,7 @@ for peer_dir in sorted(p for lib_root in lib_roots for p in lib_root.iterdir() i
                 continue
             edge = f"{owner}->{peer}"
             if edge not in allowed:
-                print(f"FAIL: lib peer link edge {edge} ({lib}) is not down the capability order (CR013)")
+                print(f"FAIL: lib peer link edge {edge} ({lib}) is not down the capability order")
                 print(f"  {cmake.relative_to(root)}")
                 print("  Link only lib peers of a lower capability; within one capability, wire via common / feature.")
                 fail = 1
@@ -151,12 +151,12 @@ if rg -n '\bpp_base_ai(_conversation|_mcp)?\b' \
 fi
 echo "OK: ai lib names"
 
-# The mesh is pp-cpp-mesh (pp_mesh*): no pp_lib_mesh / pp_base_mesh target is left in the build.
+# The mesh is its own library's (pp_mesh*): no pp_lib_mesh / pp_base_mesh target is left in the build.
 if rg -n '\bpp_(base|lib)_mesh\b' \
   --glob '!build/**' --glob '!.git/**' --glob '!third_party/**' --glob '!scripts/**' \
   --glob '!docs/**' --glob '!projects/**' --glob '!AGENTS.md' \
   "$ROOT" >/tmp/pp_mesh_rename.txt 2>/dev/null; then
-  echo "FAIL: leftover pp_lib_mesh / pp_base_mesh (the mesh is pp-cpp-mesh: pp_mesh*):"
+  echo "FAIL: leftover pp_lib_mesh / pp_base_mesh (the mesh is its own library's: pp_mesh*):"
   cat /tmp/pp_mesh_rename.txt
   exit 1
 fi

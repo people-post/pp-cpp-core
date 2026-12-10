@@ -17,11 +17,11 @@ std::string DesktopPathProvider::CacheDir(const std::string& data_dir) const {
 }
 
 std::string DesktopPathProvider::BundleAssetsDir() const {
-#if defined(PP_BROWSER_PACKAGED_BUILD)
+#if defined(PP_PACKAGED_BUILD)
   return desktop::PackagedBundleAssetsDirImpl();
 #else
-#ifdef PP_BROWSER_ASSETS_DIR
-  return PP_BROWSER_ASSETS_DIR;
+#ifdef PP_ASSETS_DIR
+  return PP_ASSETS_DIR;
 #else
   return "assets";
 #endif

@@ -8,7 +8,7 @@ namespace pp::core {
 
 using ByteVector = std::vector<uint8_t>;
 
-/** Wire AAD / sign channel enum (E023). */
+/** Wire AAD / sign channel enum. */
 enum class CryptoChannel : uint8_t { E2e = 0, E2ePublic = 1 };
 
 inline std::string CryptoChannelToString(const CryptoChannel channel) {
@@ -21,7 +21,7 @@ inline std::string CryptoChannelToString(const CryptoChannel channel) {
   return "e2e";
 }
 
-/** Public 1:1 conversation PSK locality (E027 / D101). */
+/** Public 1:1 conversation PSK locality. */
 enum class PublicKeyScope : uint8_t { Account = 0, DeviceSelf = 1, DevicePair = 2, LockedOut = 3 };
 
 inline const char* PublicKeyScopeToString(const PublicKeyScope scope) {

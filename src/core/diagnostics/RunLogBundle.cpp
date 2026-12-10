@@ -184,7 +184,7 @@ std::string FilterRecord(const std::string_view record) {
   return ScrubPaths(MaskValues(std::string(record)));
 }
 
-/** The family a log file belongs to: its directory and stem without a rotation index (`pp-browser.3` → `pp-browser`). */
+/** The family a log file belongs to: its directory and stem without a rotation index (`pp.3` → `pp`). */
 std::string FamilyOf(const std::string& name) {
   const fs::path p(name);
   std::string stem = p.stem().string();

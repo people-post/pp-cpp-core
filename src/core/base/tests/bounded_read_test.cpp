@@ -8,7 +8,7 @@
 namespace pp::core {
 namespace {
 
-// PB-063: a file at the cap is read whole; one byte more is refused, not loaded.
+// A file at the cap is read whole; one byte more is refused, not loaded.
 TEST(BoundedReadTest, AFileAtTheCapIsReadAndOneByteMoreIsRefused) {
   const std::string at_cap(200 * 1024, 'x');
   std::istringstream fits(at_cap);

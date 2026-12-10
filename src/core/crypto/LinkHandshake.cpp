@@ -20,7 +20,10 @@ namespace pp::core {
 
 namespace {
 
-/** Hash tags and KDF labels, not signing domains (SIGNED_EXTENSIONS § Signed bytes): they keep their `-vN`. */
+/**
+ * Hash tags and KDF labels, not signing domains (SignedBytes.h): they keep their `-vN`. Frozen wire values (released
+ * apps derive the same keys): they keep their historical text (an app's former name); never change them.
+ */
 constexpr char kCodeTag[] = "pp-browser-link-code-v1";
 constexpr char kReplyAadTag[] = "pp-browser-link-reply-v1";
 constexpr char kReplyHkdfSalt[] = "pp-browser-link-v1";

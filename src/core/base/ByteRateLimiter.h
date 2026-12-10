@@ -6,7 +6,7 @@
 namespace pp::core {
 
 /**
- * Simple token-bucket for media ↑/↓ budgets (N019 / V032).
+ * Simple token-bucket for media ↑/↓ budgets.
  * rate_bps ≤ 0 means unbounded (always allow).
  */
 class ByteRateLimiter {

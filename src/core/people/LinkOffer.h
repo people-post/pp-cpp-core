@@ -15,11 +15,11 @@
 namespace pp::core {
 
 /**
- * The new device's side of the link handshake while it waits (multi-device M027): its one-time KEM key, held in memory
- * only — never written, never sent — until the reply opened and the account came over (Forget), the person left the
- * link page (Forget), or its 15 minutes passed (wiped on the next call). A new offer replaces the one before. The 15
- * minutes are counted on the monotonic clock (util::MonotonicNowMs: it never jumps when the wall clock is set, and counts
- * time asleep); the `now_ms` the methods take is the wall clock, for the times shown and the reply's. Thread-safe.
+ * The new device's side of the link handshake while it waits: its one-time KEM key, held in memory only — never
+ * written, never sent — until the reply opened and the account came over (Forget), the person left the link page
+ * (Forget), or its 15 minutes passed (wiped on the next call). A new offer replaces the one before. The 15 minutes are
+ * counted on the monotonic clock (util::MonotonicNowMs: it never jumps when the wall clock is set, and counts time
+ * asleep); the `now_ms` the methods take is the wall clock, for the times shown and the reply's. Thread-safe.
  */
 class LinkOffer {
 public:

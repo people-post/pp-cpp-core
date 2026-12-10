@@ -15,10 +15,9 @@
 namespace pp::core {
 
 /**
- * An account's binding of its KEM public key, v2 (docs/contracts/ACCOUNT_CARD.md § KEM binding; release-compatibility
- * SIGNED_FORMATS § 2.3): the account signs, with its ML-DSA key, its typed signing key and the typed KEM key it binds.
- * A peer takes a KEM key for an account only from a binding that account made, so whoever carries it (the relay
- * directory, a mesh directory row, a contact card) cannot substitute one.
+ * An account's binding of its KEM public key, v2: the account signs, with its ML-DSA key, its typed signing key and the
+ * typed KEM key it binds. A peer takes a KEM key for an account only from a binding that account made, so whoever
+ * carries it (the relay directory, a mesh directory row, a contact card) cannot substitute one.
  *
  *   signed: "pp-browser:kem-binding" 00 ‖ u8 2 ‖ LenBytes signing key (typed) ‖ LenBytes KEM key (typed) ‖ ext area
  *   blob:   u8 2 ‖ ext area ‖ LenBytes signature (typed)
@@ -27,6 +26,8 @@ namespace pp::core {
  * standard base64, so its version is the blob's first byte rather than a JSON field of each carrier. The blob keeps its
  * area as received: a binding with unknown non-critical entries is passed on as it came.
  */
+// Frozen wire values: released peers verify these exact bytes, so they keep their historical text (an app's former
+// name); never change them.
 inline constexpr char kKemBindingDomain[] = "pp-browser:kem-binding";
 /** Release 1's version: the floor and the only one read. */
 inline constexpr uint8_t kKemBindingVersion = 2;
@@ -53,10 +54,10 @@ Roe<std::string> SignKemBindingB64(const std::string& typed_signing_public_key_b
                                    const pp::ExtArea& ext = {});
 
 /**
- * Steps 1–5 of the receiver's order for a binding (SIGNED_EXTENSIONS § The receiver's order): the blob's version (1 or
- * none: Older; 3 and up: NeedsUpdate), its area and signature (Malformed), the three typed blobs (an unknown id:
- * NeedsUpdate), the signature over the rebuilt bytes (Forged), the area's critical entries (NeedsUpdate). Who signed it
- * is the caller's step 6 (`VerifyKemBinding`).
+ * Steps 1–5 of the receiver's order for a binding (SignedReceive.h): the blob's version (1 or none: Older; 3 and up:
+ * NeedsUpdate), its area and signature (Malformed), the three typed blobs (an unknown id: NeedsUpdate), the signature
+ * over the rebuilt bytes (Forged), the area's critical entries (NeedsUpdate). Who signed it is the caller's step 6
+ * (`VerifyKemBinding`).
  */
 SignedReceipt ReceiveKemBinding(const std::string& typed_signing_public_key_b64,
                                 const std::string& typed_kem_public_key_b64, const std::string& binding_b64);

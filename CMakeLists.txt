@@ -1,4 +1,4 @@
-# pp-cpp-core (people-post, capability-repos CR027): the capabilities every app builds on — base, product, people, payment,
+# pp-cpp-core (people-post): the capabilities every app builds on — base, product, people, payment,
 # net — with their gate, tests and contracts. An app adds the folders it picks (capabilities/<name>) and this cmake/
 # to its module path; this root builds them on their own, for this repo's CI:
 #
@@ -29,7 +29,7 @@ if(CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
 endif()
 
 if(MSVC)
-  # As pp-browser's root: the default (/MD) CRT for every library, no windows.h min/max macros, Windows 7+, and
+  # As an app's root: the default (/MD) CRT for every library, no windows.h min/max macros, Windows 7+, and
   # UTF-8 sources (without /utf-8, MSVC on a non-English Windows reads them in the local code page: C4819).
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" CACHE STRING "MSVC runtime library" FORCE)
   add_compile_definitions(NOMINMAX _WIN32_WINNT=0x0601)

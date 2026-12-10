@@ -225,9 +225,9 @@ Roe<RegistrationResult> MockRegistrationClient::FinishRegistration(
     const SignedRelayCommand& /*signed_finish*/, const std::string& /*kem_public_key_b64*/,
     const std::string& /*kem_binding_b64*/, const std::string& /*peer_id*/,
     const std::vector<std::string>& /*multiaddrs*/, const RegistrationPublishOpts& publish) {
-  // The relay names the inbox by the Account ID of the key that registered (MR001).
+  // The relay names the inbox by the Account ID of the key that registered.
   std::string account_id;
-  // The key is typed (SIGNED_FORMATS § 2.8); the Account ID hashes the raw key.
+  // The key is typed; the Account ID hashes the raw key.
   if (const TypedRead key = ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, public_key_b64, "public_key");
       key.ok()) {
     account_id = AccountIdFromMlDsaPublicKey(key.raw).valueOr("");

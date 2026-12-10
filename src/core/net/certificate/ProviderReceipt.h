@@ -24,11 +24,11 @@
 namespace pp::core {
 
 /**
- * The provider receipt (pp-specs contracts/relay/PROVIDER_RECEIPT.md; node-services NS016, profile-model PM014): an
- * account registers once per provider, and the registrar answers a short-lived record, signed with the provider's
- * authority, that every service of the provider checks in-process. Account-level and not a bearer credential: the
- * request is the account's (or a device on its card's) own signed call, and the receipt says the provider admits it.
- * A signed revoke record ends an account's receipts at every service at once.
+ * The provider receipt (pp-specs contracts/relay/PROVIDER_RECEIPT.md; node-services NS016): an account registers once
+ * per provider, and the registrar answers a short-lived record, signed with the provider's authority, that every
+ * service of the provider checks in-process. Account-level and not a bearer credential: the request is the account's
+ * (or a device on its card's) own signed call, and the receipt says the provider admits it. A signed revoke record ends
+ * an account's receipts at every service at once.
  *
  *   signed = "pp-browser:provider-receipt" 00 ‖ u8 1 ‖ LenUtf8 provider ‖ u8 signer ‖ [signer 2: 32 bytes relay id]
  *            ‖ LenUtf8 account_id ‖ u8 n ‖ n × LenUtf8 service ‖ 16 bytes receipt_id ‖ i64 issued_at
@@ -37,13 +37,16 @@ namespace pp::core {
  *            ‖ LenUtf8 account_id ‖ i64 revoked_at ‖ ext area
  *
  * `signer` 1 is the provider's own key (an account provider's account key, whose hash is its id); 2 a relay the
- * provider owns both ways (lib/net/certificate/RelayOwnership.h), whose highest-sequence certificate (unexpired; never
+ * provider owns both ways (core/net/certificate/RelayOwnership.h), whose highest-sequence certificate (unexpired; never
  * a lower one) certifies the signing key that signed.
  * `n` 0 is every service; else 1 to 16 names of 1 to 32 bytes of `[a-z0-9-]`, strictly ascending. Integers big endian,
  * lengths u64 (the pp binary wire profile). Pure: no I/O, the clock is the caller's `now_ms`.
  */
 
-/** The outside version (`receipt_version`, `revoke_version`) and the byte after the domain. */
+/**
+ * The outside version (`receipt_version`, `revoke_version`) and the byte after the domain. The domains are frozen wire
+ * values released peers verify: they keep their historical text (an app's former name); never change them.
+ */
 inline constexpr uint8_t kProviderReceiptVersion = 1;
 inline constexpr char kProviderReceiptDomain[] = "pp-browser:provider-receipt";
 inline constexpr char kProviderReceiptRevokeDomain[] = "pp-browser:provider-receipt-revoke";
@@ -64,7 +67,7 @@ inline constexpr size_t kMaxReceiptServiceNameBytes = 32;
 
 /** `services` for every service of the provider (`n = 0`). */
 inline constexpr char kReceiptAllServices[] = "all";
-/** The service names of the contract's table: the relay protocol, the LLM gateway, a pp-node-plus egress. */
+/** The service names of the contract's table: the relay protocol, the LLM gateway, a serving node's egress. */
 inline constexpr char kReceiptServiceRelay[] = "relay";
 inline constexpr char kReceiptServiceLlm[] = "llm";
 inline constexpr char kReceiptServiceEgress[] = "egress";
@@ -170,7 +173,7 @@ struct ProviderReceiptCheck {
 
 /** The provider's authority as a service holds it (§ Who signs): what resolves a receipt's or a revoke's signer. */
 struct ProviderAuthority {
-  /** This service's provider: a receipt naming another is refused (a pp-node-plus: its certificate's `owner`). */
+  /** This service's provider: a receipt naming another is refused (a serving node: its certificate's `owner`). */
   std::string provider;
   /** The provider's own signing key, typed, standard base64 (its card's or its configuration's). Empty: not held. */
   std::string signing_key_b64;
@@ -267,7 +270,7 @@ ProviderReceiptCheck ReceiveProviderReceiptRevoke(const Object& json, const Prov
 bool KeepProviderReceiptRevoke(std::vector<ProviderReceiptRevoke>& held, const ProviderReceiptRevoke& revoke,
                                int64_t now_ms);
 
-// Issuing: the registrar (pp-node), the tests and the vectors.
+// Issuing: the registrar (a serving node), the tests and the vectors.
 
 /** What a registrar admits an account to. */
 struct ProviderReceiptTerms {

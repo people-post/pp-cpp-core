@@ -75,9 +75,9 @@ void BackgroundSyncScheduler::RunScheduledSync(bool force) {
     return;
   }
   if (!force) {
-    // In the background a phone is reached by push only (P010): no poll of its own, even inside a
+    // In the background a phone is reached by push only: no poll of its own, even inside a
     // wake window (the wake's own sync fetched the inbox) — unless a live session is on (a call: its
-    // signaling may come through the relay) or it stays connected (P011).
+    // signaling may come through the relay) or it stays connected.
     const bool foreground = AppLifecycle::IsForeground();
     const bool live = AppLifecycle::LiveSessionOn();
     if (!foreground && !live && !AppLifecycle::StaysConnected()) {

@@ -4,7 +4,7 @@
 
 #include <string>
 
-// PB-038: the upload URL may come from a cached server document; only an https URL is taken from it,
+// The upload URL may come from a cached server document; only an https URL is taken from it,
 // anything else falls back to the relay base.
 TEST(CrashReportEnvelopeTest, UploadUrlOverrideMustBeHttps) {
   EXPECT_EQ(pp::core::ResolveCrashReportUploadUrl("https://relay.example/", "https://crash.example/v1/reports"),
@@ -16,11 +16,11 @@ TEST(CrashReportEnvelopeTest, UploadUrlOverrideMustBeHttps) {
   EXPECT_EQ(pp::core::ResolveCrashReportUploadUrl("", "http://crash.example/v1/reports"), "");
 }
 
-// PB-038: the sample sent with a report holds the crash metadata and frames only. Breadcrumbs are
+// The sample sent with a report holds the crash metadata and frames only. Breadcrumbs are
 // recent log lines and may carry ids and addresses; only their logger tags leave the device.
 TEST(CrashReportEnvelopeTest, SampleStopsBeforeBreadcrumbs) {
   const std::string dump =
-      "product=pp-browser\nversion=1.0\nos=macos\nreason=SIGSEGV\n"
+      "product=pp\nversion=1.0\nos=macos\nreason=SIGSEGV\n"
       "0x7fff1234abcd\n"
       "--- breadcrumbs ---\n"
       "[E] MeshLink: peer=QmSecretPeerId addr=/ip4/203.0.113.9\n"
@@ -36,10 +36,10 @@ TEST(CrashReportEnvelopeTest, SampleStopsBeforeBreadcrumbs) {
   EXPECT_EQ(env.breadcrumb_tags[0], "MeshLink");
 }
 
-// release-compatibility "A build says what it is": the dump's commit and tag reach the envelope, outside the
+// A build says what it is: the dump's commit and tag reach the envelope, outside the
 // fingerprint (one crash in two builds of a version clusters together); a dump without them sends neither.
 TEST(CrashReportEnvelopeTest, CarriesTheBuildsCommitAndTag) {
-  const std::string head = "product=pp-browser\nversion=1.0.0\n";
+  const std::string head = "product=pp\nversion=1.0.0\n";
   const std::string tail = "os=ios\nreason=signal 11\n0x7fff1234abcd\n--- breadcrumbs ---\n";
   const auto env = pp::core::BuildCrashReportEnvelope(head + "commit=a1b2c3d4\ntag=v1.0.0-rc.3\n" + tail);
   EXPECT_EQ(env.version, "1.0.0");

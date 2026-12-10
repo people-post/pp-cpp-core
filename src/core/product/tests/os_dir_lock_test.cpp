@@ -17,10 +17,10 @@ std::filesystem::path FreshDir() {
 
 } // namespace
 
-// projects/node-relay NR001: one data folder, one process at a time.
+// One data folder, one process at a time.
 TEST(OsDirLockTest, ASecondHolderIsRefusedUntilTheFirstLetsGo) {
   const auto dir = FreshDir();
-  const std::string file = (dir / "pp-node.lock").string();
+  const std::string file = (dir / "data.lock").string();
   {
     auto first = pp::core::os::OsDirLock::Acquire(file);
     ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
@@ -34,7 +34,7 @@ TEST(OsDirLockTest, ASecondHolderIsRefusedUntilTheFirstLetsGo) {
 }
 
 TEST(OsDirLockTest, AMissingFolderIsAnErrorNotAHold) {
-  auto lock = pp::core::os::OsDirLock::Acquire((FreshDir() / "no-such-dir" / "pp-node.lock").string());
+  auto lock = pp::core::os::OsDirLock::Acquire((FreshDir() / "no-such-dir" / "data.lock").string());
   ASSERT_FALSE(static_cast<bool>(lock));
   EXPECT_EQ(lock.error().message.find(pp::core::os::OsDirLock::kHeldElsewhere), std::string::npos);
 }

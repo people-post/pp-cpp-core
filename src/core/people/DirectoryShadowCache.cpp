@@ -85,7 +85,7 @@ void DirectoryShadowCache::Put(const mesh::DirectoryHit& hit) {
 
 void DirectoryShadowCache::EnsureLookup(const std::string& identity) {
   if (!IsAccountIdentityValue(identity)) {
-    return; // the directory is keyed by Account ID only (multi-relay MR001)
+    return; // the directory is keyed by Account ID only
   }
   {
     std::lock_guard lock(mutex_);
