@@ -32,14 +32,14 @@ BackendNetwork CustomNetwork(const BuildKind kind) {
   return kind == BuildKind::Tester ? BackendNetwork::TestCustom : BackendNetwork::Main;
 }
 
-/** Every service of one operator under one origin, the way the built-in backends and PP_BROWSER_ORIGIN have them. */
+/** Every service of one operator under one origin, the way the built-in backends and PP_ORIGIN have them. */
 BackendTable UnderOneOrigin(const std::string& origin, const std::string& relay_id) {
   BackendTable table;
   if (origin.empty()) {
     return table;
   }
-  const std::string relay = BriefRelayBaseUrlFor(origin);
-  const std::string llm = BriefLlmBaseUrlFor(origin);
+  const std::string relay = BackendRelayBaseUrlFor(origin);
+  const std::string llm = BackendLlmBaseUrlFor(origin);
   table.org_relay_url = relay;
   table.org_relay_id = relay_id;
   table.registration_url = relay;
@@ -49,7 +49,7 @@ BackendTable UnderOneOrigin(const std::string& origin, const std::string& relay_
   table.client_compat_url = relay;
   table.llm_gateway_url = llm;
   table.llm_token_url = llm;
-  table.promoted_mcp_url = BriefMcpUrlFor(origin);
+  table.promoted_mcp_url = BackendMcpUrlFor(origin);
   table.crash_intake_url = relay;
   table.mesh_nodes_url = relay;
   return table;
@@ -74,7 +74,7 @@ BackendTable BuiltInBackendTable(const BackendEnv env, const CompiledOrigins& co
   if (env == BackendEnv::Custom) {
     return CustomBackendTable({}, compiled.kind);
   }
-  const std::string origin = ResolveBriefOrigin(false, nullptr, env, compiled);
+  const std::string origin = ResolveBackendOrigin(false, nullptr, env, compiled);
   const OrgRelayIdentity identity = ResolveOrgRelayIdentity(false, nullptr, env, compiled);
   BackendTable table = UnderOneOrigin(origin, identity.relay_id);
   const BackendEnv resolved = CompiledBackendFor(env, compiled);

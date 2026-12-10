@@ -17,7 +17,7 @@ public:
   virtual ~ILocalAccount() = default;
 
   virtual Roe<std::string> GetAccountId() const = 0;
-  /** The least (minor units) an invite from someone not yet open with us must offer (P001); 0: free. */
+  /** The least (minor units) an invite from someone not yet open with us must offer; 0: free. */
   virtual Roe<int64_t> InitiationFloor() const = 0;
 };
 

@@ -412,7 +412,7 @@ Roe<std::string> RelayPins::AudienceAsking(const std::string& origin, const bool
     return *asked.error;
   }
   if (!FirstUse(key)) {
-    return NotExpectedError(key); // MR008: only an address names a relay's id
+    return NotExpectedError(key); // only an address names a relay's id
   }
   if (within_backoff && !MayFetch(key)) {
     return LaterError(key);

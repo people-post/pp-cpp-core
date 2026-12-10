@@ -20,10 +20,10 @@
 namespace pp::core {
 
 /**
- * Who owns a relay (pp-specs contracts/relay/NODE_RELAY_RECORDS.md § Ownership; node-relay NR011), proven both ways:
- * the account's card lists the relay id in its `owned_relays` entry (lib/people/OwnedRelays.h), and the relay's
- * certificate (either version) names the account in its non-critical `owner` entry. The operator set signs the
- * certificate and the owner's account its card, so neither half alone makes an owner.
+ * Who owns a relay (pp-specs contracts/relay/NODE_RELAY_RECORDS.md § Ownership), proven both ways: the account's card
+ * lists the relay id in its `owned_relays` entry (core/people/OwnedRelays.h), and the relay's certificate (either
+ * version) names the account in its non-critical `owner` entry. The operator set signs the certificate and the owner's
+ * account its card, so neither half alone makes an owner.
  *
  *   owner (0x0004, certificate)   value = LenUtf8 provider id (`account:…`; an organisation's id later)
  *   authority (0x0005)            reserved for an organisation's chain of authority, defined with organisation

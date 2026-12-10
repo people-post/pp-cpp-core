@@ -15,7 +15,7 @@
 namespace pp::core {
 namespace {
 
-/** A typed ML-DSA-65 key of one fill byte (SIGNED_FORMATS § 1.3: the algorithm id, then the key). */
+/** A typed ML-DSA-65 key of one fill byte (the algorithm id, then the key). */
 std::string VectorMlDsaPublicKeyB64(uint8_t fill = 0x42) {
   return Base64Encode(TypedSigningPublicKey(std::vector<uint8_t>(kMlDsa65PublicKeyBytes, fill)).value());
 }
@@ -25,16 +25,16 @@ std::string VectorKemPublicKeyB64(uint8_t fill = 0x43) {
   return Base64Encode(TypedKemPublicKey(std::vector<uint8_t>(kHybridKemPublicKeyBytes, fill)).value());
 }
 
-// The relay the commands are for (multi-relay MR007): the PeerId of 1952 bytes of 0x42 (MESH_IDENTITY's fixture).
+// The relay the commands are for: the PeerId of 1952 bytes of 0x42.
 constexpr const char kAudience[] = "QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBvP";
-// The Account ID of the same key (M002's golden).
+// The Account ID of the same key.
 constexpr const char kAccount[] = "account:GfmolD8fsSJ4FcK1d_6wOhTbZaVr0_ELv9iiZG0_Idk";
 
 } // namespace
 
-// MR007-AUD, SIGNED_FORMATS § 2.8: register's bytes name the relay right after the version (4), then the challenge
-// and the account's typed keys as LenBytes, the timestamp and the extension area; no `signature_alg` byte (the full set,
-// every domain against two relays, is relay_sign_vectors.json).
+// Register's bytes name the relay right after the version (4), then the challenge and the account's typed keys as
+// LenBytes, the timestamp and the extension area; no `signature_alg` byte (the full set, every domain against two
+// relays, is relay_sign_vectors.json).
 TEST(RegistrationSignPayloadTest, BuildRegistrationSignBytesNamesTheRelayAndBindsKemKey) {
   const auto bytes =
       BuildRegistrationSignBytes(kAudience, "ch-1", VectorMlDsaPublicKeyB64(), VectorKemPublicKeyB64(), 1700000000001);
@@ -61,8 +61,7 @@ TEST(RegistrationSignPayloadTest, BuildRegistrationSignBytesNamesTheRelayAndBind
                                               1700000000001));
 }
 
-// SIGNED_FORMATS § 1.3: the keys are typed blobs; a bare key, or one of an algorithm this build does not write, builds
-// nothing.
+// The keys are typed blobs; a bare key, or one of an algorithm this build does not write, builds nothing.
 TEST(RegistrationSignPayloadTest, RegistrationTakesTypedKeysOnly) {
   const std::string bare = Base64Encode(std::vector<uint8_t>(kMlDsa65PublicKeyBytes, 0x42));
   EXPECT_TRUE(BuildRegistrationSignBytes(kAudience, "ch-1", bare, VectorKemPublicKeyB64(), 1).empty());
@@ -74,7 +73,7 @@ TEST(RegistrationSignPayloadTest, RegistrationTakesTypedKeysOnly) {
                   .empty());
 }
 
-// The extension area is the last field, signed (SIGNED_FORMATS § 1.2).
+// The extension area is the last field, signed.
 TEST(RegistrationSignPayloadTest, TheExtensionAreaIsTheLastFieldSigned) {
   const pp::ExtArea ext = pp::ExtArea::FromEntries({{.type = 0x0042, .value = {0xca, 0xfe}}}).value();
   const auto plain = BuildProfileUpdateSignBytes(kAudience, kAccount, "alice", 1700000000003);
@@ -102,7 +101,7 @@ TEST(RegistrationSignPayloadTest, TheAudienceIsSigned) {
             BuildProfileUpdateSignBytes("QmeKYz9h9AozszFqAkRzwxx4xGheEMYRVrLHuh7EMG7Bie", kAccount, "alice", 1));
 }
 
-// MR007-SCOPE: a revoke names the registration it removes.
+// A revoke names the registration it removes.
 TEST(RegistrationSignPayloadTest, BuildAccountRevokeSignBytesNamesTheRegistration) {
   const auto bytes = BuildAccountRevokeSignBytes(kAudience, kAccount, "reg-1", 1700000000005);
   ASSERT_FALSE(bytes.empty());
@@ -172,8 +171,8 @@ TEST(RegistrationSignPayloadTest, HeartbeatSignBytesBindEveryField) {
   EXPECT_NE(base, BuildRelayHeartbeatSignBytes(kAudience, "account:u1", "p1", "active", 2));
 }
 
-// Push devices register per relay by Account ID, under the relay API's sign version 4 (MR007, SIGNED_FORMATS § 2.8);
-// an unregister names the binding it removes (MR007-SCOPE).
+// Push devices register per relay by Account ID, under the relay API's sign version 4; an unregister names the binding
+// it removes.
 TEST(RegistrationSignPayloadTest, BuildRelayApiDeviceSignBytesAreVersion4) {
   EXPECT_EQ(
       BytesToHex(BuildRelayApiDeviceRegisterSignBytes(kAudience, kAccount, "android", "dev-1", "tok-1", 1700000000009)),

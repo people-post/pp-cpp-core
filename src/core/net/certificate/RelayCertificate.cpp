@@ -285,7 +285,7 @@ RelayCertificateCheck Refused(const RelayCertificateVerdict verdict, std::string
   return RelayCertificateCheck{.verdict = verdict, .certificate = std::nullopt, .detail = std::move(detail)};
 }
 
-/** § 3.2's rules on a verified certificate (step 6). */
+/** The body's rules (sequence, origins, keys, expiry) on a verified certificate (step 6). */
 RelayCertificateCheck CheckSemantics(RelayCertificate certificate, const int64_t now_ms) {
   const RelayCertificateBody& body = certificate.body;
   if (body.sequence < 1) {

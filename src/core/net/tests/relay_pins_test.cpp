@@ -20,13 +20,12 @@
 namespace pp::core {
 namespace {
 
-// RC020-RELAY (release-compatibility SIGNED_FORMATS § 3.4; docs/contracts/SERVICE_ENDPOINTS.md § Relay identity,
-// § Pins; DATA_LAYOUT.md `relay_pins.json`): a relay address is its origin and its relay id; the relay id of a relay
-// of ours is expected from its address (a relay link, the build, the config, our own card on a linked device), never
-// from the relay's own answer but where first use is allowed; what the relay proves is its certificate, signed by its
-// operator set: the highest valid one is kept per relay id and never a lower one, its transport key's PeerId is the
-// audience, and it must list the origin it was asked at. A relay serving another relay's certificate, none valid, or
-// one not listing it is not used until it proves its address again.
+// The relay pins (`relay_pins.json`): a relay address is its origin and its relay id; the relay id of a relay of ours
+// is expected from its address (a relay link, the build, the config, our own card on a linked device), never from the
+// relay's own answer but where first use is allowed; what the relay proves is its certificate, signed by its operator
+// set: the highest valid one is kept per relay id and never a lower one, its transport key's PeerId is the audience,
+// and it must list the origin it was asked at. A relay serving another relay's certificate, none valid, or one not
+// listing it is not used until it proves its address again.
 
 constexpr const char kA[] = "https://a.example/api/relay";
 constexpr const char kB[] = "https://b.example/api/relay";
@@ -151,7 +150,7 @@ TEST_F(RelayPinsTest, AnExpectedRelayIsSignedForTheTransportPeerIdItsCertificate
   EXPECT_FALSE(pins_->Expect(kA, RelayId{})) << "only a relay id is expected";
 }
 
-// The review's attack (MR008 problem): without an expectation an origin's own answer is never taken (no first come).
+// The review's attack: without an expectation an origin's own answer is never taken (no first come).
 TEST_F(RelayPinsTest, AnOriginNoAddressNamesIsNeverLearnedFromItsAnswer) {
   Serve(kA, RelayA(), 1, kTransport1);
   auto refused = pins_->AudienceFor(kA)->PeerId();
@@ -162,8 +161,8 @@ TEST_F(RelayPinsTest, AnOriginNoAddressNamesIsNeverLearnedFromItsAnswer) {
   EXPECT_FALSE(pins_->PinFor(kA));
 }
 
-// § 3.4 step 4: a relay serving a certificate of another relay id, none valid, or one not listing its origin does not
-// match its address: not used, never accepted, until it proves its address again.
+// A relay serving a certificate of another relay id, none valid, or one not listing its origin does not match its
+// address: not used, never accepted, until it proves its address again.
 TEST_F(RelayPinsTest, AnOriginNotProvingItsAddressIsNotUsedUntilItDoes) {
   ASSERT_TRUE(pins_->Expect(kA, RelayA().Id()));
   Serve(kA, RelayB(), 1, kTransport2); // another relay sits at the origin
@@ -199,8 +198,8 @@ TEST_F(RelayPinsTest, AnOriginNotProvingItsAddressIsNotUsedUntilItDoes) {
   EXPECT_EQ(pins_->AudienceFor(kA)->PeerId().valueOr(""), TestRelay::PeerIdOf(kTransport1));
 }
 
-// § 3.2: per relay id the highest certificate seen is kept, from any channel; a lower one is never accepted, and
-// another certificate at the sequence held is refused (the first stays).
+// Per relay id the highest certificate seen is kept, from any channel; a lower one is never accepted, and another
+// certificate at the sequence held is refused (the first stays).
 TEST_F(RelayPinsTest, TheHighestCertificateIsKeptAndALowerOneNeverAccepted) {
   ASSERT_TRUE(pins_->Expect(kA, RelayA().Id()));
   const std::string one = RelayA().Certificate(1, {kA}, kTransport1);
@@ -233,7 +232,7 @@ TEST_F(RelayPinsTest, EachRelayIsCheckedOncePerRunAndAgainWhileItDidNotAnswer) {
   EXPECT_FALSE(pins_->AudienceFor(kB)->PeerId()) << "no certificate of B held: nothing is signed for it";
 }
 
-// § 3.4 step 4: `401 wrong_audience` asks again (at most once per relay per 5 min) and adopts a higher certificate.
+// `401 wrong_audience` asks again (at most once per relay per 5 min) and adopts a higher certificate.
 TEST_F(RelayPinsTest, WrongAudienceAdoptsAHigherCertificateAndAsksAtMostEveryFiveMinutes) {
   ASSERT_TRUE(pins_->Expect(kA, RelayA().Id()));
   Serve(kA, RelayA(), 1, kTransport1);
@@ -284,7 +283,7 @@ TEST_F(RelayPinsTest, AddChecksTheCertificateAgainstTheLink) {
       << "a server that does not say which relay it is";
 }
 
-// MR008 item 4: a developer build's bare origin (and the org's in a build that names no relay id) on first use only.
+// A developer build's bare origin (and the org's in a build that names no relay id) on first use only.
 TEST_F(RelayPinsTest, FirstUseOnlyWhereItIsAllowed) {
   Serve(kA, RelayA(), 1, kTransport1);
   Serve(kB, RelayB(), 1, kTransport2);
@@ -321,8 +320,8 @@ TEST_F(RelayPinsTest, AFirstUseThatFailsPinsNothingAndIsAskedAgainAfterAShortBac
   EXPECT_EQ(audience->PeerId().valueOr(""), TestRelay::PeerIdOf(kTransport1));
 }
 
-// § 3.4 step 5: a contact's relay is checked too: its certificate proves the PeerId; cached under its relay id, it
-// never makes the relay ours.
+// A contact's relay is checked too: its certificate proves the PeerId; cached under its relay id, it never makes the
+// relay ours.
 TEST_F(RelayPinsTest, AContactsRelayIsSignedForWhatItsCertificateProvesAndWritesNoPin) {
   Serve(kB, RelayB(), 1, kTransport2);
   auto audience = pins_->ContactAudience(kB, RelayB().Id());
@@ -385,7 +384,7 @@ TEST_F(RelayPinsTest, UpgradeRequiredGoesToTheOwnerEachTime) {
   EXPECT_TRUE(fetched_.empty()) << "its identity is not asked again";
 }
 
-// U11: a relay older than this app goes to its own owner hook, never to "this app is too old".
+// A relay older than this app goes to its own owner hook, never to "this app is too old".
 TEST_F(RelayPinsTest, ARelayOlderThanThisAppGoesToItsOwnHook) {
   std::vector<std::string> outdated;
   pins_->SetOnRelayOutdated([&outdated](const std::string& origin) { outdated.push_back(origin); });
@@ -469,7 +468,7 @@ TEST(RelayPinStoreTest, CertificatesOfRelaysNoPinNamesGoFirstWhenFull) {
 }
 
 TEST(RelayPinStoreTest, AnotherSchemaOrNotJsonIsRefusedAndReadAsEmpty) {
-  EXPECT_FALSE(RelayPinsFromJson(R"({"schema_version":2,"pins":[]})")) << "MR008's PeerId pins: not read";
+  EXPECT_FALSE(RelayPinsFromJson(R"({"schema_version":2,"pins":[]})")) << "the older PeerId pins: not read";
   EXPECT_FALSE(RelayPinsFromJson(R"({"schema_version":3,"pins":[]})")) << "no certificates list";
   EXPECT_FALSE(RelayPinsFromJson("not json"));
   const test::TestRelay& relay = RelayA();

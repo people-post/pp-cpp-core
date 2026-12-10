@@ -1,4 +1,4 @@
-#include "core/net/BriefGuestLlmClient.h"
+#include "core/net/BackendGuestLlmClient.h"
 #include "core/tls/RelayClientHeader.h"
 #include "core/types/Localized.h"
 
@@ -20,17 +20,17 @@ std::string TrimTrailingSlashes(std::string url) {
 
 } // namespace
 
-std::string ResolveBriefLlmApiKey(const std::string& registered_key, const std::string& guest_key) {
+std::string ResolveBackendLlmApiKey(const std::string& registered_key, const std::string& guest_key) {
   if (!registered_key.empty()) {
     return registered_key;
   }
   return guest_key;
 }
 
-Roe<BriefGuestLlmMintResult> MintBriefGuestLlmKey(const std::string& llm_base_url, const std::string& install_id) {
+Roe<BackendGuestLlmMintResult> MintBackendGuestLlmKey(const std::string& llm_base_url, const std::string& install_id) {
   const std::string base = TrimTrailingSlashes(llm_base_url);
   if (base.empty()) {
-    return AppError::Internal("Brief LLM base URL is empty");
+    return AppError::Internal("Backend LLM base URL is empty");
   }
   const std::string url = base + "/guest/start";
 
@@ -68,7 +68,7 @@ Roe<BriefGuestLlmMintResult> MintBriefGuestLlmKey(const std::string& llm_base_ur
   if (!key || key->empty()) {
     return AppError::Network(Err::Network::HttpError, "Guest LLM mint missing llm_api_key");
   }
-  BriefGuestLlmMintResult out;
+  BackendGuestLlmMintResult out;
   out.llm_api_key = *key;
   if (auto expires = root->getString("expires_at")) {
     out.expires_at = *expires;

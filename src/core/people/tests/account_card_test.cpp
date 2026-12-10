@@ -1,5 +1,5 @@
-// Account card v5 and the key card (docs/contracts/ACCOUNT_CARD.md; release-compatibility SIGNED_FORMATS § 2.2):
-// their bytes, their bounds and the receiver's order. The frozen vectors are account_card_vectors_test.cpp's.
+// Account card v5 and the key card: their bytes, their bounds and the receiver's order. The frozen vectors are
+// account_card_vectors_test.cpp's.
 
 #include "core/people/AccountCard.h"
 #include "core/people/CardKeys.h"
@@ -66,7 +66,7 @@ pp::ExtArea Entry(const uint16_t type) {
   return pp::ExtArea::FromEntries({{.type = type, .value = {0x01, 0x02, 0x03}}}).value();
 }
 
-// RC020 § 2.2: version 5's bytes, computed independently with a struct script: account key 0x01 ‖ 1952 x 0x42, KEM
+// Version 5's bytes, computed independently with a struct script: account key 0x01 ‖ 1952 x 0x42, KEM
 // 0x01 ‖ 1184 x 0x43, devices (0x01 ‖ 1952 x 0x01, 0x01 ‖ 1184 x 0x02) and (0x01 ‖ 1952 x 0x03, 0x01 ‖ 1184 x 0x04)
 // listed out of PeerId order, nickname "alice", relays relay.example.org (relay id 32 x 0x42) then www.brief.global (32
 // x 0x01) in list order, initiation_floor 250, issued_at 1761235200000, an empty area (and one entry 0x0101 = 010203).
@@ -107,7 +107,7 @@ TEST(AccountCardSignBytesTest, MatchTheGoldenVector) {
 TEST(AccountCardTest, RelaysAndFloorAreSignedAndRoundTrip) {
   const test::TestAccount alice = test::TestAccount::Make();
   AccountCard card = CardOf(alice, test::Devices({"QmPhone"}), kNow);
-  card.relays = Relays({"https://relay.example.org/api/relay", "https://www.brief.global/api/relay"});
+  card.relays = Relays({"https://relay.example.org/api/relay", "https://www.example.net/api/relay"});
   card.initiation_floor = 500;
   card = Signed(alice, card);
   ASSERT_TRUE(VerifyAccountCard(card, kNow));
@@ -184,7 +184,7 @@ TEST(AccountCardTest, AnotherVersionOrAMissingFieldIsRefused) {
   }
 }
 
-// RC020-ORDER (SIGNED_EXTENSIONS § The receiver's order): version, then fields, then algorithm ids, then the
+// The receiver's order: version, then fields, then algorithm ids, then the
 // signature, then critical entries — "update needed" never for an unverified critical entry, never as a forgery.
 TEST(AccountCardTest, TheReceiversOrder) {
   const test::TestAccount alice = test::TestAccount::Make();
@@ -311,7 +311,7 @@ TEST(AccountCardTest, ACardBreakingARelayBoundIsRefusedWhole) {
       Relays({"https://a.example:65536"}),
       Relays({"https://a.example/x", "https://A.example:443/x"}),
       Relays({"https://a.example", "https://a.example/"}),
-      // SIGNED_FORMATS § 2.2: each relay names a relay id, and no two the same one.
+      // Each relay names a relay id, and no two the same one.
       {AccountCardRelay{.origin = "https://a.example"}},
       {test::CardRelay("https://a.example", 0x42), test::CardRelay("https://b.example", 0x42)},
   };
@@ -397,7 +397,7 @@ TEST(PeerCardMergeTest, TheNewestCardIsTheDeviceList) {
   const test::TestAccount alice = test::TestAccount::Make();
   PeerCardRecord known =
       MergeAccountCard(std::nullopt, CardOf(alice, test::Devices({"QmPhone"}), kNow, "alice"), "envelope");
-  // The newer card is the account's list now (M021): the laptop in, the phone gone.
+  // The newer card is the account's list now: the laptop in, the phone gone.
   known = MergeAccountCard(known, CardOf(alice, test::Devices({"QmLaptop"}), kNow + 10, "Alice L."), "device");
   EXPECT_EQ(known.devices, (std::vector<std::string>{test::PeerIdOf("QmLaptop")}));
   EXPECT_EQ(known.nickname, "Alice L.");

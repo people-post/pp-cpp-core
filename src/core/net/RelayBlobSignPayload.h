@@ -8,11 +8,10 @@
 
 namespace pp::core {
 
-// The storage function's signed calls (release-compatibility SIGNED_FORMATS § 2.8): the public CDN's `/v1/cdn/*`
-// (domains `pp-browser:relay-blob-*`; it has no list), `/v1/profile/icon`, and the private blob store's `/v1/blob/*` (domains
-// `pp-browser:relay-file-*`; the domain names predate the routes' and are frozen). Each is
-// `domain ‖ 0x00 ‖ u8 4 ‖ LenUtf8(audience) ‖ fields ‖ ext area`, the fields in the order of
-// docs/contracts/SERVICE_ENDPOINTS.md § The audience. Empty for an empty audience.
+// The storage function's signed calls: the public CDN's `/v1/cdn/*` (domains `pp-browser:relay-blob-*`; it has no
+// list), `/v1/profile/icon`, and the private blob store's `/v1/blob/*` (domains `pp-browser:relay-file-*`; the domain
+// names predate the routes' and are frozen). Each is `domain ‖ 0x00 ‖ u8 4 ‖ LenUtf8(audience) ‖ fields ‖ ext area`,
+// the fields in the order of each builder's parameters. Empty for an empty audience.
 
 /** `/v1/cdn/presign`. */
 std::vector<uint8_t> BuildBlobPresignSignBytes(const std::string& audience, const std::string& account_id,

@@ -14,7 +14,7 @@
 namespace pp::core {
 
 /**
- * Local payment-promise lifecycle helpers (P002).
+ * Local payment-promise lifecycle helpers.
  * Create / accept / outcome / avoid using the unlocked account ML-DSA key.
  * No wire protocol or settlement — durable signed receipts only.
  */
@@ -54,7 +54,7 @@ public:
                                            const std::string& note = {});
 
   /**
-   * Commit a staged receipt from the counterparty (the user's accept, P003). Its signature and
+   * Commit a staged receipt from the counterparty (the user's accept). Its signature and
    * transition are checked again against our current copy (MergeInboundPaymentPromise).
    */
   static Roe<PaymentPromise> CommitInbound(PaymentPromiseStore& store, IAccountSigningAccess& identity,

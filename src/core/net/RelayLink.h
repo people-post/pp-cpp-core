@@ -12,7 +12,7 @@
 namespace pp::core {
 
 /**
- * The node relay link (pp-specs contracts/relay/LINK.md): how a relay with no `https://` address, a pp-node-plus
+ * The node relay link (pp-specs contracts/relay/LINK.md): how a relay with no `https://` address, a node's relay
  * reached over Amp, is handed to someone in a QR code or a chat line. `pp-relay-v1:` and base64url (unpadded) JSON
  * `{peer_id, relay_id, addrs}`; unknown keys ignored. Unsigned: the relay's certificate, asked over Amp, proves
  * `relay_id` and `peer_id` before anything is signed for it.

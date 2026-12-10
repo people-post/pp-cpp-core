@@ -28,10 +28,10 @@ using AccountBytesSigner = std::function<Roe<std::string>(const std::vector<uint
 Object RelayGrantToJson(const RelayGrant& grant);
 
 /**
- * Steps 1–3 of the receiver's order (docs/contracts/SIGNED_EXTENSIONS.md): `grant_version` first (missing or older:
- * refused; newer: `AppError::NewerFormat`, nothing else read), then the fields and the extension area (malformed:
- * refused), then the signature's algorithm id (unknown: NewerFormat). The signature itself is not checked here:
- * `ReceiveRelayGrant` runs the whole order with the recipient's key.
+ * Steps 1–3 of the receiver's order: `grant_version` first (missing or older: refused; newer: `AppError::NewerFormat`,
+ * nothing else read), then the fields and the extension area (malformed: refused), then the signature's algorithm id
+ * (unknown: NewerFormat). The signature itself is not checked here: `ReceiveRelayGrant` runs the whole order with the
+ * recipient's key.
  */
 Roe<RelayGrant> RelayGrantFromJson(const Object& json);
 
@@ -40,11 +40,14 @@ inline constexpr int64_t kRelayGrantRenewBeforeMs = 10LL * 24 * 60 * 60 * 1000;
 /** A grant we hold is attached to a send only while at least this is left of it (the relay's clock may run ahead). */
 inline constexpr int64_t kRelayGrantSendMarginMs = 10LL * 60 * 1000;
 
-/** The grant's signing domain (no `-vN`: the version is the byte after it). */
+/**
+ * The grant's signing domain (no `-vN`: the version is the byte after it). A frozen wire value released peers verify:
+ * it keeps its historical text (an app's former name); never change it.
+ */
 inline constexpr char kRelayGrantDomain[] = "pp-browser:relay-grant";
 
 /**
- * What a grant's signature covers (SIGNED_FORMATS § 2.4; the relay's grant check reads the same bytes):
+ * What a grant's signature covers (the relay's grant check reads the same bytes):
  * `"pp-browser:relay-grant" 00 ‖ u8 2 ‖ LenUtf8 recipient_account_id ‖ LenUtf8 sender_account_id ‖ i64 issued_at ‖
  * i64 expires_at ‖ ext area` (u64 BE lengths, big-endian integers, times in Unix ms; the area is the u64 BE length of
  * the entries, then the entries). The signature itself is not covered.
@@ -59,19 +62,19 @@ Roe<RelayGrant> IssueRelayGrant(const std::string& recipient_account_id, const s
                                 int64_t now_ms, const AccountBytesSigner& sign);
 
 /**
- * Steps 1–5 of the receiver's order for a grant's JSON (docs/contracts/SIGNED_EXTENSIONS.md § The receiver's order):
- * `grant_version`, the fields and area, the algorithm ids of the signature and of `recipient_public_key_b64` (the key
- * as held: IdentityStore, a key card), the signature (by that key, which must hash to the recipient's Account ID), an
- * unknown critical entry. What the relay runs on a send's grant before its terms. `received` is filled when accepted.
+ * Steps 1–5 of the receiver's order for a grant's JSON: `grant_version`, the fields and area, the algorithm ids of the
+ * signature and of `recipient_public_key_b64` (the key as held: IdentityStore, a key card), the signature (by that key,
+ * which must hash to the recipient's Account ID), an unknown critical entry. What the relay runs on a send's grant
+ * before its terms. `received` is filled when accepted.
  */
 SignedReceipt ReadSignedRelayGrant(const Object& json, const std::string& recipient_public_key_b64,
                                    RelayGrant* received);
 
 /**
- * Receive a grant's JSON in the receiver's order (docs/contracts/SIGNED_EXTENSIONS.md § The receiver's order):
- * `grant_version`, the fields and area, the signature's algorithm id, the signature (by `recipient_public_key_b64`,
- * which must be the recipient's account key: it hashes to its Account ID), an unknown critical entry; then the terms:
- * the pair is the one expected, its lifetime is at most kRelayGrantMaxLifetimeMs and it has not expired at `now_ms`.
+ * Receive a grant's JSON in the receiver's order: `grant_version`, the fields and area, the signature's algorithm id,
+ * the signature (by `recipient_public_key_b64`, which must be the recipient's account key: it hashes to its Account
+ * ID), an unknown critical entry; then the terms: the pair is the one expected, its lifetime is at most
+ * kRelayGrantMaxLifetimeMs and it has not expired at `now_ms`.
  *
  * "Update needed" (a newer version, an unknown algorithm, an unknown critical entry) is `AppError::NewerFormat`: the
  * grant is treated as none and its grantor as one that needs a newer app. Any other error is a refusal.

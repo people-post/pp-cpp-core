@@ -23,7 +23,7 @@ std::vector<std::string> EffectiveBootstrapPeers(const MeshConfig& config,
     out.push_back(ma);
   };
 
-  // L1: Brief/Amp directory mesh_node listings (live snapshot or disk cache).
+  // L1: the directory's mesh_node listings, over HTTP or Amp (live snapshot or disk cache).
   for (const mesh::MeshDirectoryNode& node : directory_nodes) {
     if (node.peer_id.empty()) {
       continue;

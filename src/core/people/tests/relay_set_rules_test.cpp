@@ -44,7 +44,7 @@ RelaySetContext Context(const std::vector<mesh::MeshDirectoryNode>& rows, const 
   return MakeRelaySetContext({}, rows, {"/ip4/3.208.41.58/udp/443/adp/2/p2p/" + kSeed}, floor, reputation, now);
 }
 
-// N032 rule 7: one relay per operator before a second of any; an anchor (org seed) is exempt.
+// One relay per operator before a second of any; an anchor (org seed) is exempt.
 TEST(RelaySetRulesTest, ASecondRelayOfAnOperatorIsTriedAfterTheOthers) {
   const auto context = Context(
       {Row("QmA1", "account:a"), Row("QmA2", "account:a"), Row("QmB1", "account:b"), Row(kSeed, "account:org")});
@@ -138,7 +138,7 @@ TEST(RelaySetRulesTest, TheAuditDemotesTheContradictedNodeAndItsOperator) {
 TEST(MeshNodeReputationTest, DemotionsLastDoubleAndSurviveARestart) {
   const auto* info = ::testing::UnitTest::GetInstance();
   const std::string path =
-      (std::filesystem::temp_directory_path() / ("pp_node_reputation_" + std::to_string(info->random_seed()) + ".json"))
+      (std::filesystem::temp_directory_path() / ("pp_core_reputation_" + std::to_string(info->random_seed()) + ".json"))
           .string();
   std::filesystem::remove(path);
   const int64_t t0 = 1'000'000;

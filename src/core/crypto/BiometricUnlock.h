@@ -11,11 +11,11 @@
 namespace pp::core {
 
 /**
- * Face / fingerprint unlock (at-rest A014, DEV/PLAN-pin-gate-redesign.md C): the DEK in two pieces like the grace
- * window, without a clock. `<profile>/biometric.bin` (an EncryptedPayload envelope over the DEK, keyed by K_bio,
- * AAD "biometric|<profile_id>") and the secure-blob entry `<profile_id>/unlock_biometric` (version 1 + K_bio 32
- * bytes) under SecureBlobAccess::kBiometryCurrentSet: reading it shows the system face / finger prompt, and a change
- * of the enrolled faces / fingers makes it unreadable for good (→ Missing). Never the PIN, never the DEK in the clear.
+ * Face / fingerprint unlock: the DEK in two pieces like the grace window, without a clock. `<profile>/biometric.bin`
+ * (an EncryptedPayload envelope over the DEK, keyed by K_bio, AAD "biometric|<profile_id>") and the secure-blob entry
+ * `<profile_id>/unlock_biometric` (version 1 + K_bio 32 bytes) under SecureBlobAccess::kBiometryCurrentSet: reading it
+ * shows the system face / finger prompt, and a change of the enrolled faces / fingers makes it unreadable for good
+ * (→ Missing). Never the PIN, never the DEK in the clear.
  *
  * It does not check the DEK against the vault (nothing on disk can, without the PIN): ProfileSecretsEngine does
  * what it can, and every path that replaces the DEK must Disable().

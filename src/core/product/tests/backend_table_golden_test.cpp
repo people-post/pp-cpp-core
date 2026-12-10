@@ -1,6 +1,6 @@
 // Parity of the built-in backends: what prod / staging / dev resolve to for a build's compiled origins, recorded from
 // the behaviour before the service tables existed (one origin, fixed paths). A built-in table must equal these
-// literals; a change here is a change to what existing installs talk to (profile-model P2, DEV/PLAN D).
+// literals; a change here is a change to what existing installs talk to.
 #include "core/product/BackendTable.h"
 #include "core/product/DeploymentProfile.h"
 
@@ -92,11 +92,11 @@ const Row kRows[] = {
 TEST(BackendTableGoldenTest, TheOneOriginRuleStillGivesTheRecordedUrls) {
   for (const Row& row : kRows) {
     SCOPED_TRACE(row.name);
-    const std::string origin = pp::core::ResolveBriefOrigin(false, nullptr, row.env, *row.compiled);
+    const std::string origin = pp::core::ResolveBackendOrigin(false, nullptr, row.env, *row.compiled);
     EXPECT_EQ(origin, row.golden.origin);
-    EXPECT_EQ(pp::core::BriefLlmBaseUrlFor(origin), row.golden.llm);
-    EXPECT_EQ(pp::core::BriefRelayBaseUrlFor(origin), row.golden.relay);
-    EXPECT_EQ(pp::core::BriefMcpUrlFor(origin), row.golden.mcp);
+    EXPECT_EQ(pp::core::BackendLlmBaseUrlFor(origin), row.golden.llm);
+    EXPECT_EQ(pp::core::BackendRelayBaseUrlFor(origin), row.golden.relay);
+    EXPECT_EQ(pp::core::BackendMcpUrlFor(origin), row.golden.mcp);
     const pp::core::OrgRelayIdentity identity =
         pp::core::ResolveOrgRelayIdentity(false, nullptr, row.env, *row.compiled);
     EXPECT_EQ(identity.relay_id, row.golden.relay_id);
@@ -142,7 +142,7 @@ TEST(BackendTableGoldenTest, BuiltInIdsAndNetworks) {
   EXPECT_STREQ(pp::core::BackendNetworkName(pp::core::BackendNetwork::TestCustom), "test-custom");
 }
 
-// PP_BROWSER_ORIGIN: every service under the one origin, the relay id as PP_BROWSER_RELAY_ID gives it, no certificate.
+// PP_ORIGIN: every service under the one origin, the relay id as PP_RELAY_ID gives it, no certificate.
 TEST(BackendTableGoldenTest, AnOriginTableIsTheOneOriginRule) {
   const pp::core::BackendTable table = pp::core::ResolveBackendTable(
       false, "https://override.example.test//", "relay:override", pp::core::BackendEnv::Prod, kStoreAll, {});
@@ -247,7 +247,7 @@ TEST(BackendTableCustomTest, AServiceRemovedFromACustomTableIsAbsentAndNothingSt
   }
 }
 
-// #742: a relay or registration without a relay id names none, whatever relay id the build compiled.
+// A relay or registration without a relay id names none, whatever relay id the build compiled.
 TEST(BackendTableCustomTest, ACustomRelayOrRegistrationWithoutARelayIdNamesNone) {
   pp::core::CustomServices services = FullCustom();
   services.org_relay_id.clear();
@@ -286,13 +286,13 @@ TEST(BackendTableCustomTest, TheActiveTableCarriesTheLatchedCustomServices) {
   pp::core::LatchActiveBackend(pp::core::BackendEnv::Custom, FullCustom());
   EXPECT_EQ(pp::core::ActiveBackend(), pp::core::BackendEnv::Custom);
   EXPECT_EQ(pp::core::ActiveBackendTable().llm_gateway_url, "https://custom.example.test/api/llm/v1");
-  EXPECT_EQ(pp::core::BriefLlmBaseUrl(), "https://custom.example.test/api/llm/v1");
-  EXPECT_EQ(pp::core::BriefMcpUrl(), "https://custom.example.test/mcp");
-  EXPECT_EQ(pp::core::BriefRelayId(), "relay:custom");
-  EXPECT_TRUE(pp::core::BriefOrigin().empty()) << "a custom backend has no origin of its own";
+  EXPECT_EQ(pp::core::BackendLlmBaseUrl(), "https://custom.example.test/api/llm/v1");
+  EXPECT_EQ(pp::core::BackendMcpUrl(), "https://custom.example.test/mcp");
+  EXPECT_EQ(pp::core::BackendRelayId(), "relay:custom");
+  EXPECT_TRUE(pp::core::BackendOrigin().empty()) << "a custom backend has no origin of its own";
   EXPECT_TRUE(pp::core::DefaultBackendTable().llm_gateway_url.empty()) << "what a config starts from names nothing";
   pp::core::CustomServices other;
   other.llm_gateway_url = "https://later.example.test/api/llm/v1";
   pp::core::LatchActiveBackend(pp::core::BackendEnv::Custom, other);
-  EXPECT_EQ(pp::core::BriefLlmBaseUrl(), "https://custom.example.test/api/llm/v1") << "the first latch wins";
+  EXPECT_EQ(pp::core::BackendLlmBaseUrl(), "https://custom.example.test/api/llm/v1") << "the first latch wins";
 }

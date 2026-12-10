@@ -158,7 +158,7 @@ TEST_F(AccountKeyResolverTest, KeepsACarriedCardOnlyForTheAccountItWasCarriedFor
   EXPECT_TRUE(resolver_->Kem().Resolve(kind_, alice_.account_id));
 }
 
-// D1: our own account's card is our own devices' word (OwnCards: `self`, `sibling`). One carried back by a contact, a
+// Our own account's card is our own devices' word (OwnCards: `self`, `sibling`). One carried back by a contact, a
 // directory or a relay is refused, so it never relabels our record (which profile.db's steps and the device list read).
 TEST_F(AccountKeyResolverTest, OurOwnCardCarriedBackByAnyoneElseIsRefused) {
   directory_.reachable = false;

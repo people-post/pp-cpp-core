@@ -6,7 +6,7 @@ if(TARGET pp_common)
   return()
 endif()
 
-# Shared lib tests are owned by that repo; do not build them inside pp-browser.
+# Shared lib tests are owned by that repo; do not build them here.
 set(PP_COMMON_BUILD_TESTS OFF CACHE BOOL "Build pp-cpp-common tests" FORCE)
 
 pp_pin_make_available(pp-cpp-common)

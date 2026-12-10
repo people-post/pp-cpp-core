@@ -16,8 +16,8 @@
 namespace pp::core {
 namespace {
 
-// My relays (multi-relay R3, MR006; docs/contracts/DATA_LAYOUT.md `our_relays.json`): user data in the profile,
-// seeded once from the deployment's relay and `relay.extra_base_urls`, each relay with its last registration.
+// My relays (`our_relays.json`): user data in the profile, seeded once from the deployment's relay and
+// `relay.extra_base_urls`, each relay with its last registration.
 
 constexpr const char kA[] = "https://a.example/api/relay";
 constexpr const char kB[] = "https://b.example/api/relay";
@@ -91,7 +91,7 @@ TEST_F(OurRelaysStoreTest, AnUnreadableFileIsSeededAgain) {
   EXPECT_EQ(again.LoadOrSeed(kB, RelayId{}, {}, true).Origins(), Origins({kA})) << "the seed was kept";
 }
 
-// D9 (DATA_LAYOUT: a newer file is refused): a newer app's list is never overwritten, and nothing changes it.
+// A newer file is refused: a newer app's list is never overwritten, and nothing changes it.
 TEST_F(OurRelaysStoreTest, ANewerAppsFileIsRefusedAndNeverWritten) {
   const std::string newer = R"({"schema_version": 9, "relays": [{"origin": "https://z.example/api/relay"}]})";
   std::ofstream(dir_ / "our_relays.json") << newer;
@@ -104,7 +104,7 @@ TEST_F(OurRelaysStoreTest, ANewerAppsFileIsRefusedAndNeverWritten) {
   EXPECT_EQ(kept, newer);
 }
 
-// T8: a change works from a snapshot taken before it: a registration answer kept meanwhile is not undone by it.
+// A change works from a snapshot taken before it: a registration answer kept meanwhile is not undone by it.
 TEST_F(OurRelaysStoreTest, AListTakenBeforeARecordNeverUndoesThatRecord) {
   OurRelaysStore store(dir_.string());
   store.LoadOrSeed(kA, RelayId{}, {kB}, true);
@@ -154,12 +154,12 @@ TEST_F(OurRelaysStoreTest, AnEmptyListIsRefused) {
   EXPECT_EQ(store.List().Origins(), Origins({kA}));
 }
 
-// The list's rules (MR004 / MR006): at most four, none twice, the preferred one not removable, never empty.
+// The list's rules: at most four, none twice, the preferred one not removable, never empty.
 TEST(OurRelaysListTest, ARelayIsAddedLastOnceAndAtMostFourInAll) {
   auto added = WithRelayAdded(ListOf({kA, kB}), kC, Id(kIdC));
   ASSERT_TRUE(added);
   EXPECT_EQ(added->Origins(), Origins({kA, kB, kC}));
-  EXPECT_EQ(added->relays.back().relay_id, Id(kIdC)) << "added by its address: its relay id with it (MR008)";
+  EXPECT_EQ(added->relays.back().relay_id, Id(kIdC)) << "added by its address: its relay id with it";
   EXPECT_EQ(ProblemOf(WithRelayAdded(ListOf({kA, kB}), "https://B.example:443/api/relay", Id(kIdB))),
             "relay_already_listed");
   EXPECT_EQ(ProblemOf(WithRelayAdded(ListOf({kA, kB, kC, kD}), kE, RelayId{})), "relay_list_full");
@@ -186,9 +186,8 @@ TEST(OurRelaysListTest, AProblemCodeNamesItsProblem) {
   EXPECT_EQ(RelayListProblemFromCode("something else"), RelayListProblem::None);
 }
 
-// MR008 (SIGNED_FORMATS § 3.3): a relay of ours is kept with the relay id its address names; the seed's org relay
-// carries the build's (or the config's), the config's other relays are relay links, and a bare one is seeded in
-// developer builds only.
+// A relay of ours is kept with the relay id its address names; the seed's org relay carries the build's (or the
+// config's), the config's other relays are relay links, and a bare one is seeded in developer builds only.
 TEST_F(OurRelaysStoreTest, TheSeedCarriesEachRelaysIdFromItsAddress) {
   OurRelaysStore store(dir_.string());
   const std::string link_b = std::string(kB) + "#" + kIdB;
@@ -246,8 +245,8 @@ TEST(ParseRelayOriginTest, PlainHttpOnlyInDeveloperBuilds) {
 namespace pp::core {
 namespace {
 
-// MR008, SIGNED_FORMATS § 3.3: a relay link is its base URL and its relay id after `#` (the fragment never reaches the
-// relay); a PeerId after `#` (the links before the cutover) is no relay id.
+// A relay link is its base URL and its relay id after `#` (the fragment never reaches the relay); a PeerId after `#`
+// (the links before the cutover) is no relay id.
 TEST(ParseRelayLinkTest, ALinkNamesTheRelaysBaseUrlAndItsRelayId) {
   const ParsedRelayOrigin link = ParseRelayLink(std::string("https://Relay.Example.org/api/relay#") + kIdA, false);
   EXPECT_EQ(link.problem, RelayOriginProblem::None);

@@ -1,4 +1,4 @@
-// The recovery seed and its phrase (multi-device M023 §2): BIP-0039 words for the seed itself, and what it derives.
+// The recovery seed and its phrase: BIP-0039 words for the seed itself, and what it derives.
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/HybridKem.h"
 #include "core/crypto/MlDsa.h"

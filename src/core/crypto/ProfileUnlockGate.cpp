@@ -370,8 +370,8 @@ void ProfileUnlockGate::BeginDeferredUnlockAfterFirstPresent() {
                            /*clear_default_pin=*/false, /*remember_grace=*/false);
     return;
   }
-  // PIN grace window (#21 phase 1): a PIN typed a short while ago opens the vault again without asking; before the
-  // dev PIN, so a dev build exercises it too.
+  // PIN grace window: a PIN typed a short while ago opens the vault again without asking; before the dev PIN, so a
+  // dev build exercises it too.
   if (ports_.try_grace_unlock && ports_.grace_minutes && GraceIsOn(ports_.grace_minutes())) {
     StartupMark("deferred_grace_unlock_begin");
     RunGraceAttempt(GraceStep::First);
@@ -381,20 +381,20 @@ void ProfileUnlockGate::BeginDeferredUnlockAfterFirstPresent() {
 }
 
 void ProfileUnlockGate::UnlockWithoutGrace() {
-  // Face / fingerprint (at-rest A014) after the grace window, before the dev PIN: the door rises under the system
-  // prompt, so a cancel leaves the PIN there. Off screen (a push wake) nothing prompts yet; the foreground does.
+  // Face / fingerprint after the grace window, before the dev PIN: the door rises under the system prompt, so a cancel
+  // leaves the PIN there. Off screen (a push wake) nothing prompts yet; the foreground does.
   if (BiometricDue()) {
     RequestShowUnlock(nullptr);
     StartBiometric();
     return;
   }
-#ifdef PP_BROWSER_DEV_PIN
-  // Local dev builds only (-DPP_BROWSER_DEV_PIN=…): same deferred path as a typed PIN, no prompt.
-  // Deliberately not the Bootstrap-time unlock (--pin / PP_BROWSER_PIN): unlocking before the
+#ifdef PP_DEV_PIN
+  // Local dev builds only (-DPP_DEV_PIN=…): same deferred path as a typed PIN, no prompt.
+  // Deliberately not the Bootstrap-time unlock (--pin / PP_PIN): unlocking before the
   // first present starts the mesh ahead of the UI and hangs iOS before the first frame.
-  if (PP_BROWSER_DEV_PIN[0] != '\0') {
+  if (PP_DEV_PIN[0] != '\0') {
     StartupMark("deferred_dev_pin_unlock_begin");
-    RunUnlockAndReadyAsync(std::string(PP_BROWSER_DEV_PIN), /*set_default_pin=*/false,
+    RunUnlockAndReadyAsync(std::string(PP_DEV_PIN), /*set_default_pin=*/false,
                            /*clear_default_pin=*/false, /*remember_grace=*/true);
     return;
   }
@@ -500,7 +500,7 @@ void ProfileUnlockGate::Cancel() {
   Finish(false);
 }
 
-// --- PIN grace window (#21 phase 1, DEV/PLAN-pin-grace.md) ---
+// --- PIN grace window ---
 
 void ProfileUnlockGate::SetGraceAttemptInProgress(const bool in_progress) {
   // Holds EnsureUnlocked callers and a typed PIN back like any unlock; unlock.start stays for a PIN or the
@@ -674,7 +674,7 @@ void ProfileUnlockGate::StopGrace() {
   }
 }
 
-// --- Face / fingerprint unlock (at-rest A014, DEV/PLAN-pin-gate-redesign.md C) ---
+// --- Face / fingerprint unlock ---
 
 bool ProfileUnlockGate::BiometricPossible() const {
   if (!ports_.try_biometric_unlock || !ports_.biometric_enabled || unlock_in_progress_ || biometric_in_flight_ ||

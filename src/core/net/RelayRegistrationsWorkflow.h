@@ -19,8 +19,8 @@ namespace pp::core {
 
 /**
  * When a registration a relay answered lost (`not_registered` / `registration_expired` on a signed call while we held
- * it, MR007 self-heal) is made again: at once, or — lost again within kMaxMs of the last loss — after a backoff from
- * kFirstMs doubling to kMaxMs. Not thread-safe (its owner locks).
+ * it) is made again: at once, or — lost again within kMaxMs of the last loss — after a backoff from kFirstMs doubling
+ * to kMaxMs. Not thread-safe (its owner locks).
  */
 struct RegistrationLossBackoff {
   static constexpr int64_t kFirstMs = 60 * 1000;
@@ -39,16 +39,14 @@ struct RegistrationLossBackoff {
 };
 
 /**
- * Our account on our other relays (multi-relay R2; docs/contracts/SERVICE_ENDPOINTS.md § Several relays): once the
- * account is registered on its preferred relay (the person's act, kept in the identity), it registers on each other
- * relay of ours with the same card — and again when the card changes, when that registration nears its expiry (14
- * days, as the preferred one), or after a failure (a backoff from kFirstRetryMs doubling to kMaxRetryMs; once a day,
- * kRefusedRetryMs, after a refusal asking again will not change). What a
- * relay answered is reported (SetOnResult: the owner keeps it, OurRelaysStore) and given back at the next start
+ * Our account on our other relays: once the account is registered on its preferred relay (the person's act, kept in the
+ * identity), it registers on each other relay of ours with the same card — and again when the card changes, when that
+ * registration nears its expiry (14 days, as the preferred one), or after a failure (a backoff from kFirstRetryMs
+ * doubling to kMaxRetryMs; once a day, kRefusedRetryMs, after a refusal asking again will not change). What a relay
+ * answered is reported (SetOnResult: the owner keeps it, OurRelaysStore) and given back at the next start
  * (Relay::last): a relay that holds a registration for our current card is not asked again. The preferred relay's
- * registration stays
- * the identity's (RegistrationClient.h); the identity takes only the Brief LLM key the org's relay answers with, when
- * that relay is another of ours (MR006). Thread-safe; RunDue blocks (HTTP).
+ * registration stays the identity's (RegistrationClient.h); the identity takes only the backend LLM key the org's relay
+ * answers with, when that relay is another of ours. Thread-safe; RunDue blocks (HTTP).
  */
 class RelayRegistrationsWorkflow : public Module {
 public:
@@ -56,7 +54,7 @@ public:
   static constexpr int64_t kMaxRetryMs = 30 * 60 * 1000;
   /**
    * After a permanent refusal (IsPermanentRelayRefusal: that relay needs a newer app, is older than this app, or
-   * answers to another identity; release-compatibility T17): asked again once a day, not on the backoff.
+   * answers to another identity): asked again once a day, not on the backoff.
    */
   static constexpr int64_t kRefusedRetryMs = 24 * 60 * 60 * 1000;
 
@@ -100,10 +98,9 @@ public:
   /** Registers on every relay due (one run at a time: a second call meanwhile does nothing). */
   void RunDue(int64_t now_ms);
   /**
-   * A signed call to that relay answered `not_registered` / `registration_expired` while it held our registration
-   * (MR007 self-heal): it is lost and due now; lost again within kMaxRetryMs of the last loss, due after a backoff
-   * (kFirstRetryMs doubling to kMaxRetryMs). Nothing for a relay not ours, not registered here, or leaving. True when
-   * it was marked lost.
+   * A signed call to that relay answered `not_registered` / `registration_expired` while it held our registration: it
+   * is lost and due now; lost again within kMaxRetryMs of the last loss, due after a backoff (kFirstRetryMs doubling to
+   * kMaxRetryMs). Nothing for a relay not ours, not registered here, or leaving. True when it was marked lost.
    */
   bool Lost(const std::string& origin, int64_t now_ms);
   /** Due now, its backoff forgotten (the person accepted its new identity). */
@@ -114,13 +111,13 @@ public:
   std::vector<std::string> RegisteredOrigins() const;
   /** The registration id that relay last answered (kept across restarts); empty: none known. */
   std::string RegistrationId(const std::string& origin) const;
-  /** Removes our registration from each relay (profile reset, #328); best effort, as on the preferred. As Revoke. */
+  /** Removes our registration from each relay (profile reset); best effort, as on the preferred. As Revoke. */
   void RevokeAll();
   /**
    * Removes our registration from that relay of ours (it leaves the list; with it its push bindings), by the
-   * registration id it answered (MR007 item 5; none kept: RevokeRegistrationWithIdentity renews first). Blocks. The
-   * relay is leaving from the call on: not due again, not Registered, and what a registration in flight there answers
-   * is dropped (not reported, its push not bound); the revoke waits for a RunDue in progress, so it comes after.
+   * registration id it answered (none kept: RevokeRegistrationWithIdentity renews first). Blocks. The relay is leaving
+   * from the call on: not due again, not Registered, and what a registration in flight there answers is dropped (not
+   * reported, its push not bound); the revoke waits for a RunDue in progress, so it comes after.
    */
   Roe<void> Revoke(const std::string& origin);
   /**
@@ -155,8 +152,8 @@ private:
   int64_t MonoNow() const;
   void Register(const Relay& relay, const std::string& nickname, const RegistrationPublishOpts& publish,
                 int64_t now_ms);
-  /** The org's relay answered with the Brief LLM key: the identity keeps it. */
-  void KeepBriefLlmKey(const RegistrationResult& result);
+  /** The org's relay answered with the backend LLM key: the identity keeps it. */
+  void KeepBackendLlmKey(const RegistrationResult& result);
 
   IdentityStore& identity_;
   std::function<RegistrationPublishOpts()> card_;

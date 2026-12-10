@@ -16,10 +16,9 @@ namespace pp::core {
 // The Amp app protocol it travels on, kAccountCardProtocolId, is common/ProtocolIds.h's.
 
 /**
- * `get_card`: whose card is asked for, and who asks — signed with the requester's account key over its
- * device PeerId and the time (PeerRequestAuth v2, release-compatibility SIGNED_FORMATS § 2.7), and carrying the
- * requester's key card so the answering device can check a stranger with no lookup. The auth fields ride the
- * request's `auth` object.
+ * `get_card`: whose card is asked for, and who asks — signed with the requester's account key over its device PeerId
+ * and the time (PeerRequestAuth v2), and carrying the requester's key card so the answering device can check a stranger
+ * with no lookup. The auth fields ride the request's `auth` object.
  */
 struct AccountCardRequest {
   std::string account_id;
@@ -39,7 +38,7 @@ struct AccountCardRequest {
 
 /**
  * The error a server answers a request it cannot read with (a newer `auth_version`, an algorithm id or a critical
- * extension it does not know: release-compatibility SIGNED_FORMATS § 2.7), as `{"ok":false,"code":"update_needed"}`.
+ * extension it does not know), as `{"ok":false,"code":"update_needed"}`.
  */
 inline constexpr char kAccountCardUpdateNeeded[] = "update_needed";
 

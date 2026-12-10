@@ -73,7 +73,7 @@ TEST_F(ContactsStoreTest, RemoveMissingReturnsFalse) {
   EXPECT_FALSE(*removed);
 }
 
-// projects/privacy: who may learn our address follows the address book as it changes.
+// Who may learn our address follows the address book as it changes.
 TEST_F(ContactsStoreTest, ChangesNotifyOnceEach) {
   ContactsStore store(data_dir_.string());
   int changes = 0;
@@ -201,7 +201,7 @@ TEST_F(ContactsStoreTest, AddFromDirectoryHitRequiresAccountId) {
 }
 
 // A contacts file of another version than this build's is refused, older (or unversioned) as newer: release 1's
-// is the floor (RC017), so no leftover contacts file is carried over — 2 (with its `relay:` ids) included.
+// is the floor, so no leftover contacts file is carried over — 2 (with its `relay:` ids) included.
 TEST_F(ContactsStoreTest, RejectsAnOlderOrUnversionedFile) {
   const auto path = data_dir_ / "contacts.json";
   std::filesystem::create_directories(data_dir_);
@@ -594,7 +594,7 @@ TEST_F(ContactsStoreTest, ProfileRefreshTakesNoIdsDevicesOrAddresses) {
   EXPECT_TRUE(refreshed->remote.multiaddrs.empty());
 }
 
-// A by-account answer shaped as docs/contracts/SERVICE_ENDPOINTS.md describes it.
+// A by-account answer shaped as the relay gives it.
 TEST_F(RemoteSnapshotTest, AParsedByAccountAnswerKeepsTheDevice) {
   ContactsStore store(data_dir_.string());
   const Contact before = AddScanned(store);

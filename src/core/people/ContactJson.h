@@ -16,9 +16,9 @@ pp::common::Object ContactToJson(const Contact& contact);
 Contact ContactFromJson(const pp::common::Object& json);
 
 /**
- * Drops a contact's retired per-relay ids (a `relay_user` id from before multi-relay MR001, read as an unknown kind
- * with a `relay:` value): contacts.json 2 → 3, and a locker snapshot written before the cut. The contact keeps its
- * Account ID, which is its relay inbox.
+ * Drops a contact's retired per-relay ids (a `relay_user` id from before relay inboxes were addressed by Account ID,
+ * read as an unknown kind with a `relay:` value): contacts.json 2 → 3, and a locker snapshot written before the cut.
+ * The contact keeps its Account ID, which is its relay inbox.
  */
 void DropRetiredRelayIds(Contact& contact);
 

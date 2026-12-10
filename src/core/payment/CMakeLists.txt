@@ -2,7 +2,7 @@ include(PpCoreCapability)
 include(PpCoreBase)
 pp_core_capability(payment)
 
-# Payment promises (pp-dude pricing P002): the signed promise, its codec and checks, the store and the lifecycle that
+# Payment promises: the signed promise, its codec and checks, the store and the lifecycle that
 # every paid service uses, and the unit amounts are in (PaymentTypes). Over people (the signer, the counterparty's
 # trust); what a service charges and how a promise travels stay with the service.
 pp_core_add_lib_library(pp_core_payment

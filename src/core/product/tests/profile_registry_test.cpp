@@ -1,5 +1,4 @@
-// Profiles under opaque ids, one home profile per backend, a manifest that records the network (profile-model PM001,
-// PM003, PM008, PM009, PM012; P1, #752).
+// Profiles under opaque ids, one home profile per backend, a manifest that records the network.
 #include "core/product/ProfileRegistry.h"
 #include "core/product/ProfileManifest.h"
 
@@ -116,7 +115,7 @@ TEST_F(ProfileRegistryTest, AStoreBuildAndATesterBuildNeverMoveEachOthersProfile
   }
 }
 
-// #733 scenario A: a store profile reset, then the tester build, then the store build again. Both start, each on its
+// Scenario A: a store profile reset, then the tester build, then the store build again. Both start, each on its
 // own profile.
 TEST_F(ProfileRegistryTest, Issue733AStoreResetThenTesterThenStore) {
   Start("staging", kStaging); // the tester build ran first
@@ -127,7 +126,7 @@ TEST_F(ProfileRegistryTest, Issue733AStoreResetThenTesterThenStore) {
   EXPECT_EQ(Start("prod", kMain), store_after_reset);
 }
 
-// #733 scenario B: the store build's first profile reset, then tester, then store.
+// Scenario B: the store build's first profile reset, then tester, then store.
 TEST_F(ProfileRegistryTest, Issue733BFirstStoreProfileResetThenTesterThenStore) {
   Start("prod", kMain);
   const std::string store_after_reset = Reset("prod", kMain);
@@ -136,7 +135,7 @@ TEST_F(ProfileRegistryTest, Issue733BFirstStoreProfileResetThenTesterThenStore) 
   EXPECT_EQ(Start("prod", kMain), store_after_reset) << "not a new empty profile";
 }
 
-// #733 scenario C: the other direction, a tester profile reset, then store, then tester.
+// Scenario C: the other direction, a tester profile reset, then store, then tester.
 TEST_F(ProfileRegistryTest, Issue733CTesterResetThenStoreThenTester) {
   Start("prod", kMain);
   Start("staging", kStaging);
@@ -146,7 +145,7 @@ TEST_F(ProfileRegistryTest, Issue733CTesterResetThenStoreThenTester) {
   EXPECT_EQ(Start("staging", kStaging), tester_after_reset);
 }
 
-// #738: reset, then a backend switch saved before the restart, then back.
+// Reset, then a backend switch saved before the restart, then back.
 TEST_F(ProfileRegistryTest, Issue738ResetThenSwitchBeforeRestartThenBack) {
   Start("staging", kStaging);
   const std::string staging_after_reset = Reset("staging", kStaging);
@@ -305,8 +304,8 @@ TEST_F(ProfileRegistryTest, TheOldPerBackendLayoutIsListedAsTheOldFormat) {
   EXPECT_TRUE(registry->OldFormatProfiles().empty());
 }
 
-// pp-node (PM007): a deployed node's profile from before keeps its folder, keys and id, now on network `node`.
-TEST_F(ProfileRegistryTest, APpNodeProfileOfTheOldLayoutIsConvertedInPlace) {
+// A serving node: a deployed node's profile from before keeps its folder, keys and id, now on network `node`.
+TEST_F(ProfileRegistryTest, ANodeProfileOfTheOldLayoutIsConvertedInPlace) {
   WriteText(
       fs::path(data_dir_) / "profiles.json",
       R"({"schema_version": 1, "active_profile_id": "default", "profiles": [{"id": "default", "label": "user"}]})");

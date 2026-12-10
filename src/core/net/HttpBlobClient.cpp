@@ -82,7 +82,7 @@ Error ClassifyBlobFailure(const int status_code, const std::string& detail, cons
     return AppError::Blob(*typed, logged);
   }
   // The relay answers 503 `{ "error": "Blob upload is not configured" }` when its bucket is unset
-  // (an older gateway used 400, B77): the text, not the status, tells this apart from "down".
+  // (an older gateway used 400): the text, not the status, tells this apart from "down".
   if (detail == "Blob upload is not configured") {
     return AppError::Blob(Err::Blob::UploadNotConfigured, logged);
   }

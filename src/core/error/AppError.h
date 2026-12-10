@@ -18,7 +18,7 @@ enum class ErrorCategory : int32_t {
   Config = 5,
   Storage = 6,
   Blob = 7,
-  /** A format this app cannot read because a newer app wrote it (release-compatibility, INVENTORY U1). */
+  /** A format this app cannot read because a newer app wrote it. */
   Format = 8,
 };
 
@@ -31,28 +31,28 @@ enum class Auth : int32_t {
   Forbidden = 2,
   Expired = 3,
   RateLimited = 4,
-  /** HTTP 429 with code "server_busy": brief_AI as a whole is busy, not this user (brief_AI contract section 8). */
+  /** HTTP 429 with code "server_busy": the AI service as a whole is busy, not this user. */
   ServerBusy = 5,
   /**
    * HTTP 429 with code "stranger_quota_exceeded": a relay send without the recipient's grant spent the recipient's
-   * first-contact quota for strangers (multi-relay MR005). Worth sending again later, after a backoff.
+   * first-contact quota for strangers. Worth sending again later, after a backoff.
    */
   StrangerQuota = 6,
   /**
    * HTTP 401 with code "wrong_audience": the relay is not the one the command was signed for (its PeerId is another
-   * than the command's `audience`, multi-relay MR007). The command is not sent again there as it is.
+   * than the command's `audience`). The command is not sent again there as it is.
    */
   WrongAudience = 7,
   /**
-   * No signed command goes to this relay: its identity answer named another PeerId than its address (multi-relay
-   * MR008: the relay link, the build or the config), or its address names none (Me → My relays: not used).
+   * No signed command goes to this relay: its identity answer named another PeerId than its address (the relay
+   * link, the build or the config), or its address names none (Me → My relays: not used).
    */
   RelayIdentityMismatch = 8,
-  /** The relay claims a PeerId pinned to another origin (`relay_identity_taken`, MR007): never signed for. */
+  /** The relay claims a PeerId pinned to another origin (`relay_identity_taken`): never signed for. */
   RelayIdentityTaken = 9,
   /**
    * HTTP 409 with code "registration_mismatch" / "binding_mismatch": the revoke or unregister named a registration
-   * or push binding the relay no longer holds (a newer one replaced it, MR007 item 5); nothing changed there.
+   * or push binding the relay no longer holds (a newer one replaced it); nothing changed there.
    */
   ScopeMismatch = 10,
   /**
@@ -62,18 +62,18 @@ enum class Auth : int32_t {
   ClientUpgradeRequired = 11,
   /**
    * HTTP 400 with code "relay_upgrade_required" (or, from a relay before that code, "unsupported_sign_version"): the
-   * relay is older than this app (a sign version or account card newer than it reads; release-compatibility U10,
-   * U11). Final until the relay is updated; the app is not the one to update.
+   * relay is older than this app (a sign version or account card newer than it reads). Final until the relay is
+   * updated; the app is not the one to update.
    */
   RelayUpgradeRequired = 12,
   /**
    * HTTP 400 at registration with an account-card code (`invalid_account_card`, `account_card_mismatch`,
-   * `account_card_too_large`, `invalid_card_relays`): the relay did not take this account's card (X12). The detail
+   * `account_card_too_large`, `invalid_card_relays`): the relay did not take this account's card. The detail
    * names the code.
    */
   AccountCardRefused = 13,
   /**
-   * Not a relay's answer: the account's newest device list leaves this device out (M021 d4), so it sends nothing
+   * Not a relay's answer: the account's newest device list leaves this device out, so it sends nothing
    * (`errors.auth.device_signed_out`: link it again).
    */
   DeviceSignedOut = 14,
@@ -96,14 +96,14 @@ enum class Network : int32_t {
   RecipientNotRegistered = 8,
   /**
    * A relay send answered 402 `payment_required`: the recipient charges strangers to open a conversation (its
-   * initiation floor, pricing P001 / MR005), and this send carried no grant of theirs. Final until paid; the
-   * detail ends `initiation_floor=<minor units>` (RelayPaymentRequiredFloor).
+   * initiation floor), and this send carried no grant of theirs. Final until paid; the detail ends
+   * `initiation_floor=<minor units>` (RelayPaymentRequiredFloor).
    */
   PaymentRequired = 9,
   /**
    * The relay's identity is not known and could not be fetched (`GET /v1/relay-identity`: unreachable, `503
-   * relay_identity_unavailable`, or an answer that does not check out), so nothing can be signed for it yet
-   * (multi-relay MR007). Like a relay that is down: tried again later.
+   * relay_identity_unavailable`, or an answer that does not check out), so nothing can be signed for it yet.
+   * Like a relay that is down: tried again later.
    */
   RelayIdentityUnavailable = 10,
 };
@@ -153,9 +153,9 @@ enum class Blob : int32_t {
 
 /**
  * A format refused for its version, not because it is broken: the writer is a newer app. Never a forgery or a
- * decryption failure: the receiver says "update needed" (ReceiveFailure::NeedsUpdate) and moves on. For a signed
- * object the receiver's order says when (docs/contracts/SIGNED_EXTENSIONS.md, `foundation/crypto/SignedReceive.h`): a
- * newer outside version or an unknown algorithm id before verifying, an unknown critical extension only after.
+ * decryption failure: the receiver says "update needed" (ReceiveFailure::NeedsUpdate) and moves on. For a signed object
+ * the receiver's order says when (`core/crypto/SignedReceive.h`): a newer outside version or an unknown algorithm id
+ * before verifying, an unknown critical extension only after.
  */
 enum class Format : int32_t {
   Generic = 0,

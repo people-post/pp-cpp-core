@@ -58,10 +58,10 @@ std::vector<std::string> Names(const RunLogSelection& selection) {
 // --- choosing the files ------------------------------------------------------------------------------------------
 
 TEST(RunLogSelectTest, EverythingThatFitsGoesOldestFirst) {
-  const auto selection = RunLogBundle::Select(
-      {Info("/l/pp-browser.log", 0, 10, true), Info("/l/pp-browser.1.log", 5, 10), Info("/l/pp-browser.2.log", 9, 10)},
-      Clock::now(), LogFile::EffectiveRetention(true), 100);
-  EXPECT_EQ(Names(selection), (std::vector<std::string>{"pp-browser.2.log", "pp-browser.1.log", "pp-browser.log"}));
+  const auto selection =
+      RunLogBundle::Select({Info("/l/pp.log", 0, 10, true), Info("/l/pp.1.log", 5, 10), Info("/l/pp.2.log", 9, 10)},
+                           Clock::now(), LogFile::EffectiveRetention(true), 100);
+  EXPECT_EQ(Names(selection), (std::vector<std::string>{"pp.2.log", "pp.1.log", "pp.log"}));
   EXPECT_FALSE(selection.truncated);
   for (const RunLogPick& pick : selection.files) {
     EXPECT_EQ(pick.take_bytes, pick.size);
@@ -69,18 +69,18 @@ TEST(RunLogSelectTest, EverythingThatFitsGoesOldestFirst) {
 }
 
 TEST(RunLogSelectTest, WhatDoesNotFitLeavesOutTheOldestAndCutsTheFirstMissToItsTail) {
-  const auto selection = RunLogBundle::Select(
-      {Info("/l/pp-browser.log", 0, 40, true), Info("/l/pp-browser.1.log", 5, 40), Info("/l/pp-browser.2.log", 9, 40)},
-      Clock::now(), LogFile::EffectiveRetention(true), 60);
-  EXPECT_EQ(Names(selection), (std::vector<std::string>{"pp-browser.1.log", "pp-browser.log"}));
+  const auto selection =
+      RunLogBundle::Select({Info("/l/pp.log", 0, 40, true), Info("/l/pp.1.log", 5, 40), Info("/l/pp.2.log", 9, 40)},
+                           Clock::now(), LogFile::EffectiveRetention(true), 60);
+  EXPECT_EQ(Names(selection), (std::vector<std::string>{"pp.1.log", "pp.log"}));
   EXPECT_TRUE(selection.truncated);
   EXPECT_EQ(selection.files[0].take_bytes, 20u) << "the rest of the budget, from its tail";
   EXPECT_EQ(selection.files[1].take_bytes, 40u);
 }
 
 TEST(RunLogSelectTest, OneFileOverTheLimitIsCutToItsTail) {
-  const auto selection = RunLogBundle::Select({Info("/l/pp-browser.log", 0, 1000, true)}, Clock::now(),
-                                              LogFile::EffectiveRetention(true), 300);
+  const auto selection =
+      RunLogBundle::Select({Info("/l/pp.log", 0, 1000, true)}, Clock::now(), LogFile::EffectiveRetention(true), 300);
   ASSERT_EQ(selection.files.size(), 1u);
   EXPECT_EQ(selection.files[0].take_bytes, 300u);
   EXPECT_TRUE(selection.truncated);
@@ -89,7 +89,7 @@ TEST(RunLogSelectTest, OneFileOverTheLimitIsCutToItsTail) {
 // Off (or unknown): only this launch and the one before, per family, however many older files are on disk.
 TEST(RunLogSelectTest, OffTakesTwoLaunchesPerFamilyWhateverIsOnDisk) {
   std::vector<LogFileInfo> files;
-  for (const std::string family : {"pp-browser", "metrics", "diag"}) {
+  for (const std::string family : {"pp", "metrics", "diag"}) {
     files.push_back(Info("/l/" + family + ".log", 0, 10, true));
     for (int i = 1; i <= 6; ++i) {
       files.push_back(Info("/l/" + family + "." + std::to_string(i) + ".log", i * 3, 10));
@@ -98,16 +98,15 @@ TEST(RunLogSelectTest, OffTakesTwoLaunchesPerFamilyWhateverIsOnDisk) {
   const auto selection = RunLogBundle::Select(files, Clock::now(), LogFile::EffectiveRetention(false), 1u << 30);
   std::vector<std::string> names = Names(selection);
   std::sort(names.begin(), names.end());
-  EXPECT_EQ(names, (std::vector<std::string>{"diag.1.log", "diag.log", "metrics.1.log", "metrics.log",
-                                             "pp-browser.1.log", "pp-browser.log"}));
+  EXPECT_EQ(names,
+            (std::vector<std::string>{"diag.1.log", "diag.log", "metrics.1.log", "metrics.log", "pp.1.log", "pp.log"}));
 }
 
 TEST(RunLogSelectTest, OnTakesTheSevenDays) {
-  const auto selection =
-      RunLogBundle::Select({Info("/l/pp-browser.log", 0, 10, true), Info("/l/pp-browser.1.log", 30, 10),
-                            Info("/l/pp-browser.2.log", 24 * 6, 10), Info("/l/pp-browser.3.log", 24 * 8, 10)},
-                           Clock::now(), LogFile::EffectiveRetention(true), 1u << 30);
-  EXPECT_EQ(Names(selection), (std::vector<std::string>{"pp-browser.2.log", "pp-browser.1.log", "pp-browser.log"}));
+  const auto selection = RunLogBundle::Select({Info("/l/pp.log", 0, 10, true), Info("/l/pp.1.log", 30, 10),
+                                               Info("/l/pp.2.log", 24 * 6, 10), Info("/l/pp.3.log", 24 * 8, 10)},
+                                              Clock::now(), LogFile::EffectiveRetention(true), 1u << 30);
+  EXPECT_EQ(Names(selection), (std::vector<std::string>{"pp.2.log", "pp.1.log", "pp.log"}));
 }
 
 // --- can it be sent ----------------------------------------------------------------------------------------------
@@ -290,10 +289,10 @@ TEST_F(RunLogDirTest, TheArchiveIsTheFilteredFilesOldestFirstUpToTheLastComplete
   EXPECT_EQ(archive->filename.substr(archive->filename.size() - 7), ".log.gz");
   EXPECT_FALSE(archive->truncated);
   EXPECT_EQ(archive->first_time, "11-19 10:00");
-  EXPECT_EQ(Gunzip(archive->bytes), "==== pp-browser.1.log ====\n" + Rec("previous launch") +
-                                        Rec("title=<hidden> err=0") + "==== diag.log ====\n" +
+  EXPECT_EQ(Gunzip(archive->bytes), "==== pp.1.log ====\n" + Rec("previous launch") + Rec("title=<hidden> err=0") +
+                                        "==== diag.log ====\n" +
                                         "[2026-11-19 09:59:00.000] [INFO] [Diag] event=relay.poll\n" +
-                                        "==== pp-browser.log ====\n" + Rec("this launch"));
+                                        "==== pp.log ====\n" + Rec("this launch"));
 }
 
 // The running app holds its current log open for appending; on Windows a second open of such a file can be refused
@@ -306,7 +305,7 @@ TEST_F(RunLogDirTest, TheCurrentLogCanBePackagedWhileItIsOpenForWriting) {
   writer.flush();
   auto archive = RunLogBundle::Build(log_path_, LogFile::EffectiveRetention(true), 4 * 1024 * 1024, 0);
   ASSERT_TRUE(archive) << archive.error().message;
-  EXPECT_EQ(Gunzip(archive->bytes), "==== pp-browser.log ====\n" + Rec("this launch") + Rec("written after the open"));
+  EXPECT_EQ(Gunzip(archive->bytes), "==== pp.log ====\n" + Rec("this launch") + Rec("written after the open"));
   writer << Rec("and still writable");
   EXPECT_TRUE(writer.good());
 }
@@ -318,8 +317,7 @@ TEST_F(RunLogDirTest, OffPackagesOnlyTwoLaunchesWhateverIsOnDisk) {
   }
   auto archive = RunLogBundle::Build(log_path_, LogFile::EffectiveRetention(false), 4 * 1024 * 1024, 0);
   ASSERT_TRUE(archive) << archive.error().message;
-  EXPECT_EQ(Gunzip(archive->bytes),
-            "==== pp-browser.1.log ====\n" + Rec("launch 1") + "==== pp-browser.log ====\n" + Rec("now"));
+  EXPECT_EQ(Gunzip(archive->bytes), "==== pp.1.log ====\n" + Rec("launch 1") + "==== pp.log ====\n" + Rec("now"));
   EXPECT_EQ(LogFile::FamilyFiles(log_path_).size(), 6u) << "packaging deletes nothing";
 }
 
@@ -342,7 +340,7 @@ TEST_F(RunLogDirTest, AnArchiveOverTheLimitKeepsTheNewestRecordsAndFits) {
   EXPECT_TRUE(archive->truncated);
   const std::string text = Gunzip(archive->bytes);
   EXPECT_NE(text.find("the newest line"), std::string::npos);
-  EXPECT_EQ(text.find("==== pp-browser.1.log ===="), std::string::npos) << "the older launch did not fit";
+  EXPECT_EQ(text.find("==== pp.1.log ===="), std::string::npos) << "the older launch did not fit";
 }
 
 TEST_F(RunLogDirTest, ReadTailKeepsAFirstLineThatTheCutLandsExactlyOn) {
@@ -372,7 +370,7 @@ TEST_F(RunLogDirTest, AShrinkingArchiveKeepsTheNewestRecordsAndStartsAtAWholeRec
   EXPECT_LE(archive->bytes.size(), limit);
   EXPECT_TRUE(archive->truncated);
   const std::string text = Gunzip(archive->bytes);
-  EXPECT_EQ(text.rfind("==== pp-browser.log ====\n[", 0), 0u) << "the kept head starts at a whole record";
+  EXPECT_EQ(text.rfind("==== pp.log ====\n[", 0), 0u) << "the kept head starts at a whole record";
   EXPECT_NE(text.find("last"), std::string::npos);
 }
 
@@ -380,12 +378,12 @@ TEST_F(RunLogDirTest, AShrinkingArchiveKeepsTheNewestRecordsAndStartsAtAWholeRec
 
 TEST(RunLogCrashFilterTest, EveryLineIsFilteredOnItsOwnAndTheRestStays) {
   const std::string dump =
-      "pp-browser crash dump\nproduct=pp\nversion=1.2\nos=ios\nreason=signal 11\nimage_base=0x1000\n"
+      "pp crash dump\nproduct=pp\nversion=1.2\nos=ios\nreason=signal 11\nimage_base=0x1000\n"
       "backtrace_frames=2\n0x1010\n0x1020\n--- breadcrumbs ---\n"
       "[I] Chat: sent text=my secret words\n[I] Net: relay ok status=200\n[W] Contacts: saved name=Mary Ann err=0\n"
       "[E] App: dir /Users/kenneth/Library/x\n";
   EXPECT_EQ(RunLogBundle::FilterCrashRecord(dump),
-            "pp-browser crash dump\nproduct=pp\nversion=1.2\nos=ios\nreason=signal 11\nimage_base=0x1000\n"
+            "pp crash dump\nproduct=pp\nversion=1.2\nos=ios\nreason=signal 11\nimage_base=0x1000\n"
             "backtrace_frames=2\n0x1010\n0x1020\n--- breadcrumbs ---\n"
             "[I] Net: relay ok status=200\n[W] Contacts: saved name=<hidden> err=0\n[E] App: dir ~/Library/x\n");
   EXPECT_EQ(RunLogBundle::FilterCrashRecord(""), "");
@@ -394,16 +392,15 @@ TEST(RunLogCrashFilterTest, EveryLineIsFilteredOnItsOwnAndTheRestStays) {
 TEST_F(RunLogDirTest, ThePendingCrashRecordGoesLastFilteredAndCountedInTheSize) {
   const std::string crash_path = (dir_ / "diagnostics" / "crash_pending.txt").string();
   fs::create_directories(dir_ / "diagnostics");
-  Write(crash_path,
-        "pp-browser crash dump\nreason=signal 11\n--- breadcrumbs ---\n[I] Chat: sent text=words\n[I] Net: ok\n");
+  Write(crash_path, "pp crash dump\nreason=signal 11\n--- breadcrumbs ---\n[I] Chat: sent text=words\n[I] Net: ok\n");
   Write(log_path_, Rec("this launch"));
   const FileCrashRecordSource source(crash_path);
   auto archive = RunLogBundle::Build(log_path_, LogFile::EffectiveRetention(true), 4 * 1024 * 1024, 0, &source);
   ASSERT_TRUE(archive) << archive.error().message;
   EXPECT_TRUE(archive->crash_included);
-  EXPECT_EQ(Gunzip(archive->bytes), "==== pp-browser.log ====\n" + Rec("this launch") +
+  EXPECT_EQ(Gunzip(archive->bytes), "==== pp.log ====\n" + Rec("this launch") +
                                         "==== crash_pending.txt (crash record) ====\n"
-                                        "pp-browser crash dump\nreason=signal 11\n--- breadcrumbs ---\n[I] Net: ok\n");
+                                        "pp crash dump\nreason=signal 11\n--- breadcrumbs ---\n[I] Net: ok\n");
   EXPECT_EQ(fs::file_size(crash_path) > 0, true) << "the record itself is left where it is";
 }
 
@@ -415,7 +412,7 @@ TEST_F(RunLogDirTest, NoSourceOrNoRecordMeansNoCrashSectionAndNoFlag) {
     auto archive = RunLogBundle::Build(log_path_, LogFile::EffectiveRetention(true), 1024 * 1024, 0, source);
     ASSERT_TRUE(archive) << archive.error().message;
     EXPECT_FALSE(archive->crash_included);
-    EXPECT_EQ(Gunzip(archive->bytes), "==== pp-browser.log ====\n" + Rec("this launch"));
+    EXPECT_EQ(Gunzip(archive->bytes), "==== pp.log ====\n" + Rec("this launch"));
   }
 }
 
@@ -432,7 +429,7 @@ TEST_F(RunLogDirTest, AnySourceBehindTheInterfaceAddsItsRecordsNewestFirst) {
   auto archive = RunLogBundle::Build(log_path_, LogFile::EffectiveRetention(true), 1024 * 1024, 0, &source);
   ASSERT_TRUE(archive) << archive.error().message;
   EXPECT_TRUE(archive->crash_included);
-  EXPECT_EQ(Gunzip(archive->bytes), "==== pp-browser.log ====\n" + Rec("this launch") +
+  EXPECT_EQ(Gunzip(archive->bytes), "==== pp.log ====\n" + Rec("this launch") +
                                         "==== new.txt (crash record) ====\nreason=signal 11\n" +
                                         "==== old.txt (crash record) ====\nreason=signal 6\n");
 }
@@ -449,7 +446,7 @@ TEST_F(RunLogDirTest, TheCrashRecordSurvivesTheSizeCut) {
   }
   Write(log_path_, noise);
   const std::string crash_path = (dir_ / "crash_pending.txt").string();
-  Write(crash_path, "pp-browser crash dump\nreason=signal 6\n");
+  Write(crash_path, "pp crash dump\nreason=signal 6\n");
   const FileCrashRecordSource source(crash_path);
   auto archive = RunLogBundle::Build(log_path_, LogFile::EffectiveRetention(true), 20 * 1024, 0, &source);
   ASSERT_TRUE(archive) << archive.error().message;
@@ -458,14 +455,14 @@ TEST_F(RunLogDirTest, TheCrashRecordSurvivesTheSizeCut) {
   EXPECT_NE(Gunzip(archive->bytes).find("reason=signal 6"), std::string::npos);
 }
 
-// release-compatibility "A build says what it is": the archive opens with the build that sent it, and the size cut
+// A build says what it is: the archive opens with the build that sent it, and the size cut
 // that drops old records never drops that line.
 TEST_F(RunLogDirTest, TheArchiveNamesItsBuildFirstAndKeepsItThroughTheSizeCut) {
   Write(log_path_, Rec("this launch"));
   const std::string build = "1.0.0 \xC2\xB7 v1.0.0-rc.3 \xC2\xB7 a1b2c3d4";
   auto archive = RunLogBundle::Build(log_path_, LogFile::EffectiveRetention(true), 4 * 1024 * 1024, 0, nullptr, build);
   ASSERT_TRUE(archive) << archive.error().message;
-  EXPECT_EQ(Gunzip(archive->bytes), "==== build " + build + " ====\n==== pp-browser.log ====\n" + Rec("this launch"));
+  EXPECT_EQ(Gunzip(archive->bytes), "==== build " + build + " ====\n==== pp.log ====\n" + Rec("this launch"));
   EXPECT_EQ(archive->first_time, "11-19 10:00");
 
   std::mt19937 random(11);

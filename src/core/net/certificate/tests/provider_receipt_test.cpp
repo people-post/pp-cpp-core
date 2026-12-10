@@ -270,7 +270,7 @@ TEST(ProviderReceiptTest, Step5TheSignerResolvesToOneKeyOfTheProvider) {
 TEST(ProviderReceiptTest, Step5OnlyTheRelaysNewestCertificateSigns) {
   // The operators rotated the relay's signing key (0x27, perhaps stolen) out at sequence 2, a certificate that
   // expires in a day. Once it has expired, the relay signs nothing: sequence 1, which never expires and certifies the
-  // old key, must not come back (pp-browser SIGNED_FORMATS § 3.2: the highest sequence held, never a lower one).
+  // old key, must not come back (the highest sequence held, never a lower one).
   static const test::SeededKey rotated = test::SeededKey::Of("relay_signing_rotated", 0x28);
   ProviderAuthority rotated_out = Authority();
   rotated_out.certificates.push_back(test::ReceiptWorld::Held(

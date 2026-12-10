@@ -11,7 +11,7 @@
 namespace pp::core {
 namespace {
 
-// N032: a mesh_node registers what it runs at the top level of register/finish; a person registers no such keys.
+// A mesh_node registers what it runs at the top level of register/finish; a person registers no such keys.
 TEST(NodeClaimsTest, ARegistrationCarriesWhatTheNodeRunsOnlyWhenSet) {
   RegistrationPublishOpts publish;
   publish.entity_kind = "mesh_node";
@@ -34,7 +34,7 @@ TEST(NodeClaimsTest, ARegistrationCarriesWhatTheNodeRunsOnlyWhenSet) {
   EXPECT_FALSE(person.contains("features"));
 }
 
-// A row says what its node runs, or nothing (a node or directory before N032): both parse.
+// A row says what its node runs, or nothing (an older node or directory): both parse.
 TEST(NodeClaimsTest, DirectoryRowsCarryWhatTheNodeSaysItRuns) {
   const std::string json = R"({"nodes": [
     {"account_id": "account:new", "amp_wire": 2, "node_version": "4.1.0", "features": ["hop_data_lane"],

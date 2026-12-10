@@ -12,9 +12,9 @@
 namespace pp::core {
 
 /**
- * One contact's sync register (multi-device M023 §7): whether the account is in the address book, what the user set
- * on it (a digest of the remark and trust), and when that last changed on any device. The newest entry wins; a
- * removal is an entry with `present = false` (a tombstone), so it carries to the other devices.
+ * One contact's sync register: whether the account is in the address book, what the user set on it (a digest of the
+ * remark and trust), and when that last changed on any device. The newest entry wins; a removal is an entry with
+ * `present = false` (a tombstone), so it carries to the other devices.
  */
 struct ContactClockEntry {
   std::string account_id;

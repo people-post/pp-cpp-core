@@ -11,7 +11,7 @@ namespace pp::core {
 /**
  * The addresses worth publishing or dialling from off the node's own network: private-range and
  * local-scope IP addresses (a container's, a LAN's) are dropped when any other address is listed —
- * a dial that falls back to one only times out (#379). A list of nothing else is kept as it is.
+ * a dial that falls back to one only times out. A list of nothing else is kept as it is.
  */
 inline std::vector<std::string> DialWorthyMultiaddrs(std::vector<std::string> multiaddrs) {
   const auto local_scope = [](const std::string& ma) {

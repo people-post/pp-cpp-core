@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Refresh the vendored tarball trees in third_party/ (named after pp-browser's retired libp2p fork, A017):
+# Refresh the vendored tarball trees in third_party/ (named after a retired libp2p fork):
 # zlib, googletest. curl comes from vendor_import.sh; BoringSSL is pp-cpp-crypto's. Safe to re-run when bumping
 # versions.
 set -euo pipefail

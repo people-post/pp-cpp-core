@@ -10,13 +10,13 @@ namespace pp::core {
 
 /**
  * Per-launch log file fed from the root logger. Lines are flushed as written, so the tail
- * survives a crash. Previous launches rotate to `pp-browser.1.log` (newest) … `pp-browser.N.log`;
+ * survives a crash. Previous launches rotate to `pp.1.log` (newest) … `pp.N.log` (for the default name `pp.log`);
  * installing only rotates. `Prune` / `PruneAll` delete rotated files past a `LogRetention` (by age and total
  * size, oldest first; the newest is always kept), once the caller knows which retention applies
- * (`EffectiveRetention`: the device's "Collect run logs" switch). Flags / location: docs/ops/CONFIGURATION.md § Log file.
+ * (`EffectiveRetention`: the device's "Collect run logs" switch).
  */
 
-/** How long and how much rotated log to keep, per file family (`pp-browser`, `metrics`, `diag`). */
+/** How long and how much rotated log to keep, per file family (the app's log, `metrics`, `diag`). */
 struct LogRetention {
   std::chrono::hours max_age{24 * 7};
   std::uintmax_t max_bytes = 50ull * 1024 * 1024;
@@ -40,10 +40,10 @@ public:
   static std::vector<std::string> ExpiredFiles(std::vector<LogFileInfo> files, std::filesystem::file_time_type now,
                                                const LogRetention& retention);
 
-  /** `{data_dir}/logs/pp-browser.log` */
+  /** `{data_dir}/logs/<ProductIdentity::log_file_name>` (`pp.log` unless the app names its own). */
   static std::string DefaultPath(const std::string& data_dir);
 
-  /** Rotated name for launch `index` back (1 = previous): `pp-browser.1.log`. */
+  /** Rotated name for launch `index` back (1 = previous): `pp.1.log` for `pp.log`. */
   static std::string RotatedPath(const std::string& path, std::size_t index);
 
   /** Shift every `.N` up by one and `path` → `.1`. Missing files are skipped; nothing is deleted. */
@@ -94,8 +94,8 @@ public:
   static std::string DiagPath(const std::string& log_path);
 
   /**
-   * Rotate and attach `DiagPath(log_path)` to the "Diag" logger (common/Diag.h): the troubleshooting
-   * events a user may send (docs/contracts/DIAGNOSTICS.md), written at any root log level.
+   * Rotate and attach `DiagPath(log_path)` to the "Diag" logger (core/base/Diag.h): the troubleshooting
+   * events a user may send, written at any root log level.
    */
   static std::string InstallDiag(const std::string& log_path);
 };

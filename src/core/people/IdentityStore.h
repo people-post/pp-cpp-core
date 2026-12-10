@@ -22,18 +22,18 @@ class IdentityStore : public Module, public IDekConsumer, public IAccountSigning
 public:
   /**
    * Current identity plaintext JSON schema inside identity.enc. An older or unversioned one fails closed: release 1
-   * starts clean (release-compatibility RC017), so no step from before it is kept.
+   * starts clean, so no step from before it is kept.
    */
   static constexpr int kSchemaVersion = 4;
-  /** The oldest identity.enc this build reads (DATA_LAYOUT § Schema versions): release 1's. */
+  /** The oldest identity.enc this build reads: release 1's. */
   static constexpr int kFloorSchemaVersion = 4;
 
   explicit IdentityStore(std::string data_dir, std::string profile_id = {});
 
-  /** `registration.enc`'s plaintext schema (DATA_LAYOUT; profile-model P3). */
+  /** `registration.enc`'s plaintext schema. */
   static constexpr int kRegistrationSchemaVersion = 1;
   /**
-   * The backend this identity's registration slot and Brief LLM token belong to (profile-model PM004): they are kept in
+   * The backend this identity's registration slot and backend LLM token belong to: they are kept in
    * `{backend_dir}/registration.enc` under the DEK (AAD purpose "registration", the profile and backend ids), not in
    * identity.enc. An identity.enc that still holds them (written before) gives them up at its next save. Call before
    * the first load. Not set (tests, tools): they stay in identity.enc.
@@ -43,7 +43,7 @@ public:
   /** Optional master identity seed (≥32 bytes). When set:
    *  - empty identity.enc → mint device/account/KEM from HKDF (pp-node-identity-v1)
    *  - existing identity.enc → fail closed if derived keys ≠ stored keys
-   * Call before LoadOrCreate (pp-node: PP_NODE_IDENTITY_SEED).
+   * Call before LoadOrCreate (a serving node's identity seed).
    */
   Roe<void> SetIdentitySeed(ByteVector master_seed);
 
@@ -58,8 +58,8 @@ public:
 
   Roe<LocalIdentity> LoadOrCreate();
   /**
-   * The recovery seed this account's keys derive from (M023 §2; its phrase: EncodeRecoveryPhrase). None for an
-   * account minted before M023 or a pp-node.
+   * The recovery seed this account's keys derive from (its phrase: EncodeRecoveryPhrase). None for an account minted
+   * before recovery seeds or a node.
    */
   Roe<std::optional<ByteVector>> RecoverySeed() const;
   Roe<LocalIdentity> Get() const;
@@ -75,21 +75,21 @@ public:
   Roe<std::string> SignPayload(const std::string& canonical_json) const;
   Roe<std::string> SignBytes(const std::vector<uint8_t>& sign_bytes) const;
   Roe<std::string> SignAccountBytes(const AccountSignBytes& sign_bytes) const override;
-  /** Signs with this device's own ML-DSA-65 key (its PeerId's; M021: the device signs its envelopes). */
+  /** Signs with this device's own ML-DSA-65 key (its PeerId's: the device signs its envelopes). */
   Roe<std::string> SignDeviceBytes(const std::vector<uint8_t>& sign_bytes) const;
   /** Raw device ML-DSA-65 private key for libp2p Host identity binding. */
   Roe<ByteVector> GetDeviceMlDsaPrivateKey() const;
   Roe<ByteVector> GetDeviceMlDsaPublicKey() const;
-  /** Account ML-KEM-768 secret (M015). Mints only if identity has no valid KEM yet. */
+  /** Account ML-KEM-768 secret. Mints only if identity has no valid KEM yet. */
   Roe<ByteVector> GetOrCreateHybridKemPrivateKey() const;
   Roe<std::string> GetHybridKemPublicKeyB64() const;
-  /** This device's own ML-KEM-768 secret (M021): opens the sessions peers start with this device. */
+  /** This device's own ML-KEM-768 secret: opens the sessions peers start with this device. */
   Roe<ByteVector> GetDeviceKemPrivateKey() const;
   Roe<std::string> GetAccountId() const override;
   Roe<int64_t> InitiationFloor() const override;
   void Flush();
 
-  /** `own_card.enc`'s plaintext schema (DATA_LAYOUT; AT_REST_ENCRYPTION § Own card plaintext). */
+  /** `own_card.enc`'s plaintext schema. */
   static constexpr int kOwnCardSchemaVersion = 1;
   /**
    * Our account's newest card as kept beside `identity.enc` (`own_card.enc`, under the DEK): it outlives a reset of the

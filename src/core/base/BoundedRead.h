@@ -12,7 +12,7 @@
 namespace pp::core {
 
 /**
- * The rest of an open stream, refused when it holds more than `max_bytes` (PB-063): a file grown huge
+ * The rest of an open stream, refused when it holds more than `max_bytes`: a file grown huge
  * — a bug, a full disk's leftovers, someone with access to the data dir — costs at most `max_bytes`
  * of memory, not all of it. Reads at most `max_bytes + 1` bytes; the caller opens (and so tells a
  * missing file from a large one).

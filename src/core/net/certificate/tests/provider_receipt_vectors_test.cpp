@@ -1,8 +1,8 @@
 // The provider receipt's vectors (pp-specs contracts/relay/PROVIDER_RECEIPT.md § Vector cases): the signed bytes of
 // fixed inputs, and the contract's 23 fixture rows (rows 10 and 16 split by alternative), each with the service's
-// provider card and relay certificates, the request's account, key, card and PeerId, the revokes held, the clock and the
-// verdict. Every implementation (pp-node's registrar and services, the relay, the LLM gateway, an egress) reads
-// pp-specs' vectors/provider_receipt_vectors.json; PP_WRITE_PROVIDER_RECEIPT_VECTORS=<path> writes a fresh one.
+// provider card and relay certificates, the request's account, key, card and PeerId, the revokes held, the clock and
+// the verdict. Every implementation (a serving node's registrar and services, the relay, the LLM gateway, an egress)
+// reads pp-specs' vectors/provider_receipt_vectors.json; PP_WRITE_PROVIDER_RECEIPT_VECTORS=<path> writes a fresh one.
 //
 // ML-DSA signing is hedged: the signed objects (receipts, revokes, cards, certificates) are frozen as written and must
 // read as each case says; the rest of the file (keys from seeds, the signed bytes, the fields, the verdicts) is what the

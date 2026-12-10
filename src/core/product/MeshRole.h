@@ -11,13 +11,13 @@
 namespace pp::core {
 
 /**
- * L0 Brief seed ADP multiaddrs (N002 / A017 / N027).
- * Org `pp-node` must pin `amp_udp_port=443`. Change rarely when ops cuts long-lived seeds;
+ * L0 org backend seed ADP multiaddrs.
+ * The org's serving nodes must pin `amp_udp_port=443`. Change rarely when ops cuts long-lived seeds;
  * runtime mesh services prefer HTTP `GET /v1/mesh/nodes` (then this list).
  */
 inline constexpr const char* kDefaultMeshBootstrapPeers[] = {
-    // The org relays the directory listed on 2026-10-31 (after the 2026-10-30 fleet move, #416), on wire v2 (N032
-    // item 3: an address says its wire version).
+    // The org relays the directory listed on 2026-10-31 (after the 2026-10-30 fleet move), on wire v2 (an address says
+    // its wire version).
     "/ip4/34.233.23.235/udp/443/adp/2/p2p/QmZyhSEd95N31Az5Fvr9ZJ9Ugarzy5B1pbFfuUXtxEC9Cv",
     "/ip4/50.18.237.202/udp/443/adp/2/p2p/QmdyKbzCcjUe89Go4oB8nb2gRFCjDCP3bZCRTLkMUdkFkw",
     "/ip4/54.217.120.211/udp/443/adp/2/p2p/QmRmTERfW4NbMf8Seu6WyNg68j6sfXWtsKoDdLHVoMVhnv",
@@ -44,7 +44,7 @@ inline constexpr const char* kRetiredMeshBootstrapPeerIds[] = {
 inline constexpr std::size_t kRetiredMeshBootstrapPeerIdCount =
     sizeof(kRetiredMeshBootstrapPeerIds) / sizeof(kRetiredMeshBootstrapPeerIds[0]);
 
-/** Mobile → Client; desktop → Node iff node_enabled (N001). */
+/** Mobile → Client; desktop → Node iff node_enabled. */
 MeshRole ResolveMeshRole(const MeshConfig& config);
 
 /** Strip retired seeds; fill empty bootstrap_peers with project defaults. */
@@ -53,7 +53,7 @@ void NormalizeMeshConfig(MeshConfig& config);
 /**
  * Effective seed multiaddrs for dial/warm: directory ADP addrs first, then
  * config bootstrap_peers (or hardcoded via Normalize). Dedupes by PeerId.
- * Priority: HTTP directory (live/cache) > config file > hardcoded (N027).
+ * Priority: HTTP directory (live/cache) > config file > hardcoded.
  */
 std::vector<std::string> ResolveEffectiveBootstrapPeers(
     const MeshConfig& config, const std::vector<mesh::MeshDirectoryNode>& directory_nodes = {});

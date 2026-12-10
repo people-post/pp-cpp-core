@@ -10,8 +10,8 @@
 namespace pp::core {
 namespace {
 
-// A name search across our relays (multi-relay R2; DESIGN "A name search asks the relays the user has listed"):
-// one list, the preferred relay's first, each account once, its entry the one that proves itself.
+// A name search across our relays (it asks the relays the user has listed): one list, the preferred relay's first, each
+// account once, its entry the one that proves itself.
 
 mesh::DirectoryHit Entry(const std::string& account_id, const std::string& nickname, int64_t updated_at = 1) {
   mesh::DirectoryHit hit;

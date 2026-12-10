@@ -15,7 +15,7 @@ Contact MakeContact(const std::string& peer_id, const std::string& account_id, c
   return c;
 }
 
-// projects/privacy T1: the address book decides who may learn our address.
+// The address book decides who may learn our address.
 TEST(ContactAddressDisclosureTest, ContactsFriendlyAndBlockedByTrust) {
   const std::vector<Contact> book = {
       MakeContact("12D3KooWPlain", "account:plain", TrustLevel::Unknown),

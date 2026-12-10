@@ -19,12 +19,11 @@
 namespace pp::core {
 
 /**
- * The relay operator set and the relay certificate (release-compatibility SIGNED_FORMATS § 3;
- * docs/contracts/SERVICE_ENDPOINTS.md § Relay identity), after pp-ledger's beacon authority: an offline **operator
- * set** (keys and a threshold) certifies the relay's hot **transport key** (its PeerId, the audience of every signed
- * call) and **signing key**; the relay's own keys certify nothing, so a stolen one cannot move clients to a thief's.
- * Clients pin the founding set as its hash, the relay id (RelayId.h), and keep per relay id the valid certificate of
- * the highest `sequence` they have seen, from any channel (`relay-identity`, `client-compat`, the build).
+ * The relay operator set and the relay certificate: an offline **operator set** (keys and a threshold) certifies the
+ * relay's hot **transport key** (its PeerId, the audience of every signed call) and **signing key**; the relay's own
+ * keys certify nothing, so a stolen one cannot move clients to a thief's. Clients pin the founding set as its hash, the
+ * relay id (RelayId.h), and keep per relay id the valid certificate of the highest `sequence` they have seen, from any
+ * channel (`relay-identity`, `client-compat`, the build).
  *
  *   OperatorSet  = u8 threshold ‖ u8 n ‖ n × LenBytes(typed signature key)      sorted by bytes, distinct, 1 ≤ t ≤ n ≤ 8
  *   certificate  = u8 version (1, 2) ‖ LenBytes body ‖ u8 m ‖ m × (u8 signer_index ‖ LenBytes typed signature)
@@ -37,10 +36,10 @@ namespace pp::core {
  *   body         = u64 set_generation ‖ LenBytes OperatorSet_new ‖ ext area
  *
  * Integers big endian, `LenBytes` / `LenUtf8` a u64 length (the pp binary wire profile), the ext area as every signed
- * object's (SIGNED_EXTENSIONS § The extension area). `certificate_b64` is standard base64 of the blob.
+ * object's. `certificate_b64` is standard base64 of the blob.
  *
  * Version 2 (pp-specs contracts/relay/CERTIFICATE_V2.md) adds `bindings` (bit 0 https, bit 1 amp) and lets a relay
- * with only the Amp binding list no origin (`o = 0`): a pp-node-plus relay at home. Every other rule is version 1's,
+ * with only the Amp binding list no origin (`o = 0`): a node's relay at home. Every other rule is version 1's,
  * under the same relay id and the same sequence rule; a relay with only the HTTPS binding keeps issuing version 1.
  */
 
@@ -53,11 +52,13 @@ inline constexpr uint8_t kRelayBindingHttps = 0x01;
 /** `bindings` bit 1: the relay answers over Amp (`/pp/rpc/relay/1.0.0`) at its transport key's PeerId. */
 inline constexpr uint8_t kRelayBindingAmp = 0x02;
 inline constexpr uint8_t kOperatorSetChangeVersion = 1;
+// Frozen wire values: released peers verify these exact bytes, so they keep their historical text (an app's former
+// name); never change them.
 inline constexpr char kRelayCertificateDomain[] = "pp-browser:relay-certificate";
 inline constexpr char kOperatorSetChangeDomain[] = "pp-browser:relay-operator-set-change";
 /** An operator set holds 1 to 8 keys. */
 inline constexpr size_t kMaxOperatorKeys = 8;
-/** A certificate binds 1 to 4 origins (Q6): where the relay answers (version 2 with the Amp binding: 0 to 4). */
+/** A certificate binds 1 to 4 origins: where the relay answers (version 2 with the Amp binding: 0 to 4). */
 inline constexpr size_t kMaxCertificateOrigins = 4;
 /** The founding set is generation 1; each change carries the next. */
 inline constexpr uint64_t kFoundingSetGeneration = 1;
@@ -114,15 +115,15 @@ struct RelayCertificateBody {
   uint8_t version = kRelayCertificateVersion;
   /** The founding set: its hash is the relay id. */
   OperatorSet founding;
-  /** The set changes in order (none in release 1's operations, § 3.6). */
+  /** The set changes in order (none in release 1's operations). */
   std::vector<OperatorSetChange> changes;
   /** ≥ 1, rising: clients keep the highest. */
   uint64_t sequence = 0;
   /** Unix ms; informational. */
   int64_t issued_at = 0;
-  /** Unix ms; 0 = no expiry (release 1 writes 0, Q7). */
+  /** Unix ms; 0 = no expiry (release 1 writes 0). */
   int64_t expires_at = 0;
-  /** 1 to 4 relay base URLs (`https://host/api/relay`): where this relay answers (Q6). */
+  /** 1 to 4 relay base URLs (`https://host/api/relay`): where this relay answers. */
   std::vector<std::string> origins;
   /** Typed ML-DSA key: its PeerId is the audience of signed calls. */
   ByteVector transport_key;
@@ -158,7 +159,7 @@ struct RelayCertificate {
   bool operator==(const RelayCertificate& other) const { return blob == other.blob; }
 };
 
-/** How a certificate read, in the receiver's order (SIGNED_EXTENSIONS § The receiver's order) and § 3.2's rules. */
+/** How a certificate read, in the receiver's order and by the sequence rule. */
 enum class RelayCertificateVerdict : uint8_t {
   Accepted = 0,
   /** Version missing or 0: made by an older tool. Refused. */
@@ -173,7 +174,10 @@ enum class RelayCertificateVerdict : uint8_t {
   OtherRelay = 5,
   /** `expires_at` is past. */
   Expired = 6,
-  /** Verifies but breaks § 3.2: sequence 0, an origin out of bounds or twice, keys not distinct or an operator's. */
+  /**
+   * Verifies but breaks the body's rules: sequence 0, an origin out of bounds or twice, keys not distinct or an
+   * operator's.
+   */
   Invalid = 7,
 };
 
@@ -197,14 +201,14 @@ struct RelayCertificateCheck {
 };
 
 /**
- * Reads a certificate blob and checks it (SIGNED_FORMATS § 3.2; CERTIFICATE_V2.md): a version from 1 to
- * `max_version`, above it NeedsUpdate; its founding set hashes to `pinned`
- * (empty: any relay id — a first use, whose relay id is then the certificate's own); each set change, in order, one
- * generation above the last and signed by `threshold` distinct operators of the set it replaces; `threshold` distinct
- * valid signatures of the set in force; no unknown critical entry (the certificate's or a change's); then sequence ≥ 1,
- * 1 to 4 distinct origins within the card's bounds (http too: the local stack), transport and signing keys distinct
- * and neither an operator's, `expires_at` 0 or after `now_ms`. Every signature carried must verify. Version 2 also:
- * `bindings` not 0, a bit but 0 and 1 is NeedsUpdate, bit 0 set exactly when there is an origin (so with none, bit 1).
+ * Reads a certificate blob and checks it (CERTIFICATE_V2.md): a version from 1 to `max_version`, above it NeedsUpdate;
+ * its founding set hashes to `pinned` (empty: any relay id — a first use, whose relay id is then the certificate's
+ * own); each set change, in order, one generation above the last and signed by `threshold` distinct operators of the
+ * set it replaces; `threshold` distinct valid signatures of the set in force; no unknown critical entry (the
+ * certificate's or a change's); then sequence ≥ 1, 1 to 4 distinct origins within the card's bounds (http too: the
+ * local stack), transport and signing keys distinct and neither an operator's, `expires_at` 0 or after `now_ms`. Every
+ * signature carried must verify. Version 2 also: `bindings` not 0, a bit but 0 and 1 is NeedsUpdate, bit 0 set exactly
+ * when there is an origin (so with none, bit 1).
  *
  * `max_version` is 1 by default: release 1's reader, which reads version 2 as "update needed" (its frozen vectors say
  * so, and an app that never asks a relay over Amp never meets one). A reader that knows the Amp binding (a relay, the

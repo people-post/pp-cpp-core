@@ -258,7 +258,7 @@ TEST(CardTest, AMessagingEntryWithAnAccountCardIsSkippedByAReaderThatCannotCheck
   messaging.account_card = ParseObject(R"({"card_version":5})").value();
   const std::string file = CardFileJson(Card{.name = "Ann", .entries = {messaging}}).value();
 
-  // This target alone (pp-client, pp-node): kept as read, never shown as checked.
+  // This target alone (the ledger's client, a node): kept as read, never shown as checked.
   auto alone = ReadCardFile(file, kNowMs);
   ASSERT_TRUE(alone) << alone.error().message;
   ASSERT_TRUE(std::holds_alternative<CardOtherEntry>(alone->card.entries.at(0)));

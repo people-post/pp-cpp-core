@@ -17,12 +17,13 @@
 namespace pp::core {
 
 /**
- * Signed bytes (docs/contracts/SIGNED_EXTENSIONS.md § Signed bytes): every signed object's bytes start the same way and
- * end with its extension area, in the pp binary wire profile (pp-cpp-common `Serialize.hpp`, big endian):
+ * Signed bytes: every signed object's bytes start the same way and end with its extension area, in the pp binary wire
+ * profile (pp-cpp-common `Serialize.hpp`, big endian):
  *
  *   domain (ASCII) ‖ 0x00 ‖ u8 version ‖ …the object's fields… ‖ ext area (u64 BE length ‖ entries)
  *
- * The domain carries no `-vN` suffix (the version is the byte after it). The version is the object's outside version
+ * The domain carries no `-vN` suffix (the version is the byte after it). The domains in use keep their historical
+ * `pp-browser:` text (an app's former name): frozen wire values released peers verify; never change them. The version is the object's outside version
  * (its JSON `*_version` field or its blob's first byte): a receiver rebuilds the bytes with the version it read, so a
  * changed or stripped outside version fails the signature.
  *
@@ -123,9 +124,9 @@ std::optional<uint8_t> SignedBytesVersion(std::span<const uint8_t> signed_bytes)
 inline constexpr char kExtB64Key[] = "ext_b64";
 
 /**
- * A JSON object's extension area: `ext_b64` is the entries (no u64 length) in standard base64. Absent, or `""`, is
- * the empty area. Not a string, not base64, or entries that do not decode (SIGNED_EXTENSIONS § The extension area)
- * is malformed: a plain refusal (step 2 of the receiver's order).
+ * A JSON object's extension area: `ext_b64` is the entries (no u64 length) in standard base64. Absent, or `""`, is the
+ * empty area. Not a string, not base64, or entries that do not decode is malformed: a plain refusal (step 2 of the
+ * receiver's order).
  */
 Roe<pp::ExtArea> ReadExtB64(const pp::common::Object& object);
 /** Set `ext_b64` from `ext`; an empty area leaves the key out (and removes one that is there). */

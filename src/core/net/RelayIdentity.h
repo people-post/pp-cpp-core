@@ -11,9 +11,9 @@
 namespace pp::core {
 
 /**
- * What a relay says of itself (`GET /v1/relay-identity` v2; release-compatibility SIGNED_FORMATS § 3.4): its relay id
- * and its certificate. Neither is taken on its word: the certificate proves the relay id and the transport PeerId
- * (RelayCertificate.h, RelayPins), so the answer itself needs no signature.
+ * What a relay says of itself (`GET /v1/relay-identity` v2): its relay id and its certificate. Neither is taken on its
+ * word: the certificate proves the relay id and the transport PeerId (RelayCertificate.h, RelayPins), so the answer
+ * itself needs no signature.
  */
 struct RelayIdentity {
   RelayId relay_id;
@@ -31,9 +31,9 @@ inline constexpr const char kRelayIdentityInvalid[] = "relay_identity_invalid";
 inline constexpr int64_t kRelayIdentitySchemaVersion = 2;
 
 /**
- * The body of `GET /v1/relay-identity` (docs/contracts/SERVICE_ENDPOINTS.md § Relay identity):
+ * The body of `GET /v1/relay-identity`:
  * `{ "schema_version": 2, "relay_id": "relay:…", "certificate_b64": "…" }`, taken when `schema_version` is 2 or
- * higher (T15: a newer one is read for these fields), `relay_id` is a relay id's written form and `certificate_b64` a
+ * higher (a newer one is read for these fields), `relay_id` is a relay id's written form and `certificate_b64` a
  * non-empty string. Unknown keys are ignored. Anything else (version 1 or none: an older relay) is
  * kRelayIdentityInvalid (Err::Network::RelayIdentityUnavailable, as no identity). The certificate is checked by
  * whoever takes it (RelayPins: against the relay id it expects, and that it lists the origin asked).

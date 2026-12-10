@@ -10,6 +10,8 @@
 namespace pp::core {
 namespace {
 
+// Frozen: every recovery phrase written down derives its keys under this exact salt, so it keeps its historical text
+// (an app's former name); never change it.
 constexpr const char kRecoveryHkdfSalt[] = "pp-browser-recovery-v1";
 constexpr const char kAccountMlDsaInfo[] = "account-ml-dsa";
 constexpr const char kAccountMlKemInfo[] = "account-ml-kem";

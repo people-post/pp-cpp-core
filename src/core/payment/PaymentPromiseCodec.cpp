@@ -109,7 +109,9 @@ Roe<PaymentPromise> PaymentPromiseCodec::Decode(const std::string& json) {
 }
 
 Roe<ByteVector> PaymentPromiseCodec::BuildPromiseSignBytes(const PaymentPromise& promise) {
-  // Domain-separated canonical text. Signatures / outcome / local_avoid excluded.
+  // Domain-separated canonical text. Signatures / outcome / local_avoid excluded. The domain lines here and in
+  // BuildOutcomeSignBytes are frozen wire values (released peers verify them): they keep their historical text (an
+  // app's former name); never change them.
   std::ostringstream out;
   out << "pp-browser:payment-promise-sign-v1\n";
   AppendField(out, "promise_id", promise.promise_id);

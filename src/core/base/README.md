@@ -1,58 +1,39 @@
 # `src/core/base`
 
-pp-browser **shared language**: tiny helpers and **contracts** (ports / vocabulary DTOs). Namespace / CMake: `pp_core_base`.
+The base's helpers: small utilities every capability may use, and the lines that may leave the device. Namespace
+`pp::core`; CMake `pp_core_base` (`pp::core_base`); included as `"core/base/…"`.
 
-```
-app → feature → domain → lib → foundation → common → pp_common
-```
-
-**Rule:** common may depend only on FetchContent [`pp-cpp-common`](https://github.com/people-post/pp-cpp-common) (`pp_common`), FetchContent [`pp-cpp-crypto`](https://github.com/people-post/pp-cpp-crypto) (`pp_crypto`, for shared Base64 in wire JSON and the keyed hash of `ShareableLine::Ref`), and other `common/` headers. It must **never** `#include` `foundation/`, `lib/`, `feature/`, or `app/`.
-
-Repo-wide North Star: [`docs/architecture/SRC_LAYOUT.md`](https://github.com/people-post/pp-browser/blob/main/docs/architecture/SRC_LAYOUT.md).
-
-Use **subdir paths** (`common/thread/…`, `common/chat/…`). Do not add top-level forwarding headers.
+**Rule:** base depends only on [`../types/`](../types/) (`pp_core_types`, and through it
+[`pp-cpp-common`](https://github.com/people-post/pp-cpp-common)) and
+[`pp-cpp-crypto`](https://github.com/people-post/pp-cpp-crypto) (`pp_crypto`, for the keyed hash of
+`ShareableLine::Ref`). It includes nothing else from `src/core/`.
 
 ---
 
 ## Layout
 
-| Subdir | Contents |
-|--------|----------|
-| *(root)* | Small utilities: `StartupTiming`, `LengthPrefixedCodec`, `ByteRateLimiter`, `ArgsText`, `ShareableLine` + its channels `Metrics` / `Diag` (lines that may leave the device — docs/contracts/DIAGNOSTICS.md), `Secret` (`SecretText`: a secret that cannot be logged). Vocabulary and ports (`CommonNames`, `ProtocolIds`, `EmojiKey`, `ContextBudget`, `MeshConfig`, `ServiceEndpoints`, `SchemaVersion`, `DialWorthyMultiaddrs`, `SecureBlobStore`) live in `src/core/types`. `CommonNames` imports `pp::common` into `pp::core` and aliases `mesh::` to `pp::mesh`. |
-| [`../types/`](../types/) | Vocabulary and ports, including `HttpTransport` / `HttpResponse` |
-| [`../people/types/`](../people/types/) (`pp_core_people_types`) | Phone-book glue: `DirectoryJson`, `IdentityTypes`, trust / signing access ports. The rows themselves (`DirectoryTypes`, `IDirectoryClient`, `RelayScope`, `MeshHopTypes`, `MeshHopDial`) are pp-cpp-mesh-types' vocabulary, `mesh/types/` |
-| [`thread/`](https://github.com/people-post/pp-browser/tree/main/capabilities/conversation/src/common/thread/) (pp-browser's conversation capability since CR029 move 3a; the records delivery carries are in its `common/chat/`) | Thread/message records, history/blob DTOs, sync/memory, role ports + `IThreadStore` |
-| [`chat/`](https://github.com/people-post/pp-browser/tree/main/capabilities/delivery/src/common/chat/) (delivery's, CR022; `pp_delivery_common`) | Chat payload/action DTOs, relay envelope/stream key, `MessagingJson`, messaging limits, the system-control lane's records |
-| [`media/`](https://github.com/people-post/pp-browser/tree/main/capabilities/calls/src/common/media/) (calls', CR022; `pp_calls_common`) | `CallMediaHealth`, the media leg's wire names |
-| [`ui/`](https://github.com/people-post/pp-browser/tree/main/src/common/ui/) | `WorkingSetTypes` |
+| Path | Contents |
+|------|----------|
+| *(root)* | Small utilities: `StartupTiming`, `ArgsText`, `BoundedRead`, `ByteRateLimiter`, `DeviceName`, `ImageMetadata`, `Iso8601`, `PathUtf8`, `ShareableLine` + its channels `Metrics` / `Diag` (lines that may leave the device), `Secret` (`SecretText`: a secret that cannot be logged), `ProductIdentity` (the names the app hands core: folder, log file, log tag, crash-dump title, upgrade page), `RenamedEnv` (a renamed environment variable: the new name, else the old one with a warning) |
+| `internal/` | `LengthPrefixedCodec` (u64-BE length + body) |
+| `testing/` | Test helpers: `VectorFile` (a frozen JSON vector file), `ScopedEnv` (an environment variable for one scope), `TeardownLikeTheApp` (frees owners the way the app does at quit) |
+| `tests/` | Unit tests (CTest label `capability:base`) |
 
-### Thread role ports
-
-Prefer the narrow port at call sites:
-
-| Port | Role |
-|------|------|
-| `IThreadCatalog` | list/get/upsert/delete/find-or-create |
-| `IThreadTranscript` | pages, append/update, context window, clear |
-| `IThreadMemory` | conversation summary get/set/clear |
-| `IThreadSync` | seq/epoch/sync_state/outbox |
-| `IThreadStore` | inherits all four + `Flush()` (concrete stores implement this) |
-
-Thin type headers (prefer over the umbrella): `ThreadRecordTypes`, `ChatHistoryTypes`, `ChatBlobTypes`, `ThreadChannel`. `ThreadTypes.h` is an umbrella include only.
+Vocabulary and ports (`CommonNames`, `ProtocolIds`, `EmojiKey`, `ContextBudget`, `MeshConfig`, `ServiceEndpoints`,
+`SchemaVersion`, `DialWorthyMultiaddrs`, `SecureBlobStore`, `HttpTransport` …) live in [`../types/`](../types/).
+`CommonNames` imports `pp::common` into `pp::core` and aliases `mesh::` to `pp::mesh`.
 
 ---
 
 ## What belongs here
 
-| Put it in common when… | Put it in foundation / domain when… |
-|------------------------|------------------------------------|
-| Two+ peers need the same **name** (id, enum, narrow DTO, port) without owning lifecycle | Something **owns** durable state, I/O, or a non-trivial algorithm |
-| It is a header-light helper with no product ownership | It talks to SQLite, curl, SDL, RmlUi, Amp, filesystem vaults |
-| It is a pure seam (`I*` + POD) for feature to wire | It implements that seam |
+| Put it in base when… | Put it elsewhere when… |
+|----------------------|------------------------|
+| Two+ capabilities need the same small helper without owning lifecycle | Something **owns** durable state, I/O, or a non-trivial algorithm |
+| It is a header-light helper with no product ownership | It talks to curl, a database or the platform |
+| — | It is a shared **name** (id, enum, narrow DTO, port): `../types/` |
 
-Litmus: *“Could two lib peers compile against this without linking each other?”* Yes → common.
-
-**Testing:** prefer **unit** coverage for helpers and pure contract adapters. Doctrine: [TESTING.md](https://github.com/people-post/pp-browser/blob/main/docs/architecture/TESTING.md).
+**Testing:** prefer **unit** coverage for helpers.
 
 ---
 
@@ -64,7 +45,6 @@ All units in this folder are peers: no cycles. Prefer new files over growing umb
 
 ## Adding code
 
-1. Confirm it is not orchestration (that belongs in `feature/`).
-2. Confirm no `base/` / foundation / domain includes.
-3. Put new contracts in the matching subdir; update call sites to the subdir path (no forwarding headers).
-4. Document wire/disk-facing shapes in [`docs/contracts/`](https://github.com/people-post/pp-browser/tree/main/docs/contracts/) when they escape the process.
+1. Confirm it is not orchestration (that belongs to the caller).
+2. Confirm it includes only `core/base/`, `core/types/`, pp-cpp-common and pp-cpp-crypto.
+3. No forwarding headers: call sites include the file's own path.

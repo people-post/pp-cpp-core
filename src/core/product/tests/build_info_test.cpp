@@ -36,8 +36,7 @@ TEST(BuildInfoTest, IdentityWithUnknownCommitSaysUnknown) {
   EXPECT_EQ(FormatBuildIdentity("1.0.0", "unknown", "internal/141"), "1.0.0 \xC2\xB7 internal/141 \xC2\xB7 unknown");
 }
 
-// Release-compatibility RC022: a tester build names itself in About with its TestFlight build number; a store build
-// shows no such line.
+// A tester build names itself in About with its TestFlight build number; a store build shows no such line.
 TEST(BuildInfoTest, ATesterBuildShowsItsTestFlightBuildNumberAndAStoreBuildNothing) {
   EXPECT_EQ(TesterBuildNumber(true, "internal/141", "1.0.0"), "141");
   EXPECT_EQ(TesterBuildNumber(true, "", "1.0.0"), "1.0.0") << "no tag: the version";

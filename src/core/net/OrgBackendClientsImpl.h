@@ -22,9 +22,9 @@
 namespace pp::core {
 
 /**
- * This device's push binding on one relay. It keeps, per device id, the `binding_id` its last register answered (in memory: the app
- * registers at every start); an unregister names it, and one with none kept, or answered `binding_mismatch` (a newer
- * binding there), registers first and unregisters with that answer, once (MR007 item 5).
+ * This device's push binding on one relay. It keeps, per device id, the `binding_id` its last register answered (in
+ * memory: the app registers at every start); an unregister names it, and one with none kept, or answered
+ * `binding_mismatch` (a newer binding there), registers first and unregisters with that answer, once.
  */
 class HttpPushDeviceClient : public IPushDeviceClient {
 public:
@@ -51,9 +51,9 @@ private:
 };
 
 /**
- * Where the account cards that directory lookups carry go (`GET /v1/users/by-account`'s `account_card`, multi-relay
- * R2): an account's relays and its price are its card's, so the owner keeps the card once it verifies. Unchecked here.
- * Set and cleared by the owner; a card given while it is cleared is dropped. Thread-safe.
+ * Where the account cards that directory lookups carry go (`GET /v1/users/by-account`'s `account_card`): an account's
+ * relays and its price are its card's, so the owner keeps the card once it verifies. Unchecked here. Set and cleared by
+ * the owner; a card given while it is cleared is dropped. Thread-safe.
  */
 class DirectoryCardSink {
 public:
@@ -90,7 +90,7 @@ private:
 struct StoredAccountRow {
   /** The row: keys, nickname, photo, device endpoints (as a directory hit). */
   mesh::DirectoryHit hit;
-  /** The account card it registered with (`account_card`, multi-relay R2 step 2); none when it gave none. */
+  /** The account card it registered with (`account_card`); none when it gave none. */
   std::optional<pp::common::Object> card;
 };
 
@@ -111,7 +111,7 @@ Roe<std::optional<StoredAccountRow>> LookupStoredAccount(const std::string& rela
 Roe<std::optional<pp::common::Object>> FetchStoredAccountCard(const std::string& relay_base_url,
                                                               const std::string& account_id, bool public_only = false);
 
-/** Try each backend in order until one succeeds (N029 nd3). */
+/** Try each backend in order until one succeeds. */
 class FailoverDirectoryClient : public mesh::IDirectoryClient {
 public:
   explicit FailoverDirectoryClient(std::vector<std::unique_ptr<mesh::IDirectoryClient>> backends);
@@ -124,8 +124,8 @@ private:
 };
 
 /**
- * Registering with a relay over HTTPS: RelayRegistrationClient on an HttpRelayTransport, plus the Brief LLM token's
- * renewal (the org's relay, MR006), which only HTTPS carries. With no base URL every call is refused as before.
+ * Registering with a relay over HTTPS: RelayRegistrationClient on an HttpRelayTransport, plus the backend LLM token's
+ * renewal (the org's relay), which only HTTPS carries. With no base URL every call is refused as before.
  */
 class HttpRegistrationClient : public RelayRegistrationClient {
 public:
@@ -148,11 +148,11 @@ public:
   Roe<void> RevokeRegistration(const std::string& account_id, const std::string& registration_id,
                                const SignedRelayCommand& signed_revoke) override;
   /**
-   * The Brief LLM token service's base URL (`…/api/llm/v1`) from the backend's table (profile-model PM002): the renew
-   * goes there and nowhere else. Empty (the default): the backend names none, and RenewLlmToken sends nothing.
+   * The backend LLM token service's base URL (`…/api/llm/v1`) from the backend's table: the renew goes there and nowhere
+   * else. Empty (the default): the backend names none, and RenewLlmToken sends nothing.
    */
   void SetLlmTokenUrl(std::string url);
-  /** `POST <llm token url>/token/renew` (the registry serves it under the LLM prefix, SPECS § llm-gateway). */
+  /** `POST <llm token url>/token/renew` (the registry serves it under the LLM prefix). */
   Roe<LlmTokenRenewal> RenewLlmToken(const std::string& account_id, const SignedRelayCommand& signed_renew) override;
 
 private:

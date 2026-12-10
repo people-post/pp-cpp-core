@@ -13,7 +13,7 @@ namespace pp::core {
  * Operational metrics (Kenneth 2026-09-29): one line per event on its own "Metrics" channel —
  * `event=<name> k=v k=v…`, stable names and keys. Timings, rates and device load. The line is a
  * ShareableLine: it cannot carry content, names, raw ids or addresses, and `metrics.log` is part of
- * the diagnostics a user can send (docs/contracts/DIAGNOSTICS.md).
+ * the diagnostics a user can send.
  */
 inline logging::Logger& MetricsLog() {
   static logging::Logger log = [] {

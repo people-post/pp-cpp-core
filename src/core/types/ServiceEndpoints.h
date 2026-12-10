@@ -5,19 +5,19 @@
 
 namespace pp::core {
 
-// The backend's endpoints from the app's config, as values (projects/capability-repos CR015): the app reads them
-// from its config file (foundation/data) and passes them to what builds the clients (lib/net).
+// The backend's endpoints from the app's config, as values: the app reads them from its config file and passes them
+// to what builds the clients.
 
 struct ServiceEndpointConfig {
   std::string base_url;
-  /** http now; amp = MeshHost AmpDirectoryProtocol (N029 nd4; not CreateOrgBackendClients). */
+  /** http now; amp = the directory protocol over Amp, served by the mesh host (not the HTTP backend clients). */
   std::string transport = "http";
   /**
-   * The relay's id, `relay:…` (multi-relay MR008 as release-compatibility SIGNED_FORMATS § 3.3 amends it: a relay
-   * address carries it): what its certificate must prove (`GET /v1/relay-identity`); the audience of its signed calls
-   * is that certificate's transport PeerId. `relay` / `registration` only; the build's for prod / staging / dev
-   * (`pending` while that environment's operator set is not made: the relay is not used), the config's `relay_id` for
-   * a custom backend. Empty: none named (where first use is allowed, the app pins its first valid certificate, with a warning).
+   * The relay's id, `relay:…` (a relay address carries it): what its certificate must prove (`GET /v1/relay-identity`);
+   * the audience of its signed calls is that certificate's transport PeerId. `relay` / `registration` only; the build's
+   * for prod / staging / dev (`pending` while that environment's operator set is not made: the relay is not used), the
+   * config's `relay_id` for a custom backend. Empty: none named (where first use is allowed, the app pins its first
+   * valid certificate, with a warning).
    */
   std::string relay_id;
 
@@ -28,7 +28,7 @@ struct ServiceEndpointConfig {
 };
 
 /**
- * Directory / phone-book endpoints (N029 nd3): one provider, `base_url` (+ `transport`), as the defaults and the
+ * Directory / phone-book endpoints: one provider, `base_url` (+ `transport`), as the defaults and the
  * backend choice set it; or an ordered `providers[]` with failover, whose first base_url mirrors.
  */
 struct DirectoryConfig {

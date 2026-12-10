@@ -105,7 +105,7 @@ private:
 
 class MockRegistrationClient : public IRegistrationClient {
 public:
-  /** The test relay's PeerId (MR007): every command is signed for it. */
+  /** The test relay's PeerId: every command is signed for it. */
   static constexpr const char* kAudience = "QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBvP";
 
   std::string BaseUrl() const override { return base_url_; }

@@ -1,5 +1,5 @@
-# A capabilities build without an app's GUI (pp-browser projects/capability-repos CR023 step 4, CR027): this repo's
-# own root, and an app's roots that build capabilities on their own (pp-browser's capabilities/ and apps/node/).
+# A capabilities build without an app's GUI: this repo's own root, and an app's roots that build capabilities on their
+# own (an app's capabilities/ folder, a node's root).
 # Included right after the root's project(). The root sets PP_CAPABILITIES_DEFAULT and PP_APP_ROOT; an app with
 # capabilities of its own above these five also sets PP_CAPABILITIES_DIR (its capabilities/ folder),
 # PP_CAPABILITY_ORDER_EXTRA with their PP_CAPABILITY_BELOW_<name>, and PP_CAPABILITIES_APP_MODULES (cmake modules
@@ -27,8 +27,8 @@ endfunction()
 # command line, else the app's default in its CMakeLists.txt.
 if(NOT DEFINED PP_VERSION)
   file(STRINGS "${PP_APP_ROOT}/CMakeLists.txt" _pp_version_line
-       REGEX "^set\\(PP_(BROWSER_)?VERSION \"[^\"]+\"" LIMIT_COUNT 1) # PP_BROWSER_VERSION: before CS011
-  string(REGEX REPLACE "^set\\(PP_(BROWSER_)?VERSION \"([^\"]+)\".*" "\\2" _pp_version "${_pp_version_line}")
+       REGEX "^set\\(PP_VERSION \"[^\"]+\"" LIMIT_COUNT 1)
+  string(REGEX REPLACE "^set\\(PP_VERSION \"([^\"]+)\".*" "\\1" _pp_version "${_pp_version_line}")
   set(PP_VERSION "${_pp_version}" CACHE STRING "Numeric application version")
 endif()
 if(NOT DEFINED PP_RELEASE_VERSION OR PP_RELEASE_VERSION STREQUAL "")
@@ -43,10 +43,10 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-# What each capability builds on: the capability order (DESIGN § Target). check_capability_edges.py holds this table
-# to its own (ALLOWED), so the two cannot drift.
+# What each capability builds on: the capability order. check_capability_edges.py holds this table to its own
+# (ALLOWED), so the two cannot drift.
 set(PP_CAPABILITY_BELOW_base "")
-# The headless product base the apps use (CR028): only apps include it; no capability builds on it.
+# The headless product base the apps use: only apps include it; no capability builds on it.
 set(PP_CAPABILITY_BELOW_product base)
 set(PP_CAPABILITY_BELOW_people base)
 # Payment promises every paid service uses (over people: the signer, the counterparty's trust).
@@ -134,7 +134,7 @@ function(pp_capabilities_check_links dir)
     foreach(_l IN LISTS _libs)
       if(_l MATCHES "^pp_" AND NOT TARGET ${_l})
         message(FATAL_ERROR "${_t} links ${_l}, which is not in this build: it is above ${PP_CAPABILITIES}, "
-                            "or not a target (projects/capability-repos DESIGN § Target)")
+                            "or not a target (capabilities use only those below them)")
       endif()
     endforeach()
   endforeach()

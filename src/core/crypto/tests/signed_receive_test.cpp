@@ -1,6 +1,6 @@
-// The receiver's order (docs/contracts/SIGNED_EXTENSIONS.md § The receiver's order): version → parse → algorithm ids →
-// verify → extensions, each step's verdict and its error (update needed is AppError::NewerFormat, every other refusal a
-// plain Error), and one whole signed JSON object built and received with the W0 helpers, the shape W1–W6 follow.
+// The receiver's order: version → parse → algorithm ids → verify → extensions, each step's verdict and its error
+// (update needed is AppError::NewerFormat, every other refusal a plain Error), and one whole signed JSON object built
+// and received with these helpers, the shape every signed object follows.
 
 #include "core/crypto/SignedReceive.h"
 
@@ -63,7 +63,7 @@ TEST(SignedReceiveTest, AllStepsPassingIsAccepted) {
   EXPECT_EQ(recorder.ran, (std::vector<std::string>{"parse", "algorithms", "verify"}));
 }
 
-// RC020-ORDER step 1: a newer version is update needed before anything is parsed or verified.
+// Step 1: a newer version is update needed before anything is parsed or verified.
 TEST(SignedReceiveTest, ANewerVersionIsUpdateNeededBeforeVerifying) {
   Recorder recorder;
   const SignedReceipt receipt = ReceiveSigned(recorder.Steps(3));
@@ -74,7 +74,7 @@ TEST(SignedReceiveTest, ANewerVersionIsUpdateNeededBeforeVerifying) {
   EXPECT_NE(receipt.detail.find("test object v3"), std::string::npos) << receipt.detail;
 }
 
-// RC020-ORDER step 1: missing or below the floor is an older app's: refused, never "update needed".
+// Step 1: missing or below the floor is an older app's: refused, never "update needed".
 TEST(SignedReceiveTest, AMissingOrOlderVersionIsRefusedAsOlder) {
   for (const std::optional<int64_t> version : {std::optional<int64_t>{}, std::optional<int64_t>{1}}) {
     Recorder recorder;
@@ -97,7 +97,7 @@ TEST(SignedReceiveTest, AParseFailureIsMalformedAndNothingIsVerified) {
   EXPECT_TRUE(recorder.ran.empty());
 }
 
-// RC020-ORDER step 3: an unknown algorithm id (a typed blob's NewerFormat) is update needed, before verifying.
+// Step 3: an unknown algorithm id (a typed blob's NewerFormat) is update needed, before verifying.
 TEST(SignedReceiveTest, AnUnknownAlgorithmIsUpdateNeededBeforeVerifying) {
   Recorder recorder;
   SignedReceiveSteps steps = recorder.Steps(2);
@@ -140,7 +140,7 @@ TEST(SignedReceiveTest, ASignatureThatDoesNotVerifyIsForged) {
   EXPECT_EQ(ReceiveSigned(steps).verdict, SignedVerdict::Forged);
 }
 
-// RC020-ORDER step 5: an unknown critical entry is update needed only once the signature verifies, so an unsigned
+// Step 5: an unknown critical entry is update needed only once the signature verifies, so an unsigned
 // object cannot raise it.
 TEST(SignedReceiveTest, AnUnknownCriticalEntryIsReadOnlyAfterTheSignature) {
   Recorder recorder;
@@ -193,7 +193,7 @@ TEST(SignedReceiveTest, OutsideVersionsOfJsonAndBlobs) {
   EXPECT_EQ(OutsideVersionOfBlob(ByteVector{}), std::nullopt);
 }
 
-// RC020-VEC: pp-cpp-common's unknown-critical cases, as step 5 of the order reads them (after a signature verified).
+// pp-cpp-common's unknown-critical cases, as step 5 of the order reads them (after a signature verified).
 TEST(SignedReceiveTest, TheLibrarysUnknownCriticalCasesAreUpdateNeededAfterVerifying) {
   const Object vectors = test::VectorFile{PP_EXT_AREA_VECTORS_PATH, "PP_WRITE_EXT_AREA_VECTORS"}.Read();
   const pp::common::Array* cases = vectors.getArray("cases");
@@ -227,9 +227,9 @@ TEST(SignedReceiveTest, TheLibrarysUnknownCriticalCasesAreUpdateNeededAfterVerif
   }
 }
 
-// ---- One signed JSON object, end to end: how W1–W6 use the helpers. ----
+// ---- One signed JSON object, end to end: how a signed object uses the helpers. ----
 
-constexpr char kNoteDomain[] = "pp-browser:test-note";
+constexpr char kNoteDomain[] = "pp:test-note";
 constexpr uint8_t kNoteVersion = 2;
 constexpr SignedVersions kNoteVersions{.floor = kNoteVersion, .current = kNoteVersion};
 

@@ -2,7 +2,7 @@ include(PpCoreCapability)
 include(PpCoreBase)
 pp_core_capability(base)
 
-# The platform's TLS trust for curl (CR015: a mechanism capabilities need, in the base): iOS verifies the peer
+# The platform's TLS trust for curl (a mechanism capabilities need, in the base): iOS verifies the peer
 # chain with Security.framework (SecTrust, BoringSSL has no store), Android points curl at the system CA directory,
 # desktop keeps curl's own. Net's HTTP client and the app's AI clients use it, with the relay-call policies
 # (ContentSha256Policy, RelayClientHeader).
@@ -19,13 +19,13 @@ pp_core_add_foundation_library(pp_core_tls
   SOURCES ${_pp_tls_sources}
   PUBLIC_LIBS CURL::libcurl)
 
-# PP_BROWSER_CA_BUNDLE (the app lab's TLS relays) swaps curl's trust roots, so only Debug desktop builds read it:
+# PP_CA_BUNDLE (the app lab's TLS relays) swaps curl's trust roots, so only Debug desktop builds read it:
 # a release build must not let its environment choose whom it trusts.
 if(NOT PP_IS_ANDROID AND NOT PP_IS_IOS)
-  target_compile_definitions(pp_core_tls PRIVATE $<$<CONFIG:Debug>:PP_BROWSER_DEV_CA_BUNDLE=1>)
+  target_compile_definitions(pp_core_tls PRIVATE $<$<CONFIG:Debug>:PP_DEV_CA_BUNDLE=1>)
 endif()
 
-# iOS: the SecTrust verify callback compiles against BoringSSL's headers (B8).
+# iOS: the SecTrust verify callback compiles against BoringSSL's headers.
 if(PP_IS_IOS)
   target_link_libraries(pp_core_tls PUBLIC
     OpenSSL::SSL

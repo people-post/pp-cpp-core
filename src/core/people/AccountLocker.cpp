@@ -667,7 +667,7 @@ std::vector<AccountStateGrant> CapGrants(std::vector<AccountStateGrant> grants, 
 
 AccountLockerState MergeForPublish(const AccountLockerState& ours, const AccountLockerState& stored) {
   AccountLockerState merged = ours;
-  merged.kept = stored.kept; // what the stored copy holds that this build does not read goes back with it (T7)
+  merged.kept = stored.kept; // what the stored copy holds that this build does not read goes back with it
   MergeContacts(ours, stored, merged);
   merged.device_names = CapDeviceNames(MergeDeviceNames(ours.device_names, stored.device_names));
   for (const AccountStateGroup& theirs : stored.extras.groups) {
@@ -676,7 +676,7 @@ AccountLockerState MergeForPublish(const AccountLockerState& ours, const Account
     if (mine == merged.extras.groups.end()) {
       merged.extras.groups.push_back(theirs);
     } else if (mine->dissolved || theirs.dissolved) {
-      // G016: a group the owner ended stays ended, whatever epoch the other copy has.
+      // A group the owner ended stays ended, whatever epoch the other copy has.
       if (!mine->dissolved || (theirs.dissolved && theirs.roster_epoch > mine->roster_epoch)) {
         *mine = theirs;
       }

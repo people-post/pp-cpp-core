@@ -17,7 +17,7 @@ int64_t CardIssuedAt(const RegistrationPublishOpts& publish) {
   return publish.account_card ? publish.account_card->getIf<int64_t>("issued_at").value_or(0) : 0;
 }
 
-/** Signs one registry command for the relay `registration` talks to, with the identity's account key (MR007). */
+/** Signs one registry command for the relay `registration` talks to, with the identity's account key. */
 Roe<SignedRelayCommand> SignForRegistry(IRegistrationClient& registration, IdentityStore& identity,
                                         const int64_t timestamp, const RelayCommandBytes& build) {
   return SignRelayCommand(
@@ -45,9 +45,8 @@ Roe<void> RevokeOnce(IRegistrationClient& registration, IdentityStore& identity,
 }
 
 /**
- * The account's keys as register/start and register/finish carry them (release-compatibility SIGNED_FORMATS § 2.8):
- * its key card (lib/people/CardKeys.h) — the typed signing and KEM keys, and the KEM binding v2 blob the account signs
- * over them (§ 2.3).
+ * The account's keys as register/start and register/finish carry them: its key card (core/people/CardKeys.h) — the
+ * typed signing and KEM keys, and the KEM binding v2 blob the account signs over them.
  */
 Roe<KeyCard> RegistrationKeys(const LocalIdentity& loaded, IdentityStore& identity) {
   return MakeKeyCard(loaded.account_id, loaded.account_signing_public_key_b64, loaded.kem_public_key_b64,
@@ -71,9 +70,9 @@ bool ShouldPublishAccountCard(const LocalIdentity& identity, const RegistrationP
 void ApplyRegistrationResult(LocalIdentity& identity, const RegistrationResult& result) {
   identity.registered = result.success;
   if (!result.llm_token.empty()) {
-    identity.brief_llm_api_key = result.llm_token;
-    identity.brief_llm_token_expires_at = result.llm_token_expires_at;
-    identity.brief_llm_guest_api_key.clear();
+    identity.backend_llm_api_key = result.llm_token;
+    identity.backend_llm_token_expires_at = result.llm_token_expires_at;
+    identity.backend_llm_guest_api_key.clear();
   }
   if (!result.expires_at.empty()) {
     identity.registration_expires_at = result.expires_at;
@@ -134,7 +133,7 @@ Roe<RegistrationResult> FinishRegistrationWithIdentity(IRegistrationClient& regi
   if (!finished) {
     return finished;
   }
-  // The relay names the inbox it registered by the Account ID it derived from our key (MR001): it must be ours.
+  // The relay names the inbox it registered by the Account ID it derived from our key: it must be ours.
   if (finished->success && finished->account_id != loaded->account_id) {
     return Error("Registration answered for another account");
   }
@@ -143,7 +142,7 @@ Roe<RegistrationResult> FinishRegistrationWithIdentity(IRegistrationClient& regi
     finished->account_card_issued_at = CardIssuedAt(publish); // the relay holds it, or a newer one (stale)
   }
   if (AccountCardStale(*finished)) {
-    // Not sent again (the relay keeps the newest): this device's card is older than another device's (X12).
+    // Not sent again (the relay keeps the newest): this device's card is older than another device's.
     logging::getLogger("Registration").warning
         << "registration at " << NormalizeRegistrationBackend(registration.BaseUrl())
         << ": the relay keeps a newer account card than this device's (account_card_status stale)";
@@ -231,7 +230,7 @@ Roe<std::optional<RegistrationResult>> MaybeAutoRenewNetworkOnly(IRegistrationCl
   }
   // A registration from before KEM key bindings publishes one now: peers take the KEM key only with it.
   // A registration made at another backend (or by a build that did not record one) renews against this one. A card
-  // newer than the one the relay took goes too: the relay reads our relays and floor from it (MR002 / MR005).
+  // newer than the one the relay took goes too: the relay reads our relays and floor from it.
   const bool due = ShouldRenewRegistration(*loaded, 0, registration.BaseUrl());
   if (!ShouldPublishKemBinding(*loaded) && !ShouldPublishAccountCard(*loaded, publish) &&
       (!due || !auto_renew_enabled)) {
@@ -306,7 +305,7 @@ Roe<void> RevokeRegistrationWithIdentity(IRegistrationClient& registration, Iden
     }
   }
   // No id kept, or the relay holds a newer registration: renew (its finish answers the current id), then revoke that
-  // one, once (MR007 item 5).
+  // one, once.
   auto renewed = RenewNetworkOnly(registration, identity, loaded->nickname);
   if (!renewed) {
     return renewed.error();
@@ -317,16 +316,16 @@ Roe<void> RevokeRegistrationWithIdentity(IRegistrationClient& registration, Iden
   return RevokeOnce(registration, identity, loaded->account_id, renewed->registration_id);
 }
 
-Roe<LlmTokenRenewal> RenewBriefLlmTokenWithIdentity(IRegistrationClient& registration, IdentityStore& identity) {
+Roe<LlmTokenRenewal> RenewBackendLlmTokenWithIdentity(IRegistrationClient& registration, IdentityStore& identity) {
   auto loaded = identity.Get();
   if (!loaded) {
     return loaded.error();
   }
-  if (loaded->account_id.empty() || loaded->brief_llm_api_key.empty()) {
-    return AppError::Auth(Err::Auth::NotRegistered, "No Brief LLM token to renew");
+  if (loaded->account_id.empty() || loaded->backend_llm_api_key.empty()) {
+    return AppError::Auth(Err::Auth::NotRegistered, "No backend LLM token to renew");
   }
-  if (!registration.TakesBriefLlmKey()) {
-    return Error("Brief LLM token renew: this relay is not the org's");
+  if (!registration.TakesBackendLlmKey()) {
+    return Error("Backend LLM token renew: this relay is not the org's");
   }
   const std::string account_id = loaded->account_id;
   const int64_t timestamp = util::NowUnixMs();
@@ -349,16 +348,16 @@ Roe<LlmTokenRenewal> RenewBriefLlmTokenWithIdentity(IRegistrationClient& registr
       other_account = true;
       return false;
     }
-    now.brief_llm_api_key = renewed->llm_token;
-    now.brief_llm_token_expires_at = renewed->llm_token_expires_at;
-    now.brief_llm_guest_api_key.clear();
+    now.backend_llm_api_key = renewed->llm_token;
+    now.backend_llm_token_expires_at = renewed->llm_token_expires_at;
+    now.backend_llm_guest_api_key.clear();
     return true;
   });
   if (!kept) {
     return kept.error();
   }
   if (other_account) {
-    return Error("Brief LLM token not kept: the identity is another account now");
+    return Error("Backend LLM token not kept: the identity is another account now");
   }
   return renewed;
 }

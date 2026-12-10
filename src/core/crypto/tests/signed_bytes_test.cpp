@@ -1,6 +1,6 @@
-// Signed bytes and the extension area (docs/contracts/SIGNED_EXTENSIONS.md § Signed bytes, § The extension area): the
-// writer's header and field encodings (the pp binary wire profile), the blob reader, `ext_b64` in JSON, and the copy of
-// pp-cpp-common's frozen ext_area_vectors.json read through them byte for byte.
+// Signed bytes and the extension area: the writer's header and field encodings (the pp binary wire profile), the
+// blob reader, `ext_b64` in JSON, and the copy of pp-cpp-common's frozen ext_area_vectors.json read through them
+// byte for byte.
 
 #include "core/crypto/SignedBytes.h"
 
@@ -31,7 +31,7 @@ ExtArea Area(std::vector<ExtArea::Entry> entries) {
   return ExtArea::FromEntries(std::move(entries)).value();
 }
 
-// RC020-BYTES: domain ‖ 00 ‖ u8 version ‖ fields ‖ ext area, every integer big endian, every length a u64.
+// Domain ‖ 00 ‖ u8 version ‖ fields ‖ ext area, every integer big endian, every length a u64.
 TEST(SignedBytesTest, TheHeaderFieldsAndAreaAreThePpWireProfile) {
   const ByteVector bytes = SignedBytesWriter("pp:x", 2)
                                .U8(0xab)
@@ -81,7 +81,7 @@ TEST(SignedBytesTest, TheVersionIsTheByteAfterTheDomain) {
   EXPECT_EQ(SignedBytesVersion(ByteVector{}), std::nullopt);
 }
 
-// RC020 Q3: domains lose their -vN suffix.
+// Domains lose their -vN suffix.
 TEST(SignedBytesTest, DomainsCarryNoVersionSuffix) {
   EXPECT_TRUE(IsSignedDomain("pp-browser:account-card"));
   EXPECT_TRUE(IsSignedDomain("pp-browser:relay-locker-put"));
@@ -92,7 +92,7 @@ TEST(SignedBytesTest, DomainsCarryNoVersionSuffix) {
   EXPECT_FALSE(IsSignedDomain("pp-browser:relay-envelope-sign-v5"));
   EXPECT_FALSE(IsSignedDomain("pp-browser:relay-revoke-v12"));
   EXPECT_FALSE(IsSignedDomain(""));
-  EXPECT_FALSE(IsSignedDomain("pp browser"));
+  EXPECT_FALSE(IsSignedDomain("pp core"));
   EXPECT_FALSE(IsSignedDomain(std::string_view("pp\0x", 4)));
 }
 
@@ -144,7 +144,7 @@ TEST(SignedBytesTest, TheBlobReadersFirstFailureSticks) {
   EXPECT_FALSE(bad_area.ok());
 }
 
-// RC020-EXT: JSON carries the entries as `ext_b64`; absent and "" are the empty area; writers leave it out when empty.
+// JSON carries the entries as `ext_b64`; absent and "" are the empty area; writers leave it out when empty.
 TEST(SignedBytesTest, ExtB64AbsentOrEmptyIsTheEmptyArea) {
   Object object;
   EXPECT_TRUE(ReadExtB64(object).value().empty());
@@ -177,7 +177,7 @@ TEST(SignedBytesTest, ExtB64ThatDoesNotDecodeIsARefusal) {
   EXPECT_NE(refused.error().message.find("unsorted"), std::string::npos) << refused.error().message;
 }
 
-// RC020-VEC: the copy of pp-cpp-common's vectors, through pp-browser's helpers: every case's `ext_b64` reads to its
+// The copy of pp-cpp-common's vectors, through these helpers: every case's `ext_b64` reads to its
 // result, an accepted area writes back to the same `ext_b64` and, last in signed bytes, to its `area_hex`.
 TEST(SignedBytesTest, TheLibrarysExtAreaVectorsReadThroughTheseHelpers) {
   const Object vectors = kExtAreaVectors.Read();
@@ -206,7 +206,7 @@ TEST(SignedBytesTest, TheLibrarysExtAreaVectorsReadThroughTheseHelpers) {
   }
 }
 
-// RC020-VEC: the area form inside a binary blob, as the blob reader reads it.
+// The area form inside a binary blob, as the blob reader reads it.
 TEST(SignedBytesTest, TheLibrarysAreaCasesReadThroughTheBlobReader) {
   const Object vectors = kExtAreaVectors.Read();
   const pp::common::Array* cases = vectors.getArray("area_cases");

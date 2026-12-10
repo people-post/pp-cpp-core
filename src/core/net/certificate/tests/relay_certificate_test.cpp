@@ -1,6 +1,5 @@
-// The relay operator set and certificate (release-compatibility SIGNED_FORMATS § 3.1-3.2, § 6): parse, verify against
-// the pinned relay id, keep the highest; and relay_certificate_vectors.json, which pp-relay-apis (R3: the registry's
-// load check, `scripts/relay-operator.mjs`) and pp-node read byte for byte.
+// The relay operator set and certificate: parse, verify against the pinned relay id, keep the highest; and
+// relay_certificate_vectors.json, which the relay (its registry's load check) and a serving node read byte for byte.
 //
 // ML-DSA signing is hedged, so the certificates differ between runs: the file's certificates (`certificate_b64`,
 // `change_b64`) are frozen as written and must read as each case says; everything else (keys from seeds, the set's
@@ -500,14 +499,14 @@ TEST(RelayCertificateVectorsTest, WriteAFreshFileWhenAsked) {
   ASSERT_TRUE(kVectors.Write(BuildVectors(Fresh())));
 }
 
-// RC020-CERT: the builders make what the file holds, signatures aside.
+// The builders make what the file holds, signatures aside.
 TEST(RelayCertificateVectorsTest, TheCommittedFileIsWhatTheBuildersMake) {
   EXPECT_EQ(VectorFile::Text(WithoutKeys(kVectors.Read(), kSigned)),
             VectorFile::Text(WithoutKeys(BuildVectors(Fresh()), kSigned)))
       << kVectors.RegenerateHint();
 }
 
-// RC020-CERT: every committed certificate reads as its case says (they are frozen as written: the relay reads these).
+// Every committed certificate reads as its case says (they are frozen as written: the relay reads these).
 TEST(RelayCertificateVectorsTest, EveryCommittedCertificateReadsAsItsCaseSays) {
   const Object file = kVectors.Read();
   const Array* cases = file.getArray("cases");
@@ -549,7 +548,7 @@ TEST(RelayCertificateVectorsTest, EveryCommittedCertificateReadsAsItsCaseSays) {
   }
 }
 
-// RC020-CERT: freshly signed certificates read as their cases say too (the builders' expectations are hand-written).
+// Freshly signed certificates read as their cases say too (the builders' expectations are hand-written).
 TEST(RelayCertificateVectorsTest, FreshCertificatesReadAsTheirCasesSay) {
   std::map<std::string, const Case*> by_name;
   for (const Case& c : Fresh()) {
@@ -564,7 +563,7 @@ TEST(RelayCertificateVectorsTest, FreshCertificatesReadAsTheirCasesSay) {
 }
 
 // The vectors' set is what the operators' tool writes: sorted by key bytes, threshold first.
-// A signer reviews a body before it is signed (pp-ledger-apps' certificate operation file): it decodes as a reader
+// A signer reviews a body before it is signed (the operator app's certificate operation file): it decodes as a reader
 // parses it, and encodes back to the same bytes.
 TEST(RelayCertificateTest, ABodyDecodesToItsFieldsAndBackToItsBytes) {
   const Object file = kVectors.Read();

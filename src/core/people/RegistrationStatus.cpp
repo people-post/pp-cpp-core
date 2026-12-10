@@ -76,12 +76,12 @@ bool ShouldRenewRegistration(const LocalIdentity& identity, int64_t now_ms, cons
          status == RegistrationStatus::WrongBackend;
 }
 
-bool BriefLlmTokenRenewDue(const LocalIdentity& identity, const int64_t now_ms) {
-  if (identity.brief_llm_api_key.empty()) {
+bool BackendLlmTokenRenewDue(const LocalIdentity& identity, const int64_t now_ms) {
+  if (identity.backend_llm_api_key.empty()) {
     return false;
   }
-  const auto expires_ms = ParseIso8601UnixMs(identity.brief_llm_token_expires_at);
-  return !expires_ms || *expires_ms - ResolveNowMs(now_ms) <= kBriefLlmTokenRenewWindowMs;
+  const auto expires_ms = ParseIso8601UnixMs(identity.backend_llm_token_expires_at);
+  return !expires_ms || *expires_ms - ResolveNowMs(now_ms) <= kBackendLlmTokenRenewWindowMs;
 }
 
 bool ShouldPublishKemBinding(const LocalIdentity& identity) {

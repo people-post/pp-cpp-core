@@ -11,8 +11,8 @@
 namespace pp::core {
 namespace {
 
-// O1 (SERVICE_ENDPOINTS § Version header): every relay call names the build in `X-PP-Client`; a call to a host that is
-// not a relay (a peer's link: HttpClient used directly) does not, and nothing is sent while no value is set.
+// Every relay call names the build in `X-PP-Client`; a call to a host that is not a relay (a peer's link: HttpClient
+// used directly) does not, and nothing is sent while no value is set.
 
 constexpr char kHeader[] = "pp-app/1.0.0-rc16 linux";
 

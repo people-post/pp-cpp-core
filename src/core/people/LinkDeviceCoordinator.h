@@ -17,7 +17,7 @@
 
 namespace pp::core {
 
-/** Linking a device and restoring from the phrase (M027, M023 §8) over the profile's identity and vault. */
+/** Linking a device and restoring from the phrase over the profile's identity and vault. */
 class LinkDeviceCoordinator {
 public:
   /** The main device's sealed reply to `offer` (LinkDeviceExchange::SealReply over the loaded identity). */

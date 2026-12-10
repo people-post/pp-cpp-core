@@ -10,7 +10,7 @@
 namespace pp::core {
 
 /**
- * Local avoid helper for payment promises (P002).
+ * Local avoid helper for payment promises.
  * Sets contact TrustLevel::Blocked when a matching Account ID contact exists,
  * and stamps local_avoid on the promise receipt.
  */

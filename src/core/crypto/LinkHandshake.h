@@ -17,8 +17,7 @@
 namespace pp::core {
 
 /**
- * Linking a device, as a sealed QR handshake (docs/contracts/LINK_DEVICE.md; multi-device M027). Two payloads, each
- * one QR code (binary mode) or the same bytes as text:
+ * Linking a device, as a sealed QR handshake. Two payloads, each one QR code (binary mode) or the same bytes as text:
  *
  *   offer (the new device → the main device): u8 1 ‖ LenBytes KEM public key (typed, one-time) ‖ ext area
  *   reply (the main device → the new device): u8 1 ‖ LenBytes KEM ciphertext (typed) ‖ LenBytes AEAD sealed (typed)
@@ -30,16 +29,19 @@ namespace pp::core {
  *   Raw(32) recovery seed ‖ u8 intent (1 = join) ‖ i64 expires_at_ms ‖ u8 relays (0 or 1)
  *     [‖ LenUtf8 origin ‖ Raw(32) relay id] ‖ ext area
  *
- * Nothing else is sent: the account's keys derive from the seed (M023 §2), its card and nickname come from our relays,
- * and the new device makes its own DEK. Both payloads are safe to show and paste anywhere: the offer is a public key,
- * the reply opens only with the one-time secret key that never leaves the new device.
+ * Nothing else is sent: the account's keys derive from the seed (RecoverySeed.h), its card and nickname come from our
+ * relays, and the new device makes its own DEK. Both payloads are safe to show and paste anywhere: the offer is a
+ * public key, the reply opens only with the one-time secret key that never leaves the new device.
  *
  * Both devices show the same 4-digit code, a hash of the offer (LinkConfirmationCode): the main device asks the person
  * to check it against the new device's before it seals, so a swapped offer is caught before the seed goes out.
  */
 inline constexpr uint8_t kLinkOfferVersion = 1;
 inline constexpr uint8_t kLinkReplyVersion = 1;
-/** The text forms: a prefix, then the payload in base64url without padding. */
+/**
+ * The text forms: a prefix, then the payload in base64url without padding. Frozen wire values (released apps read
+ * them): they keep their historical text (an app's former name); never change them.
+ */
 inline constexpr char kLinkOfferTextPrefix[] = "pp-browser-link-offer:";
 inline constexpr char kLinkReplyTextPrefix[] = "pp-browser-link-reply:";
 /**
@@ -49,7 +51,7 @@ inline constexpr char kLinkReplyTextPrefix[] = "pp-browser-link-reply:";
 inline constexpr uint8_t kLinkPayloadVersionLimit = 0x20;
 /** The most bytes a payload may have: a QR code's binary capacity at error correction M (version 40). */
 inline constexpr size_t kMaxLinkPayloadBytes = 2331;
-/** The most bytes of a relay origin in the bundle (the card's bound, MR004). */
+/** The most bytes of a relay origin in the bundle (the card's bound). */
 inline constexpr size_t kMaxLinkRelayOriginBytes = 128;
 /** How long a link takes at most: the new device's key and the bundle's expiry (15 minutes). */
 inline constexpr int64_t kLinkWindowMs = 15 * 60 * 1000;
@@ -67,7 +69,7 @@ enum class LinkError : int32_t {
 Error MakeLinkError(LinkError code, const std::string& detail);
 bool IsLinkError(const Error& error, LinkError code);
 
-/** What the bundle asks the new device to do: join the main device's device list (M021 d4). */
+/** What the bundle asks the new device to do: join the main device's device list. */
 enum class LinkIntent : uint8_t {
   Join = 1,
 };
@@ -118,7 +120,7 @@ struct LinkBundle {
 Roe<ByteVector> LinkOfferBytes(std::span<const uint8_t> kem_public_key, const pp::ExtArea& ext = {});
 
 /**
- * The receiver's order for an offer (SIGNED_EXTENSIONS): the version (none, 0: Unreadable; ≥ 2: update needed), the
+ * The receiver's order for an offer (SignedReceive.h): the version (none, 0: Unreadable; ≥ 2: update needed), the
  * fields (Unreadable), the key's algorithm id (unknown: update needed), the area's critical entries (update needed).
  * The raw KEM public key on success.
  */

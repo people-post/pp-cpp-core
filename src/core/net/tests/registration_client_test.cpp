@@ -1,6 +1,6 @@
 #include "core/net/RegistrationClient.h"
 #include "core/people/CardKeys.h"
-#include "core/net/BriefLlmKeyRenewal.h"
+#include "core/net/BackendLlmKeyRenewal.h"
 #include "core/people/types/IdentityTypes.h"
 #include "common/Utilities.h"
 #include "core/net/testing/MockOrgBackendClients.h"
@@ -54,7 +54,7 @@ TEST(RegistrationClientTest, ClassifyActiveExpiringExpired) {
 
 TEST(RegistrationClientTest, ApplyRegistrationResultPersistsFields) {
   LocalIdentity identity;
-  identity.brief_llm_guest_api_key = "brf_guest_old";
+  identity.backend_llm_guest_api_key = "brf_guest_old";
   RegistrationResult result{.success = true,
                             .message = "ok",
                             .llm_token = "ppl1.k.p.s",
@@ -64,15 +64,15 @@ TEST(RegistrationClientTest, ApplyRegistrationResultPersistsFields) {
                             .account_card_issued_at = 1234};
   ApplyRegistrationResult(identity, result);
   EXPECT_TRUE(identity.registered);
-  EXPECT_EQ(identity.brief_llm_api_key, "ppl1.k.p.s") << "the registered slot takes the relay's llm_token";
-  EXPECT_EQ(identity.brief_llm_token_expires_at, "2099-12-07T23:59:59.000Z");
-  EXPECT_TRUE(identity.brief_llm_guest_api_key.empty());
+  EXPECT_EQ(identity.backend_llm_api_key, "ppl1.k.p.s") << "the registered slot takes the relay's llm_token";
+  EXPECT_EQ(identity.backend_llm_token_expires_at, "2099-12-07T23:59:59.000Z");
+  EXPECT_TRUE(identity.backend_llm_guest_api_key.empty());
   EXPECT_EQ(identity.registration_expires_at, "2099-12-31T23:59:59.000Z");
   EXPECT_EQ(identity.registered_card_issued_at, 1234);
 }
 
 TEST(RegistrationClientTest, TheFloorIsOursNotTheRelays) {
-  // P001 item 7 as amended by MR005: the floor goes in our card; registration neither sends nor takes one.
+  // The floor goes in our card; registration neither sends nor takes one.
   LocalIdentity identity;
   identity.initiation_floor = 7;
   identity.registered_card_issued_at = 55;
@@ -133,8 +133,8 @@ TEST(RegistrationClientTest, MarkRegistrationExpired) {
   EXPECT_EQ(ClassifyRegistration(identity, util::NowUnixMs()), RegistrationStatus::Expired);
 }
 
-// #328: records the revoke call; everything else is the mock's behaviour. The relay holds `held_id` (MR007 item 5): a
-// revoke of another id is refused as registration_mismatch, and a renewal answers the held one.
+// Records the revoke call; everything else is the mock's behaviour. The relay holds `held_id`: a revoke of another id
+// is refused as registration_mismatch, and a renewal answers the held one.
 class RecordingRegistrationClient : public MockRegistrationClient {
 public:
   Roe<RegistrationResult> FinishRegistration(const std::string& challenge, const std::string& public_key_b64,
@@ -236,9 +236,9 @@ TEST_F(RevokeRegistrationTest, RegisteredIdentitySignsAndCallsTheRelay) {
   auto result = RevokeRegistrationWithIdentity(client_, *identity_, "reg-now");
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
   EXPECT_EQ(client_.revoke_calls, 1);
-  EXPECT_EQ(client_.last_account_id, identity->account_id) << "the relay's row by Account ID (MR001)";
-  EXPECT_EQ(client_.revoked_ids, std::vector<std::string>{"reg-now"}) << "the registration it removes (MR007-SCOPE)";
-  EXPECT_EQ(client_.last_audience, MockRegistrationClient::kAudience) << "signed for that relay (MR007-AUD)";
+  EXPECT_EQ(client_.last_account_id, identity->account_id) << "the relay's row by Account ID";
+  EXPECT_EQ(client_.revoked_ids, std::vector<std::string>{"reg-now"}) << "the registration it removes";
+  EXPECT_EQ(client_.last_audience, MockRegistrationClient::kAudience) << "signed for that relay";
   EXPECT_FALSE(client_.last_signature.empty());
   EXPECT_GT(client_.last_timestamp, 0);
   EXPECT_EQ(client_.finish_calls, 0);
@@ -248,8 +248,8 @@ TEST_F(RevokeRegistrationTest, RegisteredIdentitySignsAndCallsTheRelay) {
   EXPECT_TRUE(after->registered);
 }
 
-// MR007-SCOPE: a stale id changes nothing at the relay (registration_mismatch); the revoke renews — its finish answers
-// the current id — and revokes that one, once.
+// A stale id changes nothing at the relay (registration_mismatch); the revoke renews — its finish answers the current
+// id — and revokes that one, once.
 TEST_F(RevokeRegistrationTest, AStaleIdRenewsFirstThenRevokesTheCurrentOneOnce) {
   auto identity = identity_->Get();
   ASSERT_TRUE(static_cast<bool>(identity));
@@ -284,7 +284,7 @@ TEST_F(RevokeRegistrationTest, AMismatchAgainAfterTheRenewalIsTheAnswer) {
   EXPECT_EQ(client_.revoke_calls, 1);
 }
 
-// MR007-AUD: no command is signed for a relay whose identity is not in force.
+// No command is signed for a relay whose identity is not in force.
 TEST_F(RevokeRegistrationTest, NothingIsSignedWithoutAnAudience) {
   auto identity = identity_->Get();
   ASSERT_TRUE(static_cast<bool>(identity));
@@ -296,26 +296,26 @@ TEST_F(RevokeRegistrationTest, NothingIsSignedWithoutAnAudience) {
   EXPECT_EQ(client_.revoke_calls, 0);
 }
 
-// RC018 item 2: the registered slot's token is renewed before it expires (7 days), with `token/renew`.
-TEST(BriefLlmTokenRenewDueTest, DueNearItsExpiryOrWhenItIsNotKnown) {
+// The registered slot's token is renewed before it expires (7 days), with `token/renew`.
+TEST(BackendLlmTokenRenewDueTest, DueNearItsExpiryOrWhenItIsNotKnown) {
   const int64_t now = 1'704'067'200'000; // 2024-01-01T00:00:00Z
   LocalIdentity identity;
-  EXPECT_FALSE(BriefLlmTokenRenewDue(identity, now)) << "no registered token: a guest key is minted, not renewed";
-  identity.brief_llm_guest_api_key = "guest";
-  EXPECT_FALSE(BriefLlmTokenRenewDue(identity, now));
-  identity.brief_llm_api_key = "ppl1.k.p.s";
-  EXPECT_TRUE(BriefLlmTokenRenewDue(identity, now)) << "a key kept before the expiry was read: renewed at once";
-  identity.brief_llm_token_expires_at = "2024-01-08T00:00:00.000Z"; // 7 days
-  EXPECT_FALSE(BriefLlmTokenRenewDue(identity, now));
-  identity.brief_llm_token_expires_at = "2024-01-04T00:00:00.000Z"; // 3 days
-  EXPECT_TRUE(BriefLlmTokenRenewDue(identity, now));
-  identity.brief_llm_token_expires_at = "2023-12-30T00:00:00.000Z";
-  EXPECT_TRUE(BriefLlmTokenRenewDue(identity, now)) << "expired";
+  EXPECT_FALSE(BackendLlmTokenRenewDue(identity, now)) << "no registered token: a guest key is minted, not renewed";
+  identity.backend_llm_guest_api_key = "guest";
+  EXPECT_FALSE(BackendLlmTokenRenewDue(identity, now));
+  identity.backend_llm_api_key = "ppl1.k.p.s";
+  EXPECT_TRUE(BackendLlmTokenRenewDue(identity, now)) << "a key kept before the expiry was read: renewed at once";
+  identity.backend_llm_token_expires_at = "2024-01-08T00:00:00.000Z"; // 7 days
+  EXPECT_FALSE(BackendLlmTokenRenewDue(identity, now));
+  identity.backend_llm_token_expires_at = "2024-01-04T00:00:00.000Z"; // 3 days
+  EXPECT_TRUE(BackendLlmTokenRenewDue(identity, now));
+  identity.backend_llm_token_expires_at = "2023-12-30T00:00:00.000Z";
+  EXPECT_TRUE(BackendLlmTokenRenewDue(identity, now)) << "expired";
 }
 
 class TokenRenewingClient : public RecordingRegistrationClient {
 public:
-  bool TakesBriefLlmKey() const override { return takes; }
+  bool TakesBackendLlmKey() const override { return takes; }
   Roe<LlmTokenRenewal> RenewLlmToken(const std::string& account_id, const SignedRelayCommand& signed_renew) override {
     ++renew_calls;
     renew_account_id = account_id;
@@ -334,56 +334,56 @@ public:
   std::string renew_signature;
 };
 
-class BriefLlmTokenRenewalTest : public RevokeRegistrationTest {
+class BackendLlmTokenRenewalTest : public RevokeRegistrationTest {
 protected:
   void HoldToken(const std::string& token) {
     auto identity = identity_->Get();
     ASSERT_TRUE(static_cast<bool>(identity));
     identity->registered = true;
-    identity->brief_llm_api_key = token;
-    identity->brief_llm_guest_api_key = "guest";
+    identity->backend_llm_api_key = token;
+    identity->backend_llm_guest_api_key = "guest";
     ASSERT_TRUE(static_cast<bool>(identity_->Update(*identity)));
   }
   TokenRenewingClient renewing_;
 };
 
-TEST_F(BriefLlmTokenRenewalTest, TheRenewedTokenAndItsExpiryGoToTheRegisteredSlot) {
+TEST_F(BackendLlmTokenRenewalTest, TheRenewedTokenAndItsExpiryGoToTheRegisteredSlot) {
   HoldToken("ppl1.k.old.s");
-  auto renewed = RenewBriefLlmTokenWithIdentity(renewing_, *identity_);
+  auto renewed = RenewBackendLlmTokenWithIdentity(renewing_, *identity_);
   ASSERT_TRUE(static_cast<bool>(renewed)) << renewed.error().message;
   EXPECT_EQ(renewing_.renew_calls, 1);
   const LocalIdentity after = identity_->Get().value();
   EXPECT_EQ(renewing_.renew_account_id, after.account_id);
   EXPECT_EQ(renewing_.renew_audience, MockRegistrationClient::kAudience) << "signed for the org's relay";
   EXPECT_FALSE(renewing_.renew_signature.empty());
-  EXPECT_EQ(after.brief_llm_api_key, "ppl1.k.renewed.s");
-  EXPECT_EQ(after.brief_llm_token_expires_at, "2099-01-08T00:00:00.000Z");
-  EXPECT_TRUE(after.brief_llm_guest_api_key.empty()) << "as at register/finish";
-  EXPECT_FALSE(BriefLlmTokenRenewDue(after, 1'704'067'200'000));
+  EXPECT_EQ(after.backend_llm_api_key, "ppl1.k.renewed.s");
+  EXPECT_EQ(after.backend_llm_token_expires_at, "2099-01-08T00:00:00.000Z");
+  EXPECT_TRUE(after.backend_llm_guest_api_key.empty()) << "as at register/finish";
+  EXPECT_FALSE(BackendLlmTokenRenewDue(after, 1'704'067'200'000));
   EXPECT_EQ(renewing_.finish_calls, 0) << "a renewal, not a registration";
 }
 
-TEST_F(BriefLlmTokenRenewalTest, NothingIsAskedWithoutARegisteredTokenOrAtAnotherRelay) {
-  EXPECT_FALSE(static_cast<bool>(RenewBriefLlmTokenWithIdentity(renewing_, *identity_))) << "no token yet";
+TEST_F(BackendLlmTokenRenewalTest, NothingIsAskedWithoutARegisteredTokenOrAtAnotherRelay) {
+  EXPECT_FALSE(static_cast<bool>(RenewBackendLlmTokenWithIdentity(renewing_, *identity_))) << "no token yet";
   HoldToken("ppl1.k.old.s");
   renewing_.takes = false;
-  EXPECT_FALSE(static_cast<bool>(RenewBriefLlmTokenWithIdentity(renewing_, *identity_)))
+  EXPECT_FALSE(static_cast<bool>(RenewBackendLlmTokenWithIdentity(renewing_, *identity_)))
       << "only the org's relay issued it";
   EXPECT_EQ(renewing_.renew_calls, 0);
 }
 
-TEST_F(BriefLlmTokenRenewalTest, ARefusedRenewalKeepsTheTokenHeld) {
+TEST_F(BackendLlmTokenRenewalTest, ARefusedRenewalKeepsTheTokenHeld) {
   HoldToken("ppl1.k.old.s");
   renewing_.refuse = true;
-  EXPECT_FALSE(static_cast<bool>(RenewBriefLlmTokenWithIdentity(renewing_, *identity_)));
-  EXPECT_EQ(identity_->Get().value().brief_llm_api_key, "ppl1.k.old.s");
+  EXPECT_FALSE(static_cast<bool>(RenewBackendLlmTokenWithIdentity(renewing_, *identity_)));
+  EXPECT_EQ(identity_->Get().value().backend_llm_api_key, "ppl1.k.old.s");
 }
 
-// The 401 heal (B183) renews a refused registered token before it mints a guest key: the user stays registered.
-TEST_F(BriefLlmTokenRenewalTest, ARefusedRegisteredTokenIsRenewedBeforeAGuestKeyIsMinted) {
+// The 401 heal renews a refused registered token before it mints a guest key: the user stays registered.
+TEST_F(BackendLlmTokenRenewalTest, ARefusedRegisteredTokenIsRenewedBeforeAGuestKeyIsMinted) {
   HoldToken("ppl1.k.old.s");
   int mints = 0;
-  BriefLlmKeyStore store{
+  BackendLlmKeyStore store{
       .get = [this]() -> std::optional<LocalIdentity> {
         auto got = identity_->Get();
         return got ? std::optional<LocalIdentity>(*got) : std::nullopt;
@@ -394,29 +394,29 @@ TEST_F(BriefLlmTokenRenewalTest, ARefusedRegisteredTokenIsRenewedBeforeAGuestKey
         }
         return {};
       },
-      .mint = [&mints](const std::string&) -> Roe<BriefGuestLlmMintResult> {
+      .mint = [&mints](const std::string&) -> Roe<BackendGuestLlmMintResult> {
         ++mints;
-        return BriefGuestLlmMintResult{.llm_api_key = "guest-new"};
+        return BackendGuestLlmMintResult{.llm_api_key = "guest-new"};
       },
       .renew_token = [this]() -> Roe<std::string> {
-        auto renewed = RenewBriefLlmTokenWithIdentity(renewing_, *identity_);
+        auto renewed = RenewBackendLlmTokenWithIdentity(renewing_, *identity_);
         if (!renewed) {
           return renewed.error();
         }
         return renewed->llm_token.Reveal();
       },
   };
-  auto healed = RenewBriefLlmKey(store, "ppl1.k.old.s", "https://llm.example/api/llm/v1");
+  auto healed = RenewBackendLlmKey(store, "ppl1.k.old.s", "https://llm.example/api/llm/v1");
   ASSERT_TRUE(static_cast<bool>(healed)) << healed.error().message;
   EXPECT_EQ(healed->key, "ppl1.k.renewed.s");
   EXPECT_EQ(mints, 0);
-  ASSERT_TRUE(static_cast<bool>(CommitBriefLlmKey(store, "ppl1.k.old.s")));
-  EXPECT_EQ(identity_->Get().value().brief_llm_api_key, "ppl1.k.renewed.s") << "the commit drops nothing renewed";
+  ASSERT_TRUE(static_cast<bool>(CommitBackendLlmKey(store, "ppl1.k.old.s")));
+  EXPECT_EQ(identity_->Get().value().backend_llm_api_key, "ppl1.k.renewed.s") << "the commit drops nothing renewed";
 
   // The relay refuses the renewal (the registration is gone): the guest key beside it, as before.
   HoldToken("ppl1.k.old.s");
   renewing_.refuse = true;
-  healed = RenewBriefLlmKey(store, "ppl1.k.old.s", "https://llm.example/api/llm/v1");
+  healed = RenewBackendLlmKey(store, "ppl1.k.old.s", "https://llm.example/api/llm/v1");
   ASSERT_TRUE(static_cast<bool>(healed)) << healed.error().message;
   EXPECT_EQ(healed->key, "guest");
   EXPECT_EQ(mints, 0);
@@ -491,7 +491,7 @@ TEST_F(KemBindingPublishTest, AnOlderRegistrationPublishesItsBindingOnceEvenWith
 
   const LocalIdentity after = identity_->Get().value();
   EXPECT_TRUE(after.kem_binding_published);
-  // SIGNED_FORMATS § 2.8: the keys go typed, the binding as its v2 blob, the call signed (typed) over the v4 bytes.
+  // The keys go typed, the binding as its v2 blob, the call signed (typed) over the v4 bytes.
   const TypedRead signing =
       ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, client_.last_public_key_b64, "key");
   const TypedRead kem = ReadTypedBlobB64(pp::crypto::BlobKind::kKemPublicKey, client_.last_kem_public_key_b64, "kem");
@@ -507,8 +507,8 @@ TEST_F(KemBindingPublishTest, AnOlderRegistrationPublishesItsBindingOnceEvenWith
   EXPECT_EQ(client_.last_finish.sign_version, 4);
   EXPECT_TRUE(static_cast<bool>(VerifyTyped(
       signing, bytes, ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, client_.last_finish.signature, "signature"))));
-  EXPECT_EQ(client_.last_audience, MockRegistrationClient::kAudience) << "and is signed for that relay (MR007-AUD)";
-  EXPECT_EQ(after.registration_id, "mock-registration") << "the identity keeps the registration's id (MR007-SCOPE)";
+  EXPECT_EQ(client_.last_audience, MockRegistrationClient::kAudience) << "and is signed for that relay";
+  EXPECT_EQ(after.registration_id, "mock-registration") << "the identity keeps the registration's id";
 
   renewed = MaybeAutoRenewRegistration(client_, *identity_, /*auto_renew_enabled=*/false);
   ASSERT_TRUE(static_cast<bool>(renewed));
@@ -528,8 +528,8 @@ TEST_F(KemBindingPublishTest, ARelayThatDidNotStoreItLeavesItToPublishAgain) {
 // nothing; the store half reads the identity again, so a field written in between is kept.
 void ExpectSameRegistrationFields(const LocalIdentity& a, const LocalIdentity& b) {
   EXPECT_EQ(a.registered, b.registered);
-  EXPECT_EQ(a.brief_llm_api_key.Reveal(), b.brief_llm_api_key.Reveal());
-  EXPECT_EQ(a.brief_llm_guest_api_key.Reveal(), b.brief_llm_guest_api_key.Reveal());
+  EXPECT_EQ(a.backend_llm_api_key.Reveal(), b.backend_llm_api_key.Reveal());
+  EXPECT_EQ(a.backend_llm_guest_api_key.Reveal(), b.backend_llm_guest_api_key.Reveal());
   EXPECT_EQ(a.registration_expires_at, b.registration_expires_at);
   EXPECT_EQ(a.initiation_floor, b.initiation_floor);
   EXPECT_EQ(a.kem_binding_published, b.kem_binding_published);
@@ -558,7 +558,7 @@ TEST_F(KemBindingPublishTest, TheSplitHalvesStoreWhatFinishAndPersistStored) {
   ExpectSameRegistrationFields(*new_applied, after_new);
   EXPECT_EQ(client_.finish_calls, 2);
   EXPECT_TRUE(after_new.kem_binding_published);
-  EXPECT_EQ(after_new.brief_llm_api_key.Reveal(), "brf_llm_mock_key");
+  EXPECT_EQ(after_new.backend_llm_api_key.Reveal(), "brf_llm_mock_key");
 }
 
 TEST_F(KemBindingPublishTest, RenewNetworkOnlyStoresNothing) {
@@ -594,8 +594,8 @@ TEST_F(KemBindingPublishTest, MaybeAutoRenewNetworkOnlyFollowsTheSameRule) {
   EXPECT_EQ(client_.finish_calls, 1);
 }
 
-// The card at registration (MR002 / MR005): register/finish carries ours, so the relay reads our relays and floor
-// from it; a card newer than the one the relay answered for registers again, whatever the auto-renew preference.
+// The card at registration: register/finish carries ours, so the relay reads our relays and floor from it; a card newer
+// than the one the relay answered for registers again, whatever the auto-renew preference.
 TEST_F(KemBindingPublishTest, RegistrationCarriesOurCardAndANewerOneGoesAgain) {
   LocalIdentity published = identity_->Get().value();
   published.kem_binding_published = true;
@@ -628,7 +628,7 @@ TEST_F(KemBindingPublishTest, RegistrationCarriesOurCardAndANewerOneGoesAgain) {
   EXPECT_EQ(identity_->Get().value().registered_card_issued_at, 2000);
 
   ASSERT_TRUE(static_cast<bool>(FinishAndPersistRegistration(client_, *identity_, "n")));
-  EXPECT_FALSE(client_.last_card) << "a pp-node registers without one";
+  EXPECT_FALSE(client_.last_card) << "a serving node registers without one";
   EXPECT_EQ(identity_->Get().value().registered_card_issued_at, 2000) << "the relay still holds our last card";
 }
 
@@ -636,7 +636,7 @@ TEST_F(KemBindingPublishTest, RegistrationCarriesOurCardAndANewerOneGoesAgain) {
 // same time: both are one modify under the store's lock, so neither overwrites the other's field.
 TEST_F(KemBindingPublishTest, ConcurrentRenewalAndGuestKeyWritesKeepBothFields) {
   const std::string account = identity_->Get().value().account_id;
-  BriefLlmKeyStore keys;
+  BackendLlmKeyStore keys;
   keys.get = [this]() -> std::optional<LocalIdentity> {
     auto got = identity_->Get();
     return got ? std::optional<LocalIdentity>(*got) : std::nullopt;
@@ -660,7 +660,7 @@ TEST_F(KemBindingPublishTest, ConcurrentRenewalAndGuestKeyWritesKeepBothFields) 
   std::thread guest_keys([&]() {
     for (int i = 0; i < kRounds; ++i) {
       ASSERT_TRUE(static_cast<bool>(keys.modify([&](LocalIdentity& identity) {
-        identity.brief_llm_guest_api_key = SecretText(("brf_guest_" + std::to_string(i)).c_str());
+        identity.backend_llm_guest_api_key = SecretText(("brf_guest_" + std::to_string(i)).c_str());
         return true;
       })));
     }
@@ -669,16 +669,16 @@ TEST_F(KemBindingPublishTest, ConcurrentRenewalAndGuestKeyWritesKeepBothFields) 
   guest_keys.join();
   const LocalIdentity after = identity_->Get().value();
   EXPECT_EQ(after.registration_expires_at, "2099-01-01T00:00:" + std::to_string(10 + kRounds - 1) + ".000Z");
-  EXPECT_EQ(after.brief_llm_guest_api_key.Reveal(), "brf_guest_" + std::to_string(kRounds - 1));
+  EXPECT_EQ(after.backend_llm_guest_api_key.Reveal(), "brf_guest_" + std::to_string(kRounds - 1));
   EXPECT_TRUE(after.kem_binding_published);
 
   // The unlock's guest key arriving after a key is stored keeps that key.
-  auto kept = StoreBriefGuestKeyIfNone(keys, SecretText("brf_guest_late"), account);
+  auto kept = StoreBackendGuestKeyIfNone(keys, SecretText("brf_guest_late"), account);
   ASSERT_TRUE(static_cast<bool>(kept));
   EXPECT_EQ(*kept, "brf_guest_" + std::to_string(kRounds - 1));
 }
 
-// T2: a renewal made at the relay that was preferred when it began, stored after Make preferred moved the identity to
+// A renewal made at the relay that was preferred when it began, stored after Make preferred moved the identity to
 // another, is dropped: it never rewinds the identity's registration to the old relay.
 TEST_F(KemBindingPublishTest, PersistRenewalDropsAResultForARelayNoLongerPreferred) {
   client_.SetBaseUrl("https://a.example/api/relay");
@@ -844,8 +844,8 @@ TEST_F(RegistrationJobTest, ANetworkFailureComesBackAsAnErrorAndStoresNothing) {
   EXPECT_FALSE(static_cast<bool>(RunRegistrationJob(empty)));
 }
 
-// B216: the server's refusal of a registration is told apart from a failure that may pass (the recovery asks the user
-// after a refusal, and only waits after the rest).
+// The server's refusal of a registration is told apart from a failure that may pass (the recovery asks the user after a
+// refusal, and only waits after the rest).
 TEST(RegistrationErrorTest, A4xxButTimeoutAndRateLimitIsARefusal) {
   for (const long status : {400L, 401L, 403L, 404L, 409L, 422L}) {
     EXPECT_TRUE(IsRegistrationRefused(RegistrationHttpStatusError("finish", status))) << status;
@@ -894,9 +894,9 @@ public:
   std::optional<Error> fail_finish_with;
 };
 
-// B216 as it happened: the identity says "registered, not expired" (the old server's answer, binding published), the
-// new server does not know the account. Marking the registration expired (what the app does when the relay answers a
-// poll "Relay user not registered") makes the existing automatic renewal register again: same account, new route.
+// The case as it happened: the identity says "registered, not expired" (the old server's answer, binding published),
+// the new server does not know the account. Marking the registration expired (what the app does when the relay answers
+// a poll "Relay user not registered") makes the existing automatic renewal register again: same account, new route.
 class ServerForgotTheAccountTest : public ::testing::Test {
 protected:
   void SetUp() override {
@@ -933,7 +933,7 @@ protected:
 TEST_F(ServerForgotTheAccountTest, NothingIsDueUntilTheRegistrationIsMarkedExpired) {
   auto before = MaybeAutoRenewNetworkOnly(client_, *identity_, /*auto_renew_enabled=*/true);
   ASSERT_TRUE(static_cast<bool>(before)) << before.error().message;
-  EXPECT_FALSE(before->has_value()) << "the stored answer says active: the renewal alone never fixes B216";
+  EXPECT_FALSE(before->has_value()) << "the stored answer says active: the renewal alone never fixes this";
   EXPECT_EQ(client_.start_calls + client_.finish_calls, 0);
 }
 

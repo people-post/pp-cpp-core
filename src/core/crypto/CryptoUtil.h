@@ -7,7 +7,7 @@
 
 namespace pp::core {
 
-// pp-cpp-crypto's libsodium helpers, spelled in pp::core (capability-repos P2: the base keeps no copy).
+// pp-cpp-crypto's libsodium helpers, spelled in pp::core (the base keeps no copy).
 using ::pp::crypto::Base64Decode;
 using ::pp::crypto::Base64Encode;
 using ::pp::crypto::Base64UrlDecode;

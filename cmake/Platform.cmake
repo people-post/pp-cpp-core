@@ -1,9 +1,9 @@
 # Platform detection and mobile defaults for the apps built on pp-cpp-core.
 
-# Headless / node-only: skip SDL, RmlUi, and GUI platform (pp-node packaging).
+# Headless / node-only: skip SDL, RmlUi, and GUI platform (a node's packaging).
 # Declared here so the dependency files and all src/*/CMakeLists.txt can gate on it.
 option(PP_HEADLESS
-  "Headless/node-only build: skip SDL, RmlUi, and GUI modules (pp-node)"
+  "Headless/node-only build: skip SDL, RmlUi, and GUI modules (a node)"
   OFF)
 
 set(PP_IS_ANDROID FALSE)
@@ -19,10 +19,10 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
 endif()
 
 if(PP_HEADLESS)
-  add_compile_definitions(PP_BROWSER_HEADLESS=1)
+  add_compile_definitions(PP_HEADLESS=1)
   message(STATUS "pp-cpp-core: PP_HEADLESS=ON (node-only; no GUI deps)")
   if(PP_IS_MOBILE)
-    message(FATAL_ERROR "PP_HEADLESS is for desktop pp-node builds only (not Android/iOS)")
+    message(FATAL_ERROR "PP_HEADLESS is for desktop node builds only (not Android/iOS)")
   endif()
 endif()
 
@@ -33,9 +33,9 @@ if(PP_IS_MOBILE AND NOT PP_MOBILE)
 endif()
 
 if(PP_IS_MOBILE)
-  set(PPBROWSER_ENABLE_DEBUGGER_DEFAULT OFF)
+  set(PP_ENABLE_DEBUGGER_DEFAULT OFF)
 else()
-  set(PPBROWSER_ENABLE_DEBUGGER_DEFAULT ON)
+  set(PP_ENABLE_DEBUGGER_DEFAULT ON)
 endif()
 
 if(PP_IS_ANDROID)
@@ -47,7 +47,7 @@ if(PP_IS_ANDROID)
     OUTCOME_DISABLE_INLINE_GDB_PRETTY_PRINTERS
   )
 else()
-  set(PP_APP_TARGET pp-browser)
+  set(PP_APP_TARGET pp-app)
 endif()
 
 if(WIN32)

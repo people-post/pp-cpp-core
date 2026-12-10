@@ -41,9 +41,9 @@ struct RelayAnswer {
 };
 
 /**
- * How a relay's calls reach it: HTTPS (HttpRelayTransport) or Amp's `/pp/rpc/relay/1.0.0` (node-relay NR002). A call
- * is its op and the HTTPS request's JSON body, already signed: the same bytes on both bindings (AMP.md § Frames).
- * Blocking: worker threads only.
+ * How a relay's calls reach it: HTTPS (HttpRelayTransport) or Amp's `/pp/rpc/relay/1.0.0`. A call is its op and the
+ * HTTPS request's JSON body, already signed: the same bytes on both bindings (AMP.md § Frames). Blocking: worker
+ * threads only.
  */
 class IRelayTransport {
 public:

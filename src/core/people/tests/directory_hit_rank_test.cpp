@@ -66,7 +66,7 @@ TEST(DirectoryHitRankTest, MatchRankStillBeatsAccountId) {
 
 TEST(NormalizeExactPeopleIdTest, PrefixedIdsAreKeptAndTrimmed) {
   EXPECT_EQ(NormalizeExactPeopleId("  account:abc \n").value(), "account:abc");
-  EXPECT_FALSE(NormalizeExactPeopleId("relay:u1")) << "no relay ids since MR001";
+  EXPECT_FALSE(NormalizeExactPeopleId("relay:u1")) << "no relay ids: an inbox is an Account ID";
 }
 
 TEST(NormalizeExactPeopleIdTest, AFullWidthColonOrACapitalisedPrefixStillMeansAnAccountId) {
@@ -127,7 +127,7 @@ TEST(HitMatchesExactPeopleIdTest, OnlyTheHitCarryingTheTypedIdMatches) {
 
 TEST(HasExactIdPrefixTest, TypedPrefixOnly) {
   EXPECT_TRUE(HasExactIdPrefix("  account:abc"));
-  EXPECT_FALSE(HasExactIdPrefix("relay:u1")) << "no relay ids since MR001";
+  EXPECT_FALSE(HasExactIdPrefix("relay:u1")) << "no relay ids: an inbox is an Account ID";
   EXPECT_FALSE(HasExactIdPrefix(std::string(43, 'a')));
 }
 

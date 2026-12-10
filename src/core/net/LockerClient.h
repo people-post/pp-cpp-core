@@ -11,9 +11,9 @@
 namespace pp::core {
 
 /**
- * An account locker snapshot as a provider stores it (multi-device M023 §4–5; locker record v2, release-compatibility
- * SIGNED_FORMATS § 2.6): base64 / hex text, opaque to this layer — sealing, reading and verifying are
- * `lib/people/AccountLocker`'s (`account_locker::RecordFromJson`); the feature layer converts.
+ * An account locker snapshot as a provider stores it (locker record v2): base64 / hex text, opaque to this layer —
+ * sealing, reading and verifying are `core/people/AccountLocker`'s (`account_locker::RecordFromJson`); the feature
+ * layer converts.
  */
 struct LockerRecord {
   /** The record's format version (`record_version`), as written; 0 when the JSON has none. */
@@ -46,7 +46,7 @@ enum class LockerPutRefusal {
 /** A locker write the provider refused, and what it said. */
 struct LockerPutRefused {
   LockerPutRefusal reason = LockerPutRefusal::NotNewer;
-  /** NotNewer: the version the provider holds (the relay's 409 `version`, X12); 0 when it did not say. */
+  /** NotNewer: the version the provider holds (the relay's 409 `version`); 0 when it did not say. */
   uint64_t stored_version = 0;
 };
 

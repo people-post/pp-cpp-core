@@ -17,12 +17,12 @@ inline constexpr uint64_t kForegroundRelayPollIntervalMs = 2000;
  * the inbox and ring — then it pauses again.
  */
 inline constexpr uint64_t kBackgroundWakeWindowMs = 20000;
-/** P011 — staying connected in the background (opt-in, Android): the relay poll's pace there. */
+/** Staying connected in the background (opt-in, Android): the relay poll's pace there. */
 inline constexpr uint64_t kStayConnectedRelayPollIntervalMs = 30000;
 
 /**
- * Owns the relay poll (foreground only) and the wakes (P010). The pace is the app's; a relay that refuses the poll for
- * good is backed off per relay by the inbox coordinator (RelayInboxCoordinator, release-compatibility T14), not here.
+ * Owns the relay poll (foreground only) and the wakes. The pace is the app's; a relay that refuses the poll for good
+ * is backed off per relay by the inbox coordinator, not here.
  * Poll runs on the coordinator timer wheel; wake paths post immediate coordinator messages. In the
  * background the app's work is paused and it is reached by push only: a push / WorkManager wake
  * resumes it for kBackgroundWakeWindowMs.
@@ -39,7 +39,7 @@ public:
    * app's work resumes for kBackgroundWakeWindowMs, then pauses again (push only, for power).
    */
   void RequestWakeSync();
-  /** An urgent wake (a call's push, V006) — same sync path; ConsumeUrgentWake() is true once after. */
+  /** An urgent wake (a call's push) — same sync path; ConsumeUrgentWake() is true once after. */
   void RequestUrgentWakeSync();
   /** True if the most recent forced wake was urgent; clears the flag. */
   bool ConsumeUrgentWake();

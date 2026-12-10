@@ -1,5 +1,5 @@
-// This device's push binding on one relay (multi-relay MR007 item 5): an unregister names the binding the last register
-// made, so a late one leaves a newer binding alone.
+// This device's push binding on one relay: an unregister names the binding the last register made, so a late one leaves
+// a newer binding alone.
 #include "common/ValueJson.h"
 #include "core/sockets/testing/ScriptedHttpServer.h"
 #include "core/error/AppError.h"
@@ -60,7 +60,7 @@ protected:
   int registers_ = 0;
 };
 
-// MR007-SCOPE: the unregister names the binding the register answered, signed for the relay.
+// The unregister names the binding the register answered, signed for the relay.
 TEST_F(PushDeviceClientTest, AnUnregisterNamesTheBindingTheRegisterMade) {
   ASSERT_TRUE(client_.RegisterDevice(Device()));
   ASSERT_TRUE(client_.UnregisterDevice(Device()));
@@ -68,13 +68,13 @@ TEST_F(PushDeviceClientTest, AnUnregisterNamesTheBindingTheRegisterMade) {
   ASSERT_EQ(bodies_.size(), 2u);
   EXPECT_EQ(bodies_[0].getString("push_token").value_or(""), "tok");
   EXPECT_EQ(bodies_[0].getString("audience").value_or(""), kAudience);
-  EXPECT_EQ(bodies_[0].getIf<int64_t>("sign_version"), 4) << "relay-api's version byte (SIGNED_FORMATS § 2.8)";
+  EXPECT_EQ(bodies_[0].getIf<int64_t>("sign_version"), 4) << "relay-api's version byte";
   EXPECT_EQ(bodies_[1].getString("binding_id").value_or(""), "bind-1");
   EXPECT_FALSE(bodies_[1].contains("push_token")) << "the token is no part of a removal";
   EXPECT_TRUE(held_.empty());
 }
 
-// MR007-SCOPE: none known (a binding another start made), or a newer one there: register, then unregister its answer.
+// None known (a binding another start made), or a newer one there: register, then unregister its answer.
 TEST_F(PushDeviceClientTest, WithoutAKnownBindingItRegistersFirstThenUnregistersOnce) {
   ASSERT_TRUE(client_.UnregisterDevice(Device()));
   std::lock_guard lock(mu_);

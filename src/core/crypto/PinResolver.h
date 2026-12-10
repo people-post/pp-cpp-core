@@ -10,7 +10,7 @@
 
 namespace pp::core {
 
-/** Resolve profile PIN from CLI flag, then PP_BROWSER_PIN env. */
+/** Resolve profile PIN from CLI flag, then the PP_PIN env (formerly PP_BROWSER_PIN, still read with a warning). */
 class PinResolver {
 public:
   static Roe<SecretText> Resolve(std::string_view cli_pin);

@@ -10,8 +10,8 @@
 namespace pp::core {
 namespace {
 
-// NoteRelayRefusal (SERVICE_ENDPOINTS § Client compatibility): who must update is typed apart (U11), the card codes at
-// registration are typed (X12), and the refusals asking again will not change are told apart (T14).
+// NoteRelayRefusal: who must update is typed apart, the card codes at registration are typed, and the refusals asking
+// again will not change are told apart.
 
 std::string Coded(const std::string& code) {
   return R"({"error":"x","code":")" + code + R"("})";

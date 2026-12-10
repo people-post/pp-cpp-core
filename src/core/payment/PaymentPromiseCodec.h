@@ -11,7 +11,7 @@
 namespace pp::core {
 
 /**
- * JSON codec + ML-DSA-65 sign/verify for PaymentPromise receipts (P002).
+ * JSON codec + ML-DSA-65 sign/verify for PaymentPromise receipts.
  * Canonical sign payloads exclude signatures, outcome fields, and local_avoid.
  */
 class PaymentPromiseCodec {

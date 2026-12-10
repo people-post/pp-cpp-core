@@ -1,4 +1,4 @@
-# pp-specs (projects/capability-repos CR025): the contracts more than one repository implements, and their frozen
+# pp-specs: the contracts more than one repository implements, and their frozen
 # vectors, which every implementation's tests read at its pinned tag instead of keeping a copy. Files only: nothing
 # to build, fetched only when the tests are (cmake/PpPins.cmake has the tag; -DPP_SPECS_SOURCE_DIR=… or sibling mode
 # reads a local checkout). Sets PP_SPECS_VECTORS_DIR, the folder the tests' PP_<NAME>_VECTORS_PATH name.

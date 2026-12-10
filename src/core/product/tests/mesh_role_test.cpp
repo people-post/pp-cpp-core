@@ -29,7 +29,7 @@ TEST(MeshRoleTest, NormalizeStripsRetiredBootstrapAndFillsDefaults) {
   EXPECT_EQ(config.bootstrap_peers[1], pp::core::kDefaultMeshBootstrapPeers[1]);
 }
 
-// #416: a config.json that kept the two seeds destroyed in the 2026-10-30 fleet move drops them for
+// A config.json that kept the two seeds destroyed in the 2026-10-30 fleet move drops them for
 // today's defaults instead of spending ~8 s on each dead door.
 TEST(MeshRoleTest, NormalizeDropsTheSeedsOfTheOldFleet) {
   pp::core::MeshConfig config;
@@ -67,7 +67,7 @@ TEST(MeshRoleTest, ResolveEffectiveDialsADirectoryNodeAtItsBestAddress) {
   EXPECT_EQ(peers[0], dir.multiaddrs[1]) << "the public address, not the first listed";
 }
 
-// #379: what a node publishes and what a reader dials leaves out a container's or a LAN's address
+// What a node publishes and what a reader dials leaves out a container's or a LAN's address
 // beside a public one; a LAN-only list stays.
 TEST(MeshRoleTest, DialWorthyMultiaddrsDropLocalAddressesBesideAPublicOne) {
   const std::string container = "/ip4/172.17.0.2/udp/443/adp/2/p2p/12D3KooWNode";

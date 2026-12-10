@@ -2,8 +2,8 @@ include(PpCoreCapability)
 include(PpCoreBase)
 pp_core_capability(base)
 
-# Plain TCP sockets (capability-repos CR027): listen, accept, connect to loopback, send, receive, poll. pp-node's status
-# server and the tests' loopback HTTP servers use them, so the base needs no Asio. POSIX or Winsock by OS.
+# Plain TCP sockets: listen, accept, connect to loopback, send, receive, poll. A serving node's status server and the
+# tests' loopback HTTP servers use them, so the base needs no Asio. POSIX or Winsock by OS.
 if(WIN32)
   set(_pp_sockets_os TcpSockets_Win32.cpp)
 else()

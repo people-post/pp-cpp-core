@@ -9,7 +9,7 @@
 namespace pp::core {
 namespace {
 
-// N001: a phone is always a mesh client; a desktop is a node when node_enabled.
+// A phone is always a mesh client; a desktop is a node when node_enabled.
 TEST(MeshConfigTest, APhoneIsAlwaysAClient) {
   MeshConfig config;
   config.node_enabled = true;
@@ -20,7 +20,7 @@ TEST(MeshConfigTest, APhoneIsAlwaysAClient) {
   EXPECT_EQ(MeshRoleOf(EffectiveMeshConfig(config, false)), MeshRole::Client);
 }
 
-// N027: the directory's mesh nodes first, then the config's seeds, one address per PeerId.
+// The directory's mesh nodes first, then the config's seeds, one address per PeerId.
 TEST(MeshConfigTest, SeedsAreTheDirectorysNodesThenTheConfigs) {
   MeshConfig config;
   config.bootstrap_peers = {"/ip4/203.0.113.1/udp/443/adp/2/p2p/SeedA", "/ip4/203.0.113.9/udp/443/adp/2/p2p/NodeB"};

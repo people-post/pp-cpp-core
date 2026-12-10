@@ -23,7 +23,7 @@ Roe<RelayIdentity> ParseRelayIdentity(const std::string& body) {
   if (!root) {
     return Unavailable(kRelayIdentityInvalid, "not a JSON object");
   }
-  // A newer schema_version is read for the fields this reader knows (T15): the relay only adds fields to it.
+  // A newer schema_version is read for the fields this reader knows: the relay only adds fields to it.
   if (root->getIf<int64_t>("schema_version").value_or(0) < kRelayIdentitySchemaVersion) {
     return Unavailable(kRelayIdentityInvalid, "schema_version below 2: a relay from before the relay certificate");
   }

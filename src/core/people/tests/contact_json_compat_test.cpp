@@ -83,7 +83,7 @@ TEST(ContactJsonCompat, NestedRoundTripPreservesLocalRemote) {
   EXPECT_TRUE(overrides->empty());
 }
 
-// The relay's lookup row (`GET /users/by-account`, multi-relay MR001) names its account and nothing else.
+// The relay's lookup row (`GET /users/by-account`) names its account and nothing else.
 TEST(ContactJsonCompat, ParsesTheLookupRowByItsAccountId) {
   Object json = MustParseObject(R"({
     "account_id": "account:demon",
@@ -108,8 +108,8 @@ TEST(ContactJsonCompat, ParsesTheLookupRowByItsAccountId) {
   EXPECT_FALSE(hit.keys_update_needed);
 }
 
-// A row's keys by the mesh's shape rule (pp-cpp-mesh MeshNodeHitCodec.h): a malformed or older field is dropped, one
-// of an algorithm or binding version this build does not know is kept and flags the row "update needed".
+// A row's keys by the mesh's shape rule: a malformed or older field is dropped, one of an algorithm or binding version
+// this build does not know is kept and flags the row "update needed".
 TEST(ContactJsonCompat, ARowsKeysAreReadByTheirShape) {
   const auto read = [](const std::string& signing, const std::string& kem, const std::string& binding) {
     Object row;

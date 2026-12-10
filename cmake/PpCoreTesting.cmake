@@ -63,7 +63,7 @@ function(pp_core_add_gtest executable_target)
   set(one_value_args WORKING_DIRECTORY)
   cmake_parse_arguments(PP_GTEST "" "${one_value_args}" "" ${ARGN})
 
-  # A capability folder (capabilities/<name>/, CR022) labels its tests: CI skips them when nothing they use changed.
+  # A capability folder (capabilities/<name>/) labels its tests: CI skips them when nothing they use changed.
   # Its test executables join pp_capability_<name>_tests too, for a standalone build that builds one capability's
   # tests (capabilities/).
   set(_pp_labels "")

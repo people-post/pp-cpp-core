@@ -1,5 +1,5 @@
 # pp-cpp-core's own vendored code, from its third_party/ wherever this repo is (its own build, or an app that pins it).
-# An app's own (pp-browser: SQLite, Opus, the QR libraries) is in the app's dependencies file, which includes this.
+# An app's own (e.g. SQLite, Opus, the QR libraries) is in the app's dependencies file, which includes this.
 include_guard(GLOBAL)
 include(Progress)
 get_filename_component(PP_CORE_THIRD_PARTY_DIR "${CMAKE_CURRENT_LIST_DIR}/../third_party" ABSOLUTE)
@@ -16,7 +16,7 @@ endfunction()
 # JSON document tree comes from FetchContent pp-cpp-common (Value/Object).
 # libsodium + ML-KEM/ML-DSA + BoringSSL come from FetchContent pp-cpp-crypto (pinned tag).
 
-# curl is required for headless too (pp-node mesh directory publish — N027).
+# curl is required for headless too (a node publishes to the mesh directory).
 pp_core_require_vendored(curl)
 
 # zlib, and pp-cpp-crypto's BoringSSL under the names curl's TLS looks for
@@ -73,7 +73,7 @@ pp_core_alias_boringssl()
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
-# libcurl — headless pp-node + GUI (LLM / Brief HTTP)
+# libcurl — headless node + GUI (LLM / org backend HTTP)
 set(BUILD_CURL_EXE OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(CURL_DISABLE_LDAP ON CACHE BOOL "" FORCE)

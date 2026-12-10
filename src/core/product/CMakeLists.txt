@@ -2,10 +2,9 @@ include(PpCoreCapability)
 pp_core_capability(product)
 include(PpCoreBase)
 
-# The build's identity (CR015 product base, CR023 step 3; capabilities/product since CR028): its version
-# (AppVersion.h), the commit and tag it was built from (BuildInfo.h) and the dev-tool switches (DevTools.h). The apps
-# read it and hand capabilities and the base values (CrashIdentity, the text layer's {product}); capabilities never
-# include it. The product's name and slug (ProductBranding.h) are the desktop app's, in src/foundation/product.
+# The build's identity: its version (AppVersion.h), the commit and tag it was built from (BuildInfo.h) and the dev-tool
+# switches (DevTools.h). The apps read it and hand capabilities and the base values (CrashIdentity, the text layer's
+# {product}); capabilities never include it. The product's name and slug are the app's own.
 
 # A tag the build was given (the release workflow or a script passes it, e.g. internal/141). Empty: the
 # PP_BUILD_TAG environment variable at build time, then a build tag on a clean HEAD; none: About shows only the commit.
@@ -37,20 +36,21 @@ pp_core_add_foundation_library(pp_core_product
     BuildInfo.cpp
     "${PP_BUILD_INFO_GENERATED}")
 add_dependencies(pp_core_product pp_build_info_generate)
+# PP_BUILD_*: not PP_VERSION, which Windows' wincrypt.h defines.
 target_compile_definitions(pp_core_product PUBLIC
-  "PP_BROWSER_RELEASE_VERSION=\"${PP_RELEASE_VERSION}\""
-  "PP_BROWSER_VERSION=\"${PP_VERSION}\"")
+  "PP_BUILD_RELEASE_VERSION=\"${PP_RELEASE_VERSION}\""
+  "PP_BUILD_VERSION=\"${PP_VERSION}\"")
 
-# The app this build is for: its assets and its relays' certificates are its own (capability-repos CR027: this folder
-# goes to pp-cpp-core, the app that builds it names its root). Default: the configure's top source dir.
+# The app this build is for: its assets and its relays' certificates are its own (the app that builds this folder names
+# its root). Default: the configure's top source dir.
 if(NOT DEFINED PP_APP_ROOT)
   set(PP_APP_ROOT "${CMAKE_SOURCE_DIR}")
 endif()
 
-# The product's platform core (capability-repos CR028): the backends a build can run and what is compiled in for them
-# (origins, relay ids, relay certificates, the tester gate, relay.content_sha256), the platform, the paths the apps keep
-# their files under, the log defaults, and the OS helpers pp-node uses (the executable's path, the data-folder lock,
-# process stats, thread names). Headless; both apps. src/foundation/platform adds the app's on top.
+# The product's platform core: the backends a build can run and what is compiled in for them (origins, relay ids, relay
+# certificates, the tester gate, relay.content_sha256), the platform, the paths the apps keep their files under, the log
+# defaults, and the OS helpers a serving node uses (the executable's path, the data-folder lock, process stats, thread
+# names). Headless; both apps. The app adds its own on top.
 set(_pp_core_platform_sources
   DeploymentProfile.cpp
   BackendTable.cpp
@@ -94,15 +94,15 @@ pp_core_add_foundation_library(pp_core_platform
 # Without them the packaged branch is compiled out and assets resolve relative
 # to the working directory, so a launched PP.app finds no assets.
 if(PP_PACKAGED_BUILD OR PP_IS_MOBILE)
-  target_compile_definitions(pp_core_platform PRIVATE PP_BROWSER_PACKAGED_BUILD=1)
+  target_compile_definitions(pp_core_platform PRIVATE PP_PACKAGED_BUILD=1)
 else()
   target_compile_definitions(pp_core_platform PRIVATE
-    PP_BROWSER_ASSETS_DIR="${PP_APP_ROOT}/assets")
+    PP_ASSETS_DIR="${PP_APP_ROOT}/assets")
 endif()
 
-# Compile-time backend origins (scheme://host, no path); PP_BROWSER_ORIGIN overrides them at runtime.
+# Compile-time backend origins (scheme://host, no path); PP_ORIGIN overrides them at runtime.
 # Empty by default: backend-dependent features stay disabled until a prod origin is supplied;
-# an empty staging / dev origin hides that backend option (a store build ships neither, RC015).
+# an empty staging / dev origin hides that backend option (a store build ships neither).
 set(PP_API_URL_PROD "" CACHE STRING "Prod backend origin compiled into the client")
 set(PP_API_URL_STAGING "" CACHE STRING "Staging backend origin compiled into the client")
 set(PP_API_URL_DEV "" CACHE STRING "Dev backend origin compiled into the client")
@@ -112,11 +112,10 @@ foreach(origin_var PP_API_URL_PROD PP_API_URL_STAGING PP_API_URL_DEV)
       ${origin_var}="${${origin_var}}")
   endif()
 endforeach()
-# The org relays' ids beside their origins (release-compatibility SIGNED_FORMATS § 3.3, § 3.5: a relay address is
-# its origin and its relay id, `relay:` + 43 base64url characters; the app never learns it from the relay's own
-# answer). `pending` (the default): that environment's operator set is not made yet — it fails closed, the relay is
-# not used, and release checks refuse it (scripts/check/check_relay_ids.sh). Empty: the relay is pinned on its first
-# valid certificate, with a warning (dogfood).
+# The org relays' ids beside their origins (a relay address is its origin and its relay id, `relay:` + 43 base64url
+# characters; the app never learns it from the relay's own answer). `pending` (the default): that environment's operator
+# set is not made yet — it fails closed, the relay is not used, and the app's release checks refuse it. Empty: the relay
+# is pinned on its first valid certificate, with a warning (dogfood).
 set(PP_RELAY_ID_PROD "pending" CACHE STRING "Relay id of the prod backend's relay (beside PP_API_URL_PROD)")
 set(PP_RELAY_ID_STAGING "pending" CACHE STRING "Relay id of the staging backend's relay (beside PP_API_URL_STAGING)")
 set(PP_RELAY_ID_DEV "pending" CACHE STRING "Relay id of the dev backend's relay (beside PP_API_URL_DEV)")
@@ -135,30 +134,30 @@ target_compile_definitions(pp_core_platform PRIVATE
   PP_RELAY_ID_PROD="${PP_RELAY_ID_PROD}"
   PP_RELAY_ID_STAGING="${PP_RELAY_ID_STAGING}"
   PP_RELAY_ID_DEV="${PP_RELAY_ID_DEV}")
-# A tester build (release-compatibility RC022): an internal/<n> TestFlight upload, a tester APK, a desktop tester
+# A tester build: an internal/<n> TestFlight upload, a tester APK, a desktop tester
 # package. It shares the store app's data on a phone, so it never offers or opens production: CMake refuses a prod
 # origin and a prod relay id in it, compiles no prod certificate, and the app never runs prod or opens a `prod` /
 # `custom-…` profile (DeploymentProfile.h BuildKind). OFF: a store build (release, release candidate) or a developer's.
-option(PP_TESTER_BUILD "Tester build: no production backend, tester profiles only (release-compatibility RC022)" OFF)
+option(PP_TESTER_BUILD "Tester build: no production backend, tester profiles only" OFF)
 if(PP_TESTER_BUILD)
   if(PP_UI_DEMO)
     message(FATAL_ERROR "PP_TESTER_BUILD is ON: the UI demo app is a developer build of its own, not a tester build")
   endif()
   if(NOT "${PP_API_URL_PROD}" STREQUAL "")
     message(FATAL_ERROR "PP_TESTER_BUILD is ON: a tester build compiles no prod origin (PP_API_URL_PROD). Configure it "
-                        "with -DPP_API_URL_PROD= and staging / dev origins only (release-compatibility RC022).")
+                        "with -DPP_API_URL_PROD= and staging / dev origins only.")
   endif()
   if(NOT "${PP_RELAY_ID_PROD}" STREQUAL "" AND NOT "${PP_RELAY_ID_PROD}" STREQUAL "pending")
     message(FATAL_ERROR "PP_TESTER_BUILD is ON: a tester build compiles no prod relay id (PP_RELAY_ID_PROD). Leave it "
-                        "pending (-DPP_RELAY_ID_PROD=pending; release-compatibility RC022).")
+                        "pending (-DPP_RELAY_ID_PROD=pending).")
   endif()
   target_compile_definitions(pp_core_platform PRIVATE PP_TESTER_BUILD=1)
 endif()
 
-# Each environment's newest relay certificate at build time (SIGNED_FORMATS § 3.5, Q10): the floor a fresh install
-# starts from, so it knows the audience before its first fetch and never goes below it. A file holds the certificate's
-# standard base64 (`relay-operator.mjs combine` prints it; lines may wrap), `#` comment lines, or `pending` (none yet:
-# the relay's own certificate is fetched). Generated into CompiledRelayCertificates.inc as string literals.
+# Each environment's newest relay certificate at build time: the floor a fresh install starts from, so it knows the
+# audience before its first fetch and never goes below it. A file holds the certificate's standard base64 (the relay
+# operator's tooling prints it; lines may wrap), `#` comment lines, or `pending` (none yet: the relay's own certificate
+# is fetched). Generated into CompiledRelayCertificates.inc as string literals.
 set(PP_RELAY_CERT_FILE_PROD "${PP_APP_ROOT}/config/relay-certs/prod.cert" CACHE FILEPATH
     "The prod relay's certificate compiled into the client")
 set(PP_RELAY_CERT_FILE_STAGING "${PP_APP_ROOT}/config/relay-certs/staging.cert" CACHE FILEPATH
@@ -192,14 +191,14 @@ function(pp_core_relay_certificate_literal file out_var)
   set(${out_var} "${_literal}" PARENT_SCOPE)
 endfunction()
 if(PP_TESTER_BUILD)
-  set(_relay_cert_prod "\"\"") # a tester build compiles no prod certificate (RC022)
+  set(_relay_cert_prod "\"\"") # a tester build compiles no prod certificate
 else()
   pp_core_relay_certificate_literal("${PP_RELAY_CERT_FILE_PROD}" _relay_cert_prod)
 endif()
 pp_core_relay_certificate_literal("${PP_RELAY_CERT_FILE_STAGING}" _relay_cert_staging)
 pp_core_relay_certificate_literal("${PP_RELAY_CERT_FILE_DEV}" _relay_cert_dev)
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/CompiledRelayCertificates.inc" CONTENT
-"// Generated by capabilities/product/src/foundation/platform/CMakeLists.txt from PP_RELAY_CERT_FILE_PROD / _STAGING / _DEV.
+"// Generated by src/core/product/CMakeLists.txt from PP_RELAY_CERT_FILE_PROD / _STAGING / _DEV.
 namespace pp::core {
 namespace {
 constexpr const char kCompiledRelayCertificateProd[] = ${_relay_cert_prod};
@@ -211,16 +210,15 @@ constexpr const char kCompiledRelayCertificateDev[] = ${_relay_cert_dev};
 target_include_directories(pp_core_platform PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # Compile-time default of `relay.content_sha256`: send x-amz-content-sha256 on relay POST/PUT. Off unless the
-# deployment's relay API sits behind CloudFront origin access control; config.json / PP_NODE_RELAY_CONTENT_SHA256 override.
+# deployment's relay API sits behind CloudFront origin access control; config.json / a node's environment override it.
 option(PP_RELAY_CONTENT_SHA256 "Default relay.content_sha256 to true in this build" OFF)
 if(PP_RELAY_CONTENT_SHA256)
   target_compile_definitions(pp_core_platform PRIVATE PP_RELAY_CONTENT_SHA256=1)
 endif()
 
-# The product's data layout (capability-repos CR028): where the apps keep their files (AppPaths), the profiles and
-# their manifests (one profile model for both apps), the mesh role, and the config file's sections both apps read
-# (ConfigSectionsJson: mesh, service endpoints, a custom backend's services). The desktop's own config stays in
-# src/foundation/data.
+# The product's data layout: where the apps keep their files (AppPaths), the profiles and their manifests (one profile
+# model for both apps), the mesh role, and the config file's sections both apps read (ConfigSectionsJson: mesh, service
+# endpoints, a custom backend's services). The desktop app keeps its own config.
 pp_core_add_foundation_library(pp_core_product_data
   SOURCES
     AppPaths.cpp

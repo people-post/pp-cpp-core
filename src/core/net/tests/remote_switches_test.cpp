@@ -5,8 +5,8 @@
 namespace pp::core {
 namespace {
 
-// O2: remote switches from the org relay's client-compat, read once a run. No product switch is defined in release 1,
-// so these names are the test's own.
+// Remote switches from the org relay's client-compat, read once a run. No product switch is defined in release 1, so
+// these names are the test's own.
 class RemoteSwitchesTest : public ::testing::Test {
 protected:
   void SetUp() override { RemoteSwitches::ResetForTest(); }

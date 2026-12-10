@@ -8,9 +8,9 @@
 namespace pp::core {
 
 /**
- * What this profile saw mesh nodes do wrong (N032 rules 6 and 8): a node whose claim was contradicted, and its
- * operator account, are demoted for a while. Local only — never shared, never read from another client — and
- * persisted per profile. It only ever demotes: a node is never ranked higher for anything recorded here.
+ * What this profile saw mesh nodes do wrong: a node whose claim was contradicted, and its operator account, are demoted
+ * for a while. Local only — never shared, never read from another client — and persisted per profile. It only ever
+ * demotes: a node is never ranked higher for anything recorded here.
  *
  * A demotion lasts kFirstDemotionMs, doubling with each strike up to kMaxDemotionMs; a node or operator with no strike
  * for kForgetAfterMs starts over. A contradiction seen again while still demoted is not a new strike (the audit runs

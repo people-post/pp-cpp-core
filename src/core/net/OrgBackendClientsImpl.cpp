@@ -194,7 +194,7 @@ Roe<std::vector<mesh::DirectoryHit>> HttpDirectoryClient::SearchPeople(const std
   if (base_url_.empty()) {
     return Error("Directory base_url not configured");
   }
-  // The relay's directory matches one exact Account ID and nothing else (SPECS `users/by-account`; the legacy
+  // The relay's directory matches one exact Account ID and nothing else (`users/by-account`; the legacy
   // `GET /search` it replaces matched the same): any other text has no hit there, and is not sent.
   if (query.rfind("account:", 0) != 0) {
     return std::vector<mesh::DirectoryHit>{};
@@ -234,7 +234,7 @@ std::string EncodePathSegment(const std::string& value) {
 
 } // namespace
 
-/** N032: what a mesh_node runs, at the top level of register/finish and of a /v1/mesh/nodes row. */
+/** What a mesh_node runs, at the top level of register/finish and of a /v1/mesh/nodes row. */
 static void ApplyNodeClaims(Object& body, const RegistrationPublishOpts& publish) {
   if (publish.amp_wire > 0) {
     body.set("amp_wire", static_cast<int64_t>(publish.amp_wire));

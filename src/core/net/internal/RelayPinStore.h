@@ -17,7 +17,7 @@
 
 namespace pp::core {
 
-/** Why an origin does not match its address (SIGNED_FORMATS § 3.4 step 4: not used, logged, left off our card). */
+/** Why an origin does not match its address (not used, logged, left off our card). */
 enum class RelayMismatch : uint8_t {
   None = 0,
   /** It serves the certificate (or names the relay id) of another relay. */
@@ -33,10 +33,9 @@ const char* RelayMismatchName(RelayMismatch mismatch);
 RelayMismatch RelayMismatchFromName(const std::string& name);
 
 /**
- * A relay origin and the relay id it must prove (multi-relay MR008 as SIGNED_FORMATS § 3.3 amends it: a relay
- * address is its origin and its relay id): from the relay link it was added by, the build or the config (the org's),
- * our own card (a linked device) — never from the relay's own answer, but in a developer build for a bare origin, or
- * the org's relay in a build that names none (first use).
+ * A relay origin and the relay id it must prove (a relay address is its origin and its relay id): from the relay link
+ * it was added by, the build or the config (the org's), our own card (a linked device) — never from the relay's own
+ * answer, but in a developer build for a bare origin, or the org's relay in a build that names none (first use).
  */
 struct RelayPin {
   /** The relay base URL as relays are compared (RelayOriginKey). */
@@ -71,15 +70,15 @@ struct HeldRelayCertificate {
 };
 
 /**
- * `relay_pins.json` in the profile directory (docs/contracts/DATA_LAYOUT.md), `schema_version` 3: the relay ids we
- * expect per origin (at most kMaxPins; one relay id per origin, a relay id at up to 4 origins as its certificate
- * lists them) and, per relay id, the highest valid certificate seen (at most kMaxCertificates: ours, the org's and the
- * contacts' relays, which prove themselves and never become ours). A pin is written only for a relay of ours or the
- * org's origin: from its address (Expect), from our own account's card on a linked device (TakeOwnCard), or by first
- * use where allowed. A file of another `schema_version`, or not JSON, is refused and read as empty (logged): the
- * relays are expected again from their addresses; a newer one is never overwritten (this run's pins are in memory
- * only). Each certificate is verified again when the file is read (a certificate that does not is dropped).
- * Thread-safe; every change is written at once (atomically).
+ * `relay_pins.json` in the profile directory, `schema_version` 3: the relay ids we expect per origin (at most kMaxPins;
+ * one relay id per origin, a relay id at up to 4 origins as its certificate lists them) and, per relay id, the highest
+ * valid certificate seen (at most kMaxCertificates: ours, the org's and the contacts' relays, which prove themselves
+ * and never become ours). A pin is written only for a relay of ours or the org's origin: from its address (Expect),
+ * from our own account's card on a linked device (TakeOwnCard), or by first use where allowed. A file of another
+ * `schema_version`, or not JSON, is refused and read as empty (logged): the relays are expected again from their
+ * addresses; a newer one is never overwritten (this run's pins are in memory only). Each certificate is verified again
+ * when the file is read (a certificate that does not is dropped). Thread-safe; every change is written at once
+ * (atomically).
  */
 class RelayPinStore {
 public:
@@ -113,7 +112,7 @@ public:
    */
   bool NoteCheck(const std::string& origin, RelayMismatch mismatch, const RelayId& presented, int64_t now_ms);
   /**
-   * A newer card of our own account (a linked device, MR007): each entry becomes a pin, replacing one that disagrees.
+   * A newer card of our own account (a linked device): each entry becomes a pin, replacing one that disagrees.
    * True when a pin changed.
    */
   bool TakeOwnCard(const std::vector<RelayAddress>& relays, int64_t now_ms);

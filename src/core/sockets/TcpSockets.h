@@ -9,9 +9,9 @@
 #include "core/types/CommonNames.h"
 
 /**
- * Plain TCP sockets (capability-repos CR027: the base's, so nothing needs Asio): listen on a numeric address, accept,
- * connect to loopback, send, receive and poll. Blocking by default; SetNonBlocking for a poll loop. pp-node's status
- * server and the tests' loopback HTTP servers use them. POSIX and Winsock (TcpSockets_Posix.cpp / _Win32.cpp).
+ * Plain TCP sockets (the base's, so nothing needs Asio): listen on a numeric address, accept, connect to loopback,
+ * send, receive and poll. Blocking by default; SetNonBlocking for a poll loop. A serving node's status server and the
+ * tests' loopback HTTP servers use them. POSIX and Winsock (TcpSockets_Posix.cpp / _Win32.cpp).
  */
 namespace pp::core::sockets {
 

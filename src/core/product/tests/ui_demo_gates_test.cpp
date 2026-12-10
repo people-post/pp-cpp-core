@@ -9,24 +9,24 @@ namespace {
 
 TEST(UiDemoGatesTest, DemoOriginIsEmptyWhateverTheEnvironmentSays) {
   const CompiledOrigins compiled{.prod = "https://prod.example.test", .staging = "https://qa.example.test"};
-  EXPECT_EQ(ResolveBriefOrigin(true, "https://backend.example.test", BackendEnv::Prod, compiled), "");
-  EXPECT_EQ(ResolveBriefOrigin(true, "https://backend.example.test", BackendEnv::Staging, compiled), "");
-  EXPECT_EQ(ResolveBriefOrigin(true, nullptr, BackendEnv::Custom, compiled), "");
-  EXPECT_EQ(ResolveBriefOrigin(true, nullptr, BackendEnv::Prod, compiled), "");
+  EXPECT_EQ(ResolveBackendOrigin(true, "https://backend.example.test", BackendEnv::Prod, compiled), "");
+  EXPECT_EQ(ResolveBackendOrigin(true, "https://backend.example.test", BackendEnv::Staging, compiled), "");
+  EXPECT_EQ(ResolveBackendOrigin(true, nullptr, BackendEnv::Custom, compiled), "");
+  EXPECT_EQ(ResolveBackendOrigin(true, nullptr, BackendEnv::Prod, compiled), "");
 }
 
 TEST(UiDemoGatesTest, NormalOriginStillPrefersTheEnvironmentAndDropsTrailingSlashes) {
   const CompiledOrigins compiled{.prod = "https://prod.example.test", .staging = "https://qa.example.test"};
-  EXPECT_EQ(ResolveBriefOrigin(false, "https://backend.example.test//", BackendEnv::Prod, compiled),
+  EXPECT_EQ(ResolveBackendOrigin(false, "https://backend.example.test//", BackendEnv::Prod, compiled),
             "https://backend.example.test");
-  EXPECT_EQ(ResolveBriefOrigin(false, "", BackendEnv::Prod, compiled), "https://prod.example.test");
-  EXPECT_EQ(ResolveBriefOrigin(false, nullptr, BackendEnv::Staging, compiled), "https://qa.example.test");
+  EXPECT_EQ(ResolveBackendOrigin(false, "", BackendEnv::Prod, compiled), "https://prod.example.test");
+  EXPECT_EQ(ResolveBackendOrigin(false, nullptr, BackendEnv::Staging, compiled), "https://qa.example.test");
 }
 
 TEST(UiDemoGatesTest, DemoIgnoresTheStreamUrlOverrideAndNormalKeepsIt) {
-  EXPECT_EQ(ResolveBriefStreamUrlOverride(true, "http://127.0.0.1:9/stream"), "");
-  EXPECT_EQ(ResolveBriefStreamUrlOverride(false, "http://127.0.0.1:9/stream"), "http://127.0.0.1:9/stream");
-  EXPECT_EQ(ResolveBriefStreamUrlOverride(false, nullptr), "");
+  EXPECT_EQ(ResolveBackendLlmStreamUrlOverride(true, "http://127.0.0.1:9/stream"), "");
+  EXPECT_EQ(ResolveBackendLlmStreamUrlOverride(false, "http://127.0.0.1:9/stream"), "http://127.0.0.1:9/stream");
+  EXPECT_EQ(ResolveBackendLlmStreamUrlOverride(false, nullptr), "");
 }
 
 TEST(UiDemoGatesTest, DemoHidesChangePin) {

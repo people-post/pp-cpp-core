@@ -1,8 +1,7 @@
 #pragma once
 
 // A test account: the keys a profile's identity holds — an account key, a KEM key, a device — and the cards
-// they make, from foundation crypto. Messaging's tests add sending and receiving on top
-// (lib/messaging/tests/TestAccount.h).
+// they make, from this repo's crypto. Tests above this library add sending and receiving on top.
 
 #include "core/people/AccountCard.h"
 #include "crypto/AlgId.h"
@@ -25,7 +24,7 @@
 
 namespace pp::core::test {
 
-/** A relay id for tests (SIGNED_FORMATS § 3.1): 32 bytes of `fill`. A card's relay entry must name one. */
+/** A relay id for tests: 32 bytes of `fill`. A card's relay entry must name one. */
 inline RelayId RelayIdOf(uint8_t fill) {
   return RelayId::FromRaw(ByteVector(kRelayIdBytes, fill)).value();
 }
@@ -35,7 +34,7 @@ inline AccountCardRelay CardRelay(const std::string& origin, uint8_t fill) {
   return AccountCardRelay{.origin = origin, .relay_id = RelayIdOf(fill)};
 }
 
-/** A raw key, typed as a card carries it (lib/people/CardKeys.h), base64. */
+/** A raw key, typed as a card carries it (core/people/CardKeys.h), base64. */
 inline std::string TypedSigningB64(const ByteVector& raw) {
   return WriteTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, raw).value();
 }
@@ -43,7 +42,7 @@ inline std::string TypedKemB64(const ByteVector& raw) {
   return WriteTypedBlobB64(pp::crypto::BlobKind::kKemPublicKey, raw).value();
 }
 
-/** One device of an account (M021): its own signing key (its PeerId comes from it) and its own KEM key. */
+/** One device of an account: its own signing key (its PeerId comes from it) and its own KEM key. */
 struct TestDevice {
   ByteVector signing_public;
   ByteVector signing_secret;
@@ -114,7 +113,7 @@ struct TestAccount {
   ByteVector kem_private;
   /** The device's own key (its mesh peer id derives from it), apart from the account's. */
   ByteVector device_public;
-  /** The account's one device (M021): its key signs what the account sends, its KEM opens its device pairs. */
+  /** The account's one device: its key signs what the account sends, its KEM opens its device pairs. */
   TestDevice device;
 
   static TestAccount Make() {

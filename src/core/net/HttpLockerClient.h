@@ -17,21 +17,20 @@ namespace pp::core {
 
 /**
  * The bytes the relay half of a locker write is signed over (the quota half, by the account; the record's own owner
- * signature names no relay, SIGNED_FORMATS § 2.6): `pp-browser:relay-locker-put` ‖ 0 ‖ u8 4 ‖ LenUtf8 audience (the
- * relay's PeerId, multi-relay MR007) ‖ LenUtf8 Account ID ‖ LenUtf8 locker id ‖ u64 version ‖ i64 timestamp ‖ ext area
- * (§ 2.8). Empty for an empty audience.
+ * signature names no relay): `pp-browser:relay-locker-put` ‖ 0 ‖ u8 4 ‖ LenUtf8 audience (the relay's PeerId)
+ * ‖ LenUtf8 Account ID ‖ LenUtf8 locker id ‖ u64 version ‖ i64 timestamp ‖ ext area. Empty for an empty audience.
  */
 std::vector<uint8_t> BuildLockerPutSignBytes(const std::string& audience, const std::string& account_id,
                                              const std::string& locker_id, uint64_t version, int64_t timestamp,
                                              const pp::ExtArea& ext = {});
 
-/** The relay as a locker provider: `POST /v1/lockers/put`, `GET /v1/lockers/:id` (SERVICE_ENDPOINTS). */
+/** The relay as a locker provider: `POST /v1/lockers/put`, `GET /v1/lockers/:id`. */
 class HttpLockerClient : public ILockerClient {
 public:
   explicit HttpLockerClient(std::string base_url);
 
   void SetAuthSigner(RelayAuthSigner signer) { auth_signer_ = std::move(signer); }
-  /** Who a write is signed for (the org origin's pin, MR007). */
+  /** Who a write is signed for (the org origin's pin). */
   void SetAudience(std::shared_ptr<IRelayAudience> audience) { audience_ = std::move(audience); }
 
   Roe<void> Put(const std::string& account_id, const LockerRecord& record,

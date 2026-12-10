@@ -35,7 +35,7 @@ public:
   explicit HttpBlobClient(std::string base_url, bool public_only = false);
 
   void SetAuthSigner(RelayAuthSigner signer) { auth_signer_ = std::move(signer); }
-  /** Who the signed calls are for (the relay's pin, MR007); refusals about its identity or our registration go there. */
+  /** Who the signed calls are for (the relay's pin); refusals about its identity or our registration go there. */
   void SetAudience(std::shared_ptr<IRelayAudience> audience) { audience_ = std::move(audience); }
 
   Roe<BlobPresignResult> Presign(const std::string& account_id, const std::string& content_type, uint64_t byte_length,

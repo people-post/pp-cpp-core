@@ -11,16 +11,16 @@
 
 namespace pp::core::test {
 
-/** The app's quit budget (Application::Shutdown). */
+/** The app's quit budget. */
 inline constexpr std::chrono::milliseconds kTeardownQuiesceBudget{2000};
 
 /**
- * Frees `owners` (in the order given) the way Application frees the hub, the call stack and the rest (THREADING.md
- * § Teardown quiesce): `QuiesceForTeardown` first — what is queued on the UI mailbox, the workers, the coordinator
- * and the owner threads runs while the owners are still alive, then the runtime gate closes — then the frees, then
- * `ReopenAfterTeardown`, so the test goes on (or the next one starts) with an open runtime and a new epoch: a post
- * from before stays dead. Call it on the test's thread (the UI mailbox's): the quiesce pumps that mailbox only there,
- * and before `AppRuntime::Shutdown` when the test started the runtime, as the app does.
+ * Frees `owners` (in the order given) the way the app frees the hub, the call stack and the rest: `QuiesceForTeardown`
+ * first — what is queued on the UI mailbox, the workers, the coordinator and the owner threads runs while the owners
+ * are still alive, then the runtime gate closes — then the frees, then `ReopenAfterTeardown`, so the test goes on (or
+ * the next one starts) with an open runtime and a new epoch: a post from before stays dead. Call it on the test's
+ * thread (the UI mailbox's): the quiesce pumps that mailbox only there, and before `AppRuntime::Shutdown` when the test
+ * started the runtime, as the app does.
  *
  * Owners post raw `this` and leave their lifetime to that gate (no per-owner gates for teardown); a test that frees
  * one without it leaves those posts to run later, in a later test, on freed memory. With it they cannot: they ran

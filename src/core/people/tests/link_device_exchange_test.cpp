@@ -1,6 +1,6 @@
-// Linking a device by the sealed QR handshake (multi-device M027) and restoring from the phrase (M023 §8): the main
-// device seals its seed to the new device's one-time key; the new device opens it, derives the account from the seed,
-// keeps its own device keys and makes its own DEK, and joins the list (a restore starts a fresh one).
+// Linking a device by the sealed QR handshake and restoring from the phrase: the main device seals its seed to the new
+// device's one-time key; the new device opens it, derives the account from the seed, keeps its own device keys and
+// makes its own DEK, and joins the list (a restore starts a fresh one).
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/DataKeyVault.h"
@@ -142,7 +142,7 @@ TEST_F(LinkDeviceExchangeTest, OnlyARegisteredAccountWithItsSeedSealsAReply) {
   LocalIdentity no_seed = main;
   no_seed.recovery_seed_b64 = SecretText();
   auto refused = LinkDeviceExchange::SealReply(no_seed, bytes, std::nullopt, kNow);
-  ASSERT_FALSE(refused) << "an account minted before M023 s1 has nothing a link could carry";
+  ASSERT_FALSE(refused) << "an account minted before recovery seeds has nothing a link could carry";
   EXPECT_NE(refused.error().message.find("recovery phrase"), std::string::npos);
 
   LocalIdentity other_seed = main;

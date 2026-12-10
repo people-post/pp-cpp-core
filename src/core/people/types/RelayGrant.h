@@ -8,14 +8,13 @@
 namespace pp::core {
 
 /**
- * A recipient's grant to a sender (multi-relay MR005): its account's signed word that the sender is a contact. The
- * sender attaches it to every relay send into the recipient's inbox; the relay checks it with the recipient's key
- * and treats a send without one as a stranger's (a price, or a small first-contact quota and no push).
+ * A recipient's grant to a sender: its account's signed word that the sender is a contact. The sender attaches it to
+ * every relay send into the recipient's inbox; the relay checks it with the recipient's key and treats a send without
+ * one as a stranger's (a price, or a small first-contact quota and no push).
  *
- * Grant v2 (release-compatibility SIGNED_FORMATS § 2.4; docs/contracts/ACCOUNT_CARD.md § Relay grants): signed over
- * `"pp-browser:relay-grant" 00 ‖ u8 2 ‖ LenUtf8 recipient_account_id ‖ LenUtf8 sender_account_id ‖ i64 issued_at ‖
- * i64 expires_at ‖ ext area`; its JSON, `RelayGrantToJson` (lib/people/RelayGrantSigner.h), rides a send's `grant`, the control
- * lane's `relay_grant` notice and the account locker's `grants`.
+ * Grant v2: signed over `"pp-browser:relay-grant" 00 ‖ u8 2 ‖ LenUtf8 recipient_account_id ‖ LenUtf8 sender_account_id
+ * ‖ i64 issued_at ‖ i64 expires_at ‖ ext area`; its JSON, `RelayGrantToJson` (core/people/RelayGrantSigner.h), rides a
+ * send's `grant`, the control lane's `relay_grant` notice and the account locker's `grants`.
  */
 struct RelayGrant {
   /** Who grants: the inbox's account. */

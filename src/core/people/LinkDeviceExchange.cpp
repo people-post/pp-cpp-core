@@ -122,7 +122,7 @@ Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, Da
   if (!loaded) {
     return loaded.error();
   }
-  // This device's own keys stay (its PeerId and device KEM, M021 §1); the account is the seed's.
+  // This device's own keys stay (its PeerId and device KEM); the account is the seed's.
   LocalIdentity next = *loaded;
   next.account_id = account->account_id;
   next.account_signing_public_key_b64 = account->signing_public_b64;

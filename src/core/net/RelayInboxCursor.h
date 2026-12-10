@@ -22,14 +22,14 @@ struct RelayInboxReread {
 };
 
 /**
- * Where each of our relay inboxes was polled up to (docs/contracts/DATA_LAYOUT.md `relay_inbox_cursor.json`): the
- * preferred relay's cursor, and the other relays' by origin (multi-relay R2). An inbox's ack is soft, so a cursor lost
- * fetches that inbox again from its oldest message, which the receive pipeline drops as already seen.
+ * Where each of our relay inboxes was polled up to (`relay_inbox_cursor.json`): the preferred relay's cursor, and the
+ * other relays' by origin. An inbox's ack is soft, so a cursor lost fetches that inbox again from its oldest message,
+ * which the receive pipeline drops as already seen.
  */
 struct RelayInboxCursors {
   /**
    * Read only, from a file an older app wrote (`cursor`): the preferred relay's cursor, kept apart then. This app writes
-   * every relay's cursor in `others` (`relays`), the preferred one's too (profile-model P3).
+   * every relay's cursor in `others` (`relays`), the preferred one's too.
    */
   std::string preferred;
   /** The relay `preferred` is the cursor of (RelayOriginKey); empty: a file from before My relays, the preferred's. */
@@ -52,7 +52,7 @@ struct RelayInboxCursors {
   bool operator==(const RelayInboxCursors&) const = default;
 };
 
-/** `relay_inbox_cursor.json`'s schema: a file without one is this one (INVENTORY S3). */
+/** `relay_inbox_cursor.json`'s schema: a file without one is this one. */
 inline constexpr uint64_t kRelayInboxCursorSchemaVersion = 1;
 
 /** The cursors kept for `account_id` (none: empty — another account's file, or a newer app's, counts as none). */

@@ -9,14 +9,14 @@
 namespace pp::core {
 
 /**
- * The keys an account's peers need (docs/contracts/ACCOUNT_CARD.md#key-card): its signing key, which hashes to the
- * Account ID, and its KEM key with the account's binding (KEM binding v2, foundation/crypto/KemKeyBinding.h). Checked
- * by VerifyKeyCard (lib/people/AccountCard.h) without trusting whoever carried it.
+ * The keys an account's peers need: its signing key, which hashes to the Account ID, and its KEM key with the account's
+ * binding (KEM binding v2, core/crypto/KemKeyBinding.h). Checked by VerifyKeyCard (core/people/AccountCard.h) without
+ * trusting whoever carried it.
  *
- * The keys are **typed** (docs/contracts/SIGNED_EXTENSIONS.md § Typed blobs: the algorithm id, then the key), in
- * standard base64, as the JSON carries them; the stores filled from a card (PeerSigningKeyStore, PeerKemKeyStore) hold
- * them the same way. Code that needs the raw key (`MlDsa`, `HybridKem::Encapsulate`, an identity's hash) reads it with
- * RawSigningPublicKey / RawKemPublicKey (lib/people/CardKeys.h). `kem_binding_b64` is the binding blob.
+ * The keys are **typed** (the algorithm id, then the key), in standard base64, as the JSON carries them; the stores
+ * filled from a card (PeerSigningKeyStore, PeerKemKeyStore) hold them the same way. Code that needs the raw key
+ * (`MlDsa`, `HybridKem::Encapsulate`, an identity's hash) reads it with RawSigningPublicKey / RawKemPublicKey
+ * (core/people/CardKeys.h). `kem_binding_b64` is the binding blob.
  */
 struct KeyCard {
   std::string account_id;

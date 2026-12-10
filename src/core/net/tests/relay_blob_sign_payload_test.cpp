@@ -6,8 +6,8 @@
 namespace pp::core {
 namespace {
 
-// The storage calls' bytes (SIGNED_FORMATS § 2.8: version 4, the relay's PeerId after it, MR007-AUD; the empty area
-// last), by its account (multi-relay MR001): the hex computed independently with a struct script.
+// The storage calls' bytes (version 4, the relay's PeerId after it; the empty area last), by its account: the hex
+// computed independently with a struct script.
 constexpr const char kAudience[] = "QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBvP";
 constexpr const char kAccount[] = "account:GfmolD8fsSJ4FcK1d_6wOhTbZaVr0_ELv9iiZG0_Idk";
 

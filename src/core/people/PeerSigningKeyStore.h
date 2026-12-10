@@ -17,14 +17,13 @@ struct PeerSigningKeyRecord {
   std::optional<std::string> source_ref;
 };
 
-/** Local ML-DSA verify key cache keyed by communicating identity (E016). */
+/** Local ML-DSA verify key cache keyed by communicating identity. */
 class PeerSigningKeyStore {
 public:
   /**
-   * Keep `record` as the signing key of a self-certifying identity: an Account ID (BLAKE2b-256 of
-   * the account ML-DSA key, SERVICE_ENDPOINTS.md) or a PeerId (of the device key). A key that does
-   * not derive the identity it is filed under — or one filed under any other identity kind — is
-   * refused, whoever offers it (directory, contact card, sync). False when refused.
+   * Keep `record` as the signing key of a self-certifying identity: an Account ID (BLAKE2b-256 of the account ML-DSA
+   * key) or a PeerId (of the device key). A key that does not derive the identity it is filed under — or one filed
+   * under any other identity kind — is refused, whoever offers it (directory, contact card, sync). False when refused.
    */
   bool Put(const std::string& peer_identity_kind, const std::string& peer_identity_value, PeerSigningKeyRecord record);
   std::optional<PeerSigningKeyRecord> Get(const std::string& peer_identity_kind,

@@ -1,5 +1,5 @@
-// The row a relay keeps for an account, looked up unauthenticated (multi-relay R2 step 2 / R3): a contact's relay is
-// held to a public host, as the relays its messages go to (docs/contracts/ACCOUNT_CARD.md § Public-relay policy).
+// The row a relay keeps for an account, looked up unauthenticated: a contact's relay is held to a public host, as the
+// relays its messages go to.
 #include "core/sockets/testing/ScriptedHttpServer.h"
 #include "core/net/OrgBackendClientsImpl.h"
 

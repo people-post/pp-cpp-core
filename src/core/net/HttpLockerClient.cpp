@@ -90,7 +90,7 @@ Roe<void> HttpLockerClient::Put(const std::string& account_id, const LockerRecor
   }
   if (refused) {
     if (response->status_code == 409) {
-      // The relay names the version it holds (SPECS § lockers/put): the next write goes above it.
+      // The relay names the version it holds: the next write goes above it.
       const auto stored = TryParseObject(response->body);
       const auto version = stored ? stored->getNonNegInt("version") : std::nullopt;
       *refused = LockerPutRefused{.reason = LockerPutRefusal::NotNewer,

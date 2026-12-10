@@ -1,7 +1,7 @@
-// Relay grant v2's frozen vectors (release-compatibility SIGNED_FORMATS § 2.4, § 6): the signed bytes of fixed grants
-// (an empty area, one unknown non-critical entry), signed fixtures, and the receiver's verdict on each refusal. The
-// relay's grant check (pp-relay-apis `grant.ts`) reads pp-specs' vectors/relay_grant_vectors.json byte for byte.
-// PP_WRITE_RELAY_GRANT_VECTORS=<path> writes a fresh file; the comparison leaves out the hedged signatures.
+// Relay grant v2's frozen vectors: the signed bytes of fixed grants (an empty area, one unknown non-critical entry),
+// signed fixtures, and the receiver's verdict on each refusal. The relay's grant check reads pp-specs'
+// vectors/relay_grant_vectors.json byte for byte. PP_WRITE_RELAY_GRANT_VECTORS=<path> writes a fresh file; the
+// comparison leaves out the hedged signatures.
 
 #include "core/people/RelayGrantSigner.h"
 
@@ -161,14 +161,14 @@ TEST(RelayGrantVectorsTest, WriteAFreshFileWhenAsked) {
   ASSERT_TRUE(kFile.Write(BuildVectors()));
 }
 
-// RC020-VEC: the committed file is what this build makes, but for the hedged signatures.
+// The committed file is what this build makes, but for the hedged signatures.
 TEST(RelayGrantVectorsTest, TheCommittedFileIsWhatTheBuildersMake) {
   EXPECT_EQ(VectorFile::Text(WithoutKeys(kFile.Read(), kSignatureKeys)),
             VectorFile::Text(WithoutKeys(BuildVectors(), kSignatureKeys)))
       << kFile.RegenerateHint();
 }
 
-// RC020-VEC: each committed signed bytes case is what the builder makes of its fields (the relay rebuilds them too).
+// Each committed signed bytes case is what the builder makes of its fields (the relay rebuilds them too).
 TEST(RelayGrantVectorsTest, TheSignedBytesAreTheGrantsFields) {
   const Object committed = kFile.Read();
   const Array* cases = committed.getArray("sign_bytes");
@@ -185,7 +185,7 @@ TEST(RelayGrantVectorsTest, TheSignedBytesAreTheGrantsFields) {
   }
 }
 
-// RC020-ORDER: every committed fixture gets its verdict from the receiver's order, under the committed key.
+// Every committed fixture gets its verdict from the receiver's order, under the committed key.
 TEST(RelayGrantVectorsTest, EachFixtureGetsItsVerdict) {
   const Object committed = kFile.Read();
   const std::string key = committed.getString("recipient_public_key_b64").value_or("");

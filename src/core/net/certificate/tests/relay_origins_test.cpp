@@ -10,8 +10,8 @@
 namespace pp::core {
 namespace {
 
-// Our relays (multi-relay R2, docs/ops/CONFIGURATION.md `relay.extra_base_urls`): the backend's first, then the
-// configured others in order, at most four in all (MR004), no relay twice.
+// Our relays (the configuration's `relay.extra_base_urls`): the backend's first, then the configured others in order,
+// at most four in all, no relay twice.
 
 using Origins = std::vector<std::string>;
 
@@ -34,9 +34,9 @@ TEST(RelayOriginsTest, ARelayListedTwiceOrNotAUrlIsLeftOut) {
             Origins({"https://a.example/api/relay", "https://b.example/api/relay"}));
 }
 
-// The contact page names a relay by its host (multi-relay R3), not by its URL.
+// The contact page names a relay by its host, not by its URL.
 TEST(RelayOriginsTest, ARelayIsNamedByItsHost) {
-  EXPECT_EQ(RelayOriginHost("https://www.Brief.global/api/relay"), "www.brief.global");
+  EXPECT_EQ(RelayOriginHost("https://www.Example.net/api/relay"), "www.example.net");
   EXPECT_EQ(RelayOriginHost("https://relay.example:443/"), "relay.example");
   EXPECT_EQ(RelayOriginHost("https://relay.example:8443/api/relay"), "relay.example:8443");
   EXPECT_EQ(RelayOriginHost("http://10.0.0.2:8080/api/relay"), "10.0.0.2:8080");
@@ -68,7 +68,7 @@ TEST(PublicRelayOriginTest, APublicHttpsOriginIsAllowed) {
                              "https://[2606:4700:4700::1111]/",
                              "https://[2606:4700:4700::1111]:8443/x",
                              "https://relay.example.com.cn",
-                             "https://www.brief.global/api/relay",
+                             "https://www.example.net/api/relay",
                              "https://172.32.0.1",
                              "https://192.169.0.1",
                              "https://100.128.0.1",

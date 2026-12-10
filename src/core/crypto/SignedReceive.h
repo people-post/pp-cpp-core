@@ -15,8 +15,7 @@
 namespace pp::core {
 
 /**
- * The receiver's order (docs/contracts/SIGNED_EXTENSIONS.md § The receiver's order), the same for every signed
- * object, run by `ReceiveSigned` so each object only fills in its steps:
+ * The receiver's order, the same for every signed object, run by `ReceiveSigned` so each object fills in its steps:
  *
  *   1. version     the outside version: missing or below the floor → Older; above what this build reads →
  *                  NeedsUpdate, nothing parsed or verified (never reported as a forgery)

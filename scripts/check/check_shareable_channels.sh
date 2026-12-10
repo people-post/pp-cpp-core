@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Guard the shareable channels (docs/contracts/DIAGNOSTICS.md): what Send diagnostics reads — the "Diag" and
-# "Metrics" channels — is written only through DiagLine / MetricsLine, which take no free text. Streaming into
-# those loggers directly (`DiagLog().info << name`, `getLogger("Diag")`, a module named "Diag") would bypass that.
+# Guard the shareable channels: what Send diagnostics reads — the "Diag" and "Metrics" channels — is written only
+# through DiagLine / MetricsLine, which take no free text. Streaming into those loggers directly
+# (`DiagLog().info << name`, `getLogger("Diag")`, a module named "Diag") would bypass that.
 #
 # Allowed: the channel headers that own the loggers, the log-file installer that attaches their files, and tests.
 set -euo pipefail
@@ -28,7 +28,7 @@ FORBIDDEN = re.compile(
 )
 
 bad = []
-# src/ and the capability folders (capabilities/<name>/src mirrors src/, CR022).
+# src/ and the capability folders (capabilities/<name>/src mirrors src/).
 for path in sorted([*(root / "src").rglob("*"), *(root / "capabilities").rglob("*")]):
     if path.suffix not in {".h", ".hpp", ".cpp", ".cc", ".mm", ".inc"}:
         continue
@@ -40,7 +40,7 @@ for path in sorted([*(root / "src").rglob("*"), *(root / "capabilities").rglob("
             bad.append(f"{rel}:{number}: {line.strip()}")
 
 if bad:
-    print("Write the Diag / Metrics channels only through DiagLine / MetricsLine (docs/contracts/DIAGNOSTICS.md):")
+    print("Write the Diag / Metrics channels only through DiagLine / MetricsLine:")
     print("\n".join(bad))
     sys.exit(1)
 print("shareable channels: ok")

@@ -16,9 +16,9 @@
 namespace pp::core {
 
 /**
- * The rules a relay list is composed by (N032 rules 5–8), against nodes that may lie about themselves. A node's own
- * claims (its directory row) only ever demote it; what this profile verified and remembers decides the rest. Nothing
- * here drops a candidate: an untrusted relay is only tried later, so the mesh still has it when nothing else works.
+ * The rules a relay list is composed by, against nodes that may lie about themselves. A node's own claims (its
+ * directory row) only ever demote it; what this profile verified and remembers decides the rest. Nothing here drops a
+ * candidate: an untrusted relay is only tried later, so the mesh still has it when nothing else works.
  */
 struct RelaySetContext {
   /** Org seeds and Friendly contacts' nodes (TrustedRelayPeerIds): every set should keep one. */

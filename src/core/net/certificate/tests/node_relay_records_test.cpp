@@ -1,5 +1,5 @@
-// A node relay's invite and offer (pp-specs contracts/relay/NODE_RELAY_RECORDS.md; node-relay NR008, NR011): their
-// signed bytes, their JSON, and the checks a relay and an app run on them.
+// A node relay's invite and offer (pp-specs contracts/relay/NODE_RELAY_RECORDS.md): their signed bytes, their JSON, and
+// the checks a relay and an app run on them.
 
 #include "core/net/certificate/NodeRelayRecords.h"
 

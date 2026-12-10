@@ -4,7 +4,7 @@ pp_core_capability(base)
 
 # Headless-safe runtime: pp-cpp-common's AppRuntime (worker pool, coordinator, UI mailbox, owner
 # threads; common/runtime/) with the product's owners registered, the executors every mesh takes
-# (AppRuntimeMeshExecutors), and the product version (pp-node, tests).
+# (AppRuntimeMeshExecutors), and the product version (a serving node, tests).
 pp_core_add_foundation_library(pp_core_runtime
   SOURCES
     AppRuntimeMeshExecutors.cpp
@@ -14,7 +14,7 @@ pp_core_add_foundation_library(pp_core_runtime
 )
 
 # Time to finish a transfer in the background (BackgroundActivity): iOS asks UIKit; elsewhere nothing to ask.
-# Here (base) rather than foundation/platform: capabilities hold one and may not include the product's platform.
+# Here (base) rather than the product's platform code: capabilities hold one and may not include the product's platform.
 if(PP_IS_IOS)
   target_sources(pp_core_runtime PRIVATE BackgroundActivity_Ios.mm)
   target_link_libraries(pp_core_runtime PUBLIC "-framework UIKit")

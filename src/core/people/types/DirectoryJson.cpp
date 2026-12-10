@@ -37,7 +37,7 @@ mesh::ContactIdKind ContactIdKindFromString(const std::string& value) {
   if (value == "custom") {
     return mesh::ContactIdKind::Custom;
   }
-  // An unknown kind stays unknown (M009); the retired `relay_user` included (multi-relay MR001).
+  // An unknown kind stays unknown; the retired `relay_user` included.
   return mesh::ContactIdKind::Custom;
 }
 
@@ -178,7 +178,7 @@ bool HasAccountId(const std::vector<mesh::ContactId>& ids, const std::string& ac
 
 namespace {
 
-/** The KEM binding blob's version (foundation/crypto/KemKeyBinding.h): its first byte. */
+/** The KEM binding blob's version (core/crypto/KemKeyBinding.h): its first byte. */
 constexpr uint8_t kRowKemBindingVersion = 2;
 
 enum class KeyShape : uint8_t { Ok, UpdateNeeded, Dropped };
@@ -313,7 +313,7 @@ mesh::DirectoryHit DirectoryHitFromJson(const Object& json) {
         hit.ids.insert(hit.ids.begin(), {mesh::ContactIdKind::Account, *account_id, true});
       }
       if (hit.hit_id.empty()) {
-        hit.hit_id = *account_id; // a lookup row names its account, not a hit (multi-relay MR001)
+        hit.hit_id = *account_id; // a lookup row names its account, not a hit
       }
     }
   }

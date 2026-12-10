@@ -65,8 +65,8 @@ TEST(ClientCompatParse, RejectsNonHttpsUpgradeUrl) {
   EXPECT_TRUE(doc->upgrade_url.empty());
 }
 
-// T15: a newer schema_version is read for the fields this reader knows (the relay only adds fields); none or below 1
-// is no document.
+// A newer schema_version is read for the fields this reader knows (the relay only adds fields); none or below 1 is no
+// document.
 TEST(ClientCompatParse, ANewerSchemaVersionIsReadForTheFieldsItKnows) {
   auto doc = ParseClientCompatDocument(R"({"schema_version": 99, "min_client_version": "2.0.0", "novel": {"x": 1}})");
   ASSERT_TRUE(doc);
@@ -76,7 +76,7 @@ TEST(ClientCompatParse, ANewerSchemaVersionIsReadForTheFieldsItKnows) {
   EXPECT_FALSE(ParseClientCompatDocument(R"({"min_client_version": "2.0.0"})"));
 }
 
-// A4 / A1 / A2 / O2: the release-1 fields, each read alone (a malformed one is left out, the document stands).
+// The release-1 fields, each read alone (a malformed one is left out, the document stands).
 TEST(ClientCompatParse, TheReleaseOneFieldsAreRead) {
   auto doc = ParseClientCompatDocument(R"({
     "schema_version": 1,
@@ -104,8 +104,8 @@ TEST(ClientCompatParse, TheReleaseOneFieldsAreRead) {
   EXPECT_TRUE(bare->relay_version.empty());
 }
 
-// SIGNED_FORMATS § 3.4: `relay_certificate_b64` (additive at schema_version 1) is taken as it came; the relay pins
-// check it against the relay id the build names.
+// `relay_certificate_b64` (additive at schema_version 1) is taken as it came; the relay pins check it against the relay
+// id the build names.
 TEST(ClientCompatParse, TheRelayCertificateIsTakenAsItCame) {
   auto doc = ParseClientCompatDocument(R"({"schema_version": 1, "relay_certificate_b64": "AQIDBA=="})");
   ASSERT_TRUE(doc);
@@ -190,7 +190,7 @@ TEST(ClientCompatParse, SupportMalformedDoesNotFailDocument) {
 }
 
 TEST(ClientCompatCache, RoundTripsSupportBlock) {
-  const auto dir = std::filesystem::temp_directory_path() / "pp-browser-client-compat-support-test";
+  const auto dir = std::filesystem::temp_directory_path() / "pp-cpp-core-client-compat-support-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
 
@@ -227,7 +227,7 @@ TEST(ClientCompatDecide, UpdateRequiredSoftAndNone) {
   EXPECT_EQ(DecideCompatUiAction("1.0.0", doc), CompatUiAction::None);
 }
 
-// T15: a floor compares the core (a release candidate meets the floor of its release, as the relay compares); "a newer
+// A floor compares the core (a release candidate meets the floor of its release, as the relay compares); "a newer
 // version exists" compares by release precedence (a release candidate hears that its release is out).
 TEST(ClientCompatDecide, APrereleaseMeetsItsReleasesFloorAndHearsItIsOut) {
   ClientCompatDocument doc;
@@ -242,8 +242,8 @@ TEST(ClientCompatDecide, APrereleaseMeetsItsReleasesFloorAndHearsItIsOut) {
   EXPECT_EQ(DecideCompatUiAction("1.0.0-rc.3", doc), CompatUiAction::None);
 }
 
-// T15: a floor that is not a version is no floor (fail open: a typo in the relay's config must not lock every app
-// out), and it is told apart for the log.
+// A floor that is not a version is no floor (fail open: a typo in the relay's config must not lock every app out), and
+// it is told apart for the log.
 TEST(ClientCompatDecide, AnUnreadableFloorIsNoFloor) {
   ClientCompatDocument doc;
   doc.schema_version = 1;
@@ -283,10 +283,10 @@ TEST(ClientCompatNodeFloor, ANodeBelowTheFloorByItsCore) {
   EXPECT_FALSE(NodeBelowFloor("1.0.0", doc)) << "an unreadable floor is none";
 }
 
-// O1: the header's value as the relay reads it (SPECS § X-PP-Client).
+// The header's value as the relay reads it.
 TEST(ClientCompatHeader, TheVersionHeaderValue) {
   EXPECT_EQ(RelayClientHeaderValue("pp-app", "1.0.0-rc16", "linux"), "pp-app/1.0.0-rc16 linux");
-  EXPECT_EQ(RelayClientHeaderValue("PP-Node", "v10.0.0+build.7", "Linux"), "pp-node/10.0.0 linux")
+  EXPECT_EQ(RelayClientHeaderValue("PP-Tool", "v10.0.0+build.7", "Linux"), "pp-tool/10.0.0 linux")
       << "the release version core: no v, no build metadata; lowercase";
   EXPECT_EQ(ClientHeaderVersion("1.0.0-rc.2"), "1.0.0-rc.2");
   EXPECT_EQ(ClientHeaderVersion("1.0.0-averyveryverylongprerelease"), "1.0.0") << "over 16 characters: dropped";
@@ -302,7 +302,7 @@ TEST(ClientCompatDecide, EmptyFloorsMeanNone) {
 }
 
 TEST(ClientCompatCache, RoundTripAndFreshness) {
-  const auto dir = std::filesystem::temp_directory_path() / "pp-browser-client-compat-test";
+  const auto dir = std::filesystem::temp_directory_path() / "pp-cpp-core-client-compat-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
 
@@ -323,10 +323,10 @@ TEST(ClientCompatCache, RoundTripAndFreshness) {
   std::filesystem::remove_all(dir);
 }
 
-// A4: the cache keeps every release-1 field and names its own file version; a newer app's file is no cache here and is
+// The cache keeps every release-1 field and names its own file version; a newer app's file is no cache here and is
 // never written over, a file from before the version is read as it is.
 TEST(ClientCompatCache, KeepsTheReleaseOneFieldsAndItsFileVersion) {
-  const auto dir = std::filesystem::temp_directory_path() / ("pp-browser-client-compat-r1-" + util::GenerateUuid());
+  const auto dir = std::filesystem::temp_directory_path() / ("pp-cpp-core-client-compat-r1-" + util::GenerateUuid());
   std::filesystem::create_directories(dir);
   ClientCompatCacheEntry entry;
   entry.fetched_at_unix = 1'700'000'000;
@@ -436,7 +436,7 @@ TEST(ClientCompatParse, UpgradeUrlsKeepOnlyHttpsLinksOfKnownPlatforms) {
 }
 
 TEST(ClientCompatCache, RoundTripsUpgradeUrls) {
-  const auto dir = std::filesystem::temp_directory_path() / "pp-browser-client-compat-urls-test";
+  const auto dir = std::filesystem::temp_directory_path() / "pp-cpp-core-client-compat-urls-test";
   std::filesystem::remove_all(dir);
   ClientCompatCacheEntry entry;
   entry.fetched_at_unix = 1'700'000'000;
@@ -450,8 +450,8 @@ TEST(ClientCompatCache, RoundTripsUpgradeUrls) {
 }
 
 // The org's relay refusing us (426 client_upgrade_required) is the authority: the update screen whatever the floor.
-// T14 / RC018 part 2 default: the org's relay refusing us needs the update whatever the document says, as the held-up
-// card; the full screen stays the document's floor's.
+// The org's relay refusing us needs the update whatever the document says, as the held-up card; the full screen stays
+// the document's floor's.
 TEST(ClientCompatDecide, TheOrgRelayRefusingUsNeedsTheUpdate) {
   ClientCompatDocument doc;
   doc.schema_version = 1;
@@ -482,7 +482,7 @@ class ClientCompatResolveTest : public ::testing::Test {
 protected:
   void SetUp() override {
     // A directory of its own per test: ctest runs this fixture's tests at once, and on Windows one test's remove_all
-    // fails on a file another still holds open (TEST_STRATEGY § Temp data dirs).
+    // fails on a file another still holds open.
     dir_ = std::filesystem::temp_directory_path() / ("pp_client_compat_resolve_" + util::GenerateUuid());
     ClientCompatCacheEntry cached;
     cached.fetched_at_unix = kCachedAt;

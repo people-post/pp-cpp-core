@@ -8,13 +8,13 @@
 
 namespace pp::core {
 
-/** `manifest.json`'s own schema (docs/contracts/DATA_LAYOUT.md). 1 was the per-backend manifest (`backend`, no
- * network): the old format, removed by the app and converted once by pp-node (profile-model PM003, PM007). */
+/** `manifest.json`'s own schema. 1 was the per-backend manifest (`backend`, no network): the old format, removed by
+ * the app and converted once by a serving node. */
 inline constexpr int kProfileManifestSchemaVersion = 2;
 
 /**
- * The world a profile belongs to (profile-model PM001): written when the profile is made, never changed. Accounts of
- * different networks never meet; a tester build never opens `main`.
+ * The world a profile belongs to: written when the profile is made, never changed. Accounts of different networks never
+ * meet; a tester build never opens `main`.
  */
 namespace profile_network {
 inline constexpr std::string_view kMain = "main";
@@ -45,8 +45,8 @@ ProfileManifestRead ReadProfileManifest(const std::string& profile_data_dir);
 Roe<void> WriteNewProfileManifest(const std::string& profile_data_dir, std::string_view network);
 
 /**
- * pp-node only (profile-model PM007): an old-format manifest written again as this schema on network `node`, so a
- * deployed node keeps the identity in its profile. Anything but the old format is refused.
+ * A serving node only: an old-format manifest written again as this schema on network `node`, so a deployed node keeps
+ * the identity in its profile. Anything but the old format is refused.
  */
 Roe<void> ConvertOldProfileManifestToNode(const std::string& profile_data_dir);
 

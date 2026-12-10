@@ -42,5 +42,5 @@ endif()
 # (also for iOS home-screen launches, which carry no environment). Never set in CI/release.
 set(PP_DEV_PIN "" CACHE STRING "Dev only: profile PIN compiled into PinResolver fallback")
 if(PP_DEV_PIN)
-  target_compile_definitions(pp_core_crypto PRIVATE "PP_BROWSER_DEV_PIN=\"${PP_DEV_PIN}\"")
+  target_compile_definitions(pp_core_crypto PRIVATE "PP_DEV_PIN=\"${PP_DEV_PIN}\"")
 endif()

@@ -7,7 +7,7 @@
 
 namespace pp::core {
 
-/** Narrow contacts port for payment-promise avoid / trust checks (P002). */
+/** Narrow contacts port for payment-promise avoid / trust checks. */
 class IContactTrustAccess {
 public:
   virtual ~IContactTrustAccess() = default;

@@ -235,8 +235,8 @@ TEST(MeshHopPolicyTest, CollectLedgerGatewayFiltersCapability) {
   EXPECT_EQ(hops[0].affinity, mesh::MeshHopAffinity::DirectoryNode);
 }
 
-// projects/privacy T4: with trusted relays only, org seeds and Friendly contacts' nodes carry our
-// traffic — not plain contacts, directory volunteers or DHT-discovered nodes.
+// With trusted relays only, org seeds and Friendly contacts' nodes carry our traffic — not plain contacts, directory
+// volunteers or DHT-discovered nodes.
 TEST(MeshHopPolicyTest, TrustedRelaysAreOrgSeedsAndFriendlyContacts) {
   const std::string seed = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
   Contact friendly = MakeContact("12D3KooWFriend");
@@ -260,7 +260,7 @@ TEST(MeshHopPolicyTest, TrustedRelaysAreOrgSeedsAndFriendlyContacts) {
   EXPECT_EQ(kept[1].peer_id, "12D3KooWFriend");
 }
 
-// #379: a public listing's container and LAN addresses are dropped when the node lists a public one.
+// A public listing's container and LAN addresses are dropped when the node lists a public one.
 TEST(MeshHopPolicyTest, DirectoryNodesKeepOnlyAddressesWorthDialling) {
   mesh::MeshDirectoryNode relay;
   relay.peer_id = "12D3KooWRelay";
@@ -276,8 +276,8 @@ TEST(MeshHopPolicyTest, DirectoryNodesKeepOnlyAddressesWorthDialling) {
   EXPECT_EQ(nodes[1].multiaddrs, lan.multiaddrs) << "nothing else listed: kept";
 }
 
-// #379: only org seeds and listed circuit relays are rendezvous candidates — not a contact's phone,
-// not a node the DHT knows without the capability.
+// Only org seeds and listed circuit relays are rendezvous candidates — not a contact's phone, not a node the DHT knows
+// without the capability.
 TEST(MeshHopPolicyTest, OnlyCircuitRelaysAreRendezvousCandidates) {
   const std::string seed = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
   mesh::MeshDirectoryNode relay;
@@ -301,7 +301,7 @@ TEST(MeshHopPolicyTest, OnlyCircuitRelaysAreRendezvousCandidates) {
       << "a contact that relays keeps its place first";
 }
 
-// N033: a hop's group-call level is its residual capacity — open ahead of busy, full / draining dropped.
+// A hop's group-call level is its residual capacity — open ahead of busy, full / draining dropped.
 TEST(MeshHopPolicyTest, AHopsSaidLoadRanksItOrDropsIt) {
   EXPECT_DOUBLE_EQ(ResidualCapacityForLoad(mesh::ServiceLoad::Open), 1.0);
   EXPECT_LT(ResidualCapacityForLoad(mesh::ServiceLoad::Unknown), 1.0);

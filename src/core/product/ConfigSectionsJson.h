@@ -12,9 +12,9 @@ namespace pp::core {
 /** The config file's `config_version` this build writes; a newer one is refused (both apps). */
 inline constexpr int kConfigFileVersion = 1;
 
-// The config file's sections both apps read (capability-repos CR028): the mesh, the service endpoints (registration,
-// relay, directory) and a custom backend's services. pp-node reads them with no other part of the desktop's config;
-// ConfigJson.h has the rest.
+// The config file's sections both apps read: the mesh, the service endpoints (registration, relay, directory) and a
+// custom backend's services. A serving node reads them with no other part of the desktop app's config; the desktop
+// app's own config code has the rest.
 
 pp::common::Object ServiceEndpointToObject(const ServiceEndpointConfig& endpoint);
 void ServiceEndpointFromObject(const pp::common::Object& object, ServiceEndpointConfig& endpoint);
@@ -34,7 +34,7 @@ void MeshConfigFromObject(const pp::common::Object& object, MeshConfig& config);
 /**
  * The services a custom backend's file names, read straight from the file's object before any default is merged: the
  * `relay`, `registration` and `directory` keys, `relay.extra_base_urls` (the seed relays) and `backend.services`. What the
- * file does not name stays empty (profile-model PM002: never a default of another backend).
+ * file does not name stays empty (never a default of another backend).
  */
 CustomServices CustomServicesFromObject(const pp::common::Object& root);
 

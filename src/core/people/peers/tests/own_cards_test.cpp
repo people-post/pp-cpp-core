@@ -157,7 +157,7 @@ TEST_F(OwnCardsTest, TheCardListsThisDeviceAndIsReissuedOnlyWhenItChanges) {
 AccountCard LinkLaptop(Device& phone, Device& laptop, const int64_t now) {
   laptop.LinkTo(phone);
   const AccountCard phones = phone.own->Card(now).value();
-  EXPECT_TRUE(laptop.own->Learn(phones, now + 10)); // the card it got from our relays (M027)
+  EXPECT_TRUE(laptop.own->Learn(phones, now + 10)); // the card it got from our relays
   const AccountCard joined = laptop.own->Card(now + 20).value();
   EXPECT_TRUE(phone.own->Learn(joined, now + 30)); // the laptop's notice through the shared mailbox
   return joined;
@@ -168,7 +168,7 @@ TEST_F(OwnCardsTest, ALinkedDeviceJoinsAtTheEndAndTheMasterStaysFirst) {
   Device laptop(dir_ / "laptop");
   const AccountCard joined = LinkLaptop(phone, laptop, kNow);
   ASSERT_EQ(joined.devices.size(), 2u);
-  EXPECT_EQ(joined.devices[0].peer_id, phone.PeerId()) << "the master stays first (M021 d4)";
+  EXPECT_EQ(joined.devices[0].peer_id, phone.PeerId()) << "the master stays first";
   EXPECT_EQ(joined.devices[1].peer_id, laptop.PeerId());
   EXPECT_TRUE(laptop.identity.Get().value().card_intent.empty()) << "joined once";
 
@@ -180,7 +180,7 @@ TEST_F(OwnCardsTest, ALinkedDeviceJoinsAtTheEndAndTheMasterStaysFirst) {
 }
 
 TEST_F(OwnCardsTest, OnlyTheMasterHearsThatADeviceJoined) {
-  // M021 d3: the master, which has the contacts, tells them of a new device; the new device does not.
+  // The master, which has the contacts, tells them of a new device; the new device does not.
   Device phone(dir_ / "phone");
   Device laptop(dir_ / "laptop");
   int phone_heard = 0;
@@ -276,20 +276,20 @@ std::vector<AccountCardRelay> Relays(std::initializer_list<const char*> origins,
   return out;
 }
 
-// MR002 / MR005 / MR007: the card carries the relays we register on, each with its pinned PeerId, and our floor,
-// re-issued when either changes.
+// The card carries the relays we register on, each with its pinned PeerId, and our floor, re-issued when either
+// changes.
 TEST_F(OwnCardsTest, TheCardCarriesOurRelaysAndFloorAndIsReissuedWhenEitherChanges) {
   Device phone(dir_ / "phone");
-  std::vector<AccountCardRelay> given = Relays({"https://www.brief.global/api/relay"});
+  std::vector<AccountCardRelay> given = Relays({"https://www.example.net/api/relay"});
   given.push_back(test::CardRelay("http://127.0.0.1:8080/api/relay", 0x30));
   given.push_back(test::CardRelay("", 0x31));
-  given.push_back(test::CardRelay("https://WWW.brief.global:443/api/relay", 0x32));
+  given.push_back(test::CardRelay("https://WWW.example.net:443/api/relay", 0x32));
   given.push_back(AccountCardRelay{.origin = "https://unpinned.example/api/relay"});
   given.push_back(test::CardRelay("https://same-peer.example/api/relay", 0x20));
   EXPECT_TRUE(phone.own->SetRelays(given));
   EXPECT_FALSE(phone.own->SetRelays(given)) << "the same list: no change";
   const AccountCard card = phone.own->Card(kNow).value();
-  EXPECT_EQ(card.relays, Relays({"https://www.brief.global/api/relay"}))
+  EXPECT_EQ(card.relays, Relays({"https://www.example.net/api/relay"}))
       << "only relays within the bounds: no http lab relay, no duplicate origin or PeerId, none without a PeerId";
   EXPECT_EQ(card.initiation_floor, 0);
   EXPECT_TRUE(VerifyAccountCard(card, kNow));
@@ -329,7 +329,7 @@ TEST_F(OwnCardsTest, ALinkedDeviceKeepsTheMastersRelaysAndTheFloorIsTheAccounts)
   EXPECT_EQ(phone.own->Card(kNow + 70).value(), priced);
 }
 
-// CARD_ENTRIES.md: the node-relay entries ride the card's extension area, the master's like its relays; a linked
+// CARD_ENTRIES.md: the relay entries ride the card's extension area, the master's like its relays; a linked
 // device keeps the newest card's.
 TEST_F(OwnCardsTest, TheMastersRelayEntriesRideTheExtensionArea) {
   Device phone(dir_ / "phone");
@@ -386,8 +386,8 @@ TEST_F(OwnCardsTest, AKeptCardThatDoesNotVerifyIsReissuedWithItsList) {
   EXPECT_EQ(phone.own->Card(kNow + 60).value(), reissued);
 }
 
-// D5: on a linked device the stepped card (its relays gone with the step) is not re-issued while the main device's own
-// may still come (no relay answered yet): the linked device waits for it, then takes it.
+// On a linked device the stepped card (its relays gone with the step) is not re-issued while the main device's own may
+// still come (no relay answered yet): the linked device waits for it, then takes it.
 TEST_F(OwnCardsTest, ALinkedDeviceDoesNotReissueAKeptCardThatDoesNotVerify) {
   Device phone(dir_ / "phone");
   Device laptop(dir_ / "laptop");
@@ -482,8 +482,8 @@ AccountCard SteppedOnTheLaptop(Device& phone, Device& laptop) {
   return joined;
 }
 
-// #632 (M026): the main device is gone, so no newer card will come. Once every relay of ours answered without one, the
-// linked device re-issues the same list itself, with its own relays: it sends again, the list stays as it was.
+// The main device is gone, so no newer card will come. Once every relay of ours answered without one, the linked device
+// re-issues the same list itself, with its own relays: it sends again, the list stays as it was.
 TEST_F(OwnCardsTest, ALinkedDeviceWhoseMainDeviceIsGoneReissuesTheSameList) {
   Device phone(dir_ / "phone");
   Device laptop(dir_ / "laptop");
@@ -528,9 +528,8 @@ TEST_F(OwnCardsTest, ALinkedDeviceTakesTheMainDevicesNewerCardFromTheRelaysInste
   EXPECT_EQ(taken, mains) << "the main device's card, its relays";
 }
 
-// M027: a link carries no card and no nickname. The new device asks our relays for the main device's card, appends
-// itself to that list under the account's nickname and floor (not the "user" a fresh install starts with), and takes
-// them as its own.
+// A link carries no card and no nickname. The new device asks our relays for the main device's card, appends itself to
+// that list under the account's nickname and floor (not the "user" a fresh install starts with), and adopts them.
 TEST_F(OwnCardsTest, ALinkedDeviceGetsTheMainDevicesCardFromTheRelaysAndJoinsUnderTheAccountsName) {
   Device phone(dir_ / "phone");
   Device laptop(dir_ / "laptop");
@@ -706,7 +705,7 @@ TEST_F(OwnCardsTest, OfflineNothingIsIssuedUntilOurRelaysAnswer) {
 }
 
 // The recovery's backoff is an in-memory wait on the monotonic clock: a wall clock set back an hour neither holds the
-// next ask for that hour nor, set forward, brings it early (#896).
+// next ask for that hour nor, set forward, brings it early.
 TEST_F(OwnCardsTest, TheRecoveryBackoffDoesNotMoveWithTheWallClock) {
   Device phone(dir_ / "phone");
   Device laptop(dir_ / "laptop");

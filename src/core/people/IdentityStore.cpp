@@ -35,7 +35,7 @@ Roe<void> EnsureHybridKemKeys(LocalIdentity& identity, bool& dirty_flag, const B
     }
   }
   // First create: mint account KEM. Link-device Import replaces these
-  // with the shared account secret (M015) after LoadOrCreate.
+  // with the shared account secret after LoadOrCreate.
   Roe<HybridKemKeyPair> generated =
       seeded_coins ? HybridKem::GenerateKeyPairFromSeed(*seeded_coins) : HybridKem::GenerateKeyPair();
   if (!generated) {
@@ -47,7 +47,7 @@ Roe<void> EnsureHybridKemKeys(LocalIdentity& identity, bool& dirty_flag, const B
   return {};
 }
 
-/** This device's own KEM key pair (M021): minted once, kept on the device. */
+/** This device's own KEM key pair: minted once, kept on the device. */
 Roe<void> EnsureDeviceKemKeys(LocalIdentity& identity, bool& dirty_flag, const ByteVector* seeded_coins = nullptr) {
   auto pk = Base64Decode(identity.device_kem_public_key_b64);
   auto sk = Base64Decode(identity.device_kem_private_key_b64.Reveal());
@@ -155,7 +155,7 @@ Roe<void> FailClosedIfSeedMismatch(const LocalIdentity& identity, const DerivedN
       !ConstantTimeEqualB64(identity.account_signing_public_key_b64, expect_account_pk) ||
       !ConstantTimeEqualB64(identity.kem_public_key_b64, expect_kem_pk)) {
     return Error(
-        "PP_NODE_IDENTITY_SEED does not match existing identity.enc (fail-closed); "
+        "The identity seed does not match existing identity.enc (fail-closed); "
         "use the seed that minted this profile, or wipe the volume");
   }
   return {};
@@ -195,13 +195,13 @@ LocalIdentity IdentityFromJson(const Object& root) {
     identity.nickname = *v;
   }
   if (auto v = root.getString("brief_llm_api_key")) {
-    identity.brief_llm_api_key = *v;
+    identity.backend_llm_api_key = *v;
   }
   if (auto v = root.getString("brief_llm_token_expires_at")) {
-    identity.brief_llm_token_expires_at = *v;
+    identity.backend_llm_token_expires_at = *v;
   }
   if (auto v = root.getString("brief_llm_guest_api_key")) {
-    identity.brief_llm_guest_api_key = *v;
+    identity.backend_llm_guest_api_key = *v;
   }
   if (auto v = root.getIf<bool>("registered")) {
     identity.registered = *v;
@@ -264,11 +264,11 @@ Object IdentityToJson(const LocalIdentity& identity) {
     root.set("card_intent", identity.card_intent);
   }
   root.set("nickname", identity.nickname);
-  root.set("brief_llm_api_key", identity.brief_llm_api_key.Reveal());
-  if (!identity.brief_llm_token_expires_at.empty()) {
-    root.set("brief_llm_token_expires_at", identity.brief_llm_token_expires_at);
+  root.set("brief_llm_api_key", identity.backend_llm_api_key.Reveal());
+  if (!identity.backend_llm_token_expires_at.empty()) {
+    root.set("brief_llm_token_expires_at", identity.backend_llm_token_expires_at);
   }
-  root.set("brief_llm_guest_api_key", identity.brief_llm_guest_api_key.Reveal());
+  root.set("brief_llm_guest_api_key", identity.backend_llm_guest_api_key.Reveal());
   root.set("registered", identity.registered);
   root.set("registration_expires_at", identity.registration_expires_at);
   root.set("registered_backend_url", identity.registered_backend_url);
@@ -283,7 +283,7 @@ Object IdentityToJson(const LocalIdentity& identity) {
   return root;
 }
 
-/** The fields a backend's registration.enc keeps (profile-model PM004): what this device holds of one backend. */
+/** The fields a backend's registration.enc keeps: what this device holds of one backend. */
 constexpr const char* kRegistrationKeys[] = {
     "brief_llm_api_key",       "brief_llm_token_expires_at", "brief_llm_guest_api_key",   "registered",
     "registration_expires_at", "registered_backend_url",     "registered_card_issued_at", "registration_id",
@@ -315,9 +315,9 @@ Object RegistrationToJson(const LocalIdentity& identity) {
 /** Sets `identity`'s registration fields from registration.enc's `root` (a field absent: its default). */
 void ApplyRegistrationJson(const Object& root, LocalIdentity& identity) {
   const LocalIdentity from = IdentityFromJson(root);
-  identity.brief_llm_api_key = from.brief_llm_api_key;
-  identity.brief_llm_token_expires_at = from.brief_llm_token_expires_at;
-  identity.brief_llm_guest_api_key = from.brief_llm_guest_api_key;
+  identity.backend_llm_api_key = from.backend_llm_api_key;
+  identity.backend_llm_token_expires_at = from.backend_llm_token_expires_at;
+  identity.backend_llm_guest_api_key = from.backend_llm_guest_api_key;
   identity.registered = from.registered;
   identity.registration_expires_at = from.registration_expires_at;
   identity.registered_backend_url = from.registered_backend_url;
@@ -484,22 +484,22 @@ Roe<void> IdentityStore::EnsureLoaded() const {
     identity_.public_key_b64 = Base64Encode(keys->public_key);
     identity_.private_key_b64 = Base64Encode(keys->secret_key);
     identity_.nickname = "user";
-    identity_.brief_llm_api_key.clear();
-    identity_.brief_llm_token_expires_at.clear();
-    identity_.brief_llm_guest_api_key.clear();
+    identity_.backend_llm_api_key.clear();
+    identity_.backend_llm_token_expires_at.clear();
+    identity_.backend_llm_guest_api_key.clear();
     identity_.registered = false;
     identity_.registration_expires_at.clear();
     identity_.registered_backend_url.clear();
     identity_.registered_card_issued_at = 0;
     identity_.registration_id.clear();
-    // A new account: its first card starts the device list, this device its master (M021 d4). Only on purpose — a
-    // device that has an account but holds no card of it gets the card back instead (OwnCards).
+    // A new account: its first card starts the device list, this device its master. Only on purpose — a device that has
+    // an account but holds no card of it gets the card back instead (OwnCards).
     identity_.card_intent = kCardIntentFresh;
     if (auto peer = DerivePeerId(identity_); !peer) {
       return peer.error();
     }
-    // A new account's keys derive from a recovery seed (M023 §2), kept so its phrase can be shown; a pp-node's
-    // derive from its own identity seed.
+    // A new account's keys derive from a recovery seed, kept so its phrase can be shown; a node's derive from its own
+    // identity seed.
     std::optional<RecoveryKeys> recovery;
     if (!derived) {
       const ByteVector seed = GenerateRecoverySeed();

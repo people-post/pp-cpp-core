@@ -3,7 +3,7 @@
 /**
  * Imports pp-cpp-common's `pp::common` names (Value, Object, JSON) into `pp::core`.
  * Names that live in namespace `pp` (Roe, Logger, AppRuntime) resolve by enclosing
- * lookup without a using. `mesh::` is pp-cpp-mesh, so a `using namespace pp::core`
+ * lookup without a using. `mesh::` is pp-cpp-mesh-types' `pp::mesh`, so a `using namespace pp::core`
  * sees it too.
  */
 
@@ -122,7 +122,7 @@ using ::pp::MetricLabels;
 using ::pp::MetricsRegistry;
 using ::pp::ScopedMetricsCollector;
 
-// Runtime (pp-cpp-common common/runtime/; pp-browser's owners: feature/product/ProductOwners.h).
+// Runtime (pp-cpp-common common/runtime/).
 using ::pp::AppRuntime;
 using ::pp::AppRuntimeConfig;
 using ::pp::CoordinatorPriority;

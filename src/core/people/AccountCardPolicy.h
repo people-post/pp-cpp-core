@@ -11,7 +11,7 @@
 
 namespace pp::core {
 
-/** What a device knows when it answers a get_card request (docs/contracts/ACCOUNT_CARD.md#card-exchange-over-amp). */
+/** What a device knows when it answers a get_card request. */
 struct CardServeContext {
   std::string own_account_id;
   std::function<Roe<AccountCard>()> own_card;

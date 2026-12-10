@@ -1,52 +1,37 @@
 #include "core/product/DeploymentProfile.h"
 
-#include <cstdlib>
+#include "core/base/testing/ScopedEnv.h"
+
 #include <gtest/gtest.h>
 #include <string>
 
 namespace {
 
+using pp::core::test::ScopedEnv;
+
+/** PP_ORIGIN set to `value` (nullptr: unset), and the old PP_BROWSER_ORIGIN unset. */
 class ScopedOrigin {
 public:
-  explicit ScopedOrigin(const char* value) {
-    if (const char* old = std::getenv("PP_BROWSER_ORIGIN")) {
-      had_ = true;
-      old_ = old;
-    }
-    set(value);
-  }
-  ~ScopedOrigin() { set(had_ ? old_.c_str() : nullptr); }
+  explicit ScopedOrigin(const char* value) : origin_("PP_ORIGIN", value), old_origin_("PP_BROWSER_ORIGIN", nullptr) {}
 
 private:
-  static void set(const char* value) {
-#ifdef _WIN32
-    _putenv_s("PP_BROWSER_ORIGIN", value ? value : "");
-#else
-    if (value) {
-      setenv("PP_BROWSER_ORIGIN", value, 1);
-    } else {
-      unsetenv("PP_BROWSER_ORIGIN");
-    }
-#endif
-  }
-  bool had_ = false;
-  std::string old_;
+  ScopedEnv origin_;
+  ScopedEnv old_origin_;
 };
 
 } // namespace
 
 TEST(DeploymentProfileTest, EnvOriginDerivesUrls) {
   ScopedOrigin origin("https://backend.example.test");
-  EXPECT_EQ(pp::core::BriefOrigin(), "https://backend.example.test");
-  EXPECT_EQ(pp::core::BriefLlmBaseUrl(), "https://backend.example.test/api/llm/v1");
-  EXPECT_EQ(pp::core::BriefRelayBaseUrl(), "https://backend.example.test/api/relay");
-  EXPECT_EQ(pp::core::BriefMcpUrl(), "https://backend.example.test/mcp");
-  EXPECT_STREQ(pp::core::ProductDirBasename(), pp::core::kProductDirName);
+  EXPECT_EQ(pp::core::BackendOrigin(), "https://backend.example.test");
+  EXPECT_EQ(pp::core::BackendLlmBaseUrl(), "https://backend.example.test/api/llm/v1");
+  EXPECT_EQ(pp::core::BackendRelayBaseUrl(), "https://backend.example.test/api/relay");
+  EXPECT_EQ(pp::core::BackendMcpUrl(), "https://backend.example.test/mcp");
 }
 
 TEST(DeploymentProfileTest, TrailingSlashIsTrimmed) {
   ScopedOrigin origin("https://backend.example.test//");
-  EXPECT_EQ(pp::core::BriefOrigin(), "https://backend.example.test");
+  EXPECT_EQ(pp::core::BackendOrigin(), "https://backend.example.test");
 }
 
 TEST(DeploymentProfileTest, EmptyEnvFallsBackToCompiledDefault) {
@@ -54,11 +39,54 @@ TEST(DeploymentProfileTest, EmptyEnvFallsBackToCompiledDefault) {
   pp::core::ResetActiveBackendForTest();
   const pp::core::CompiledOrigins compiled = pp::core::BuildCompiledOrigins();
   // No latch: the build's fallback — prod in a store build, the tester environment in a tester build.
-  EXPECT_EQ(pp::core::BriefOrigin(),
+  EXPECT_EQ(pp::core::BackendOrigin(),
             std::string(pp::core::CompiledOriginFor(pp::core::FallbackBackendIn(compiled), compiled)));
   if (!pp::core::IsTesterBuild()) {
-    EXPECT_EQ(pp::core::BriefOrigin(), std::string(pp::core::CompiledDefaultOrigin()));
+    EXPECT_EQ(pp::core::BackendOrigin(), std::string(pp::core::CompiledDefaultOrigin()));
   }
+}
+
+// The variables were renamed (PP_BROWSER_* → PP_*): the new name wins, the old one alone is still read (warned once),
+// neither is the compiled default as before.
+TEST(DeploymentProfileTest, TheNewVariableNamesWinAndTheOldOnesAreStillRead) {
+  ScopedEnv origin("PP_ORIGIN", "https://new.example.test");
+  ScopedEnv old_origin("PP_BROWSER_ORIGIN", "https://old.example.test");
+  ScopedEnv relay_id("PP_RELAY_ID", "relay:new");
+  ScopedEnv old_relay_id("PP_BROWSER_RELAY_ID", "relay:old");
+  ScopedEnv stream("PP_BACKEND_LLM_STREAM_URL", "http://127.0.0.1:9/new");
+  ScopedEnv old_stream("PP_BROWSER_BRIEF_STREAM_URL", "http://127.0.0.1:9/old");
+  pp::core::ResetActiveBackendForTest();
+  EXPECT_EQ(pp::core::BackendOrigin(), "https://new.example.test");
+  EXPECT_TRUE(pp::core::OriginEnvOverrideActive());
+  EXPECT_EQ(pp::core::BackendRelayId(), "relay:new");
+  EXPECT_EQ(pp::core::BackendLlmStreamUrlOverride(), "http://127.0.0.1:9/new");
+}
+
+TEST(DeploymentProfileTest, TheOldVariableNamesAloneAreStillRead) {
+  ScopedEnv origin("PP_ORIGIN", nullptr);
+  ScopedEnv old_origin("PP_BROWSER_ORIGIN", "https://old.example.test");
+  ScopedEnv relay_id("PP_RELAY_ID", nullptr);
+  ScopedEnv old_relay_id("PP_BROWSER_RELAY_ID", "relay:old");
+  ScopedEnv stream("PP_BACKEND_LLM_STREAM_URL", nullptr);
+  ScopedEnv old_stream("PP_BROWSER_BRIEF_STREAM_URL", "http://127.0.0.1:9/old");
+  pp::core::ResetActiveBackendForTest();
+  EXPECT_EQ(pp::core::BackendOrigin(), "https://old.example.test");
+  EXPECT_TRUE(pp::core::OriginEnvOverrideActive());
+  EXPECT_EQ(pp::core::BackendRelayId(), "relay:old");
+  EXPECT_EQ(pp::core::BackendLlmStreamUrlOverride(), "http://127.0.0.1:9/old");
+}
+
+TEST(DeploymentProfileTest, NeitherVariableNameIsTheCompiledDefault) {
+  ScopedEnv origin("PP_ORIGIN", nullptr);
+  ScopedEnv old_origin("PP_BROWSER_ORIGIN", nullptr);
+  ScopedEnv stream("PP_BACKEND_LLM_STREAM_URL", nullptr);
+  ScopedEnv old_stream("PP_BROWSER_BRIEF_STREAM_URL", nullptr);
+  pp::core::ResetActiveBackendForTest();
+  const pp::core::CompiledOrigins compiled = pp::core::BuildCompiledOrigins();
+  EXPECT_FALSE(pp::core::OriginEnvOverrideActive());
+  EXPECT_EQ(pp::core::BackendOrigin(),
+            std::string(pp::core::CompiledOriginFor(pp::core::FallbackBackendIn(compiled), compiled)));
+  EXPECT_EQ(pp::core::BackendLlmStreamUrlOverride(), "");
 }
 
 // Compile-time origins as each build variant has them: the decisions take them as inputs, so every variant runs here.
@@ -68,20 +96,21 @@ constexpr pp::core::CompiledOrigins kProdAndStaging{.prod = "https://prod.exampl
                                                     .staging = "https://staging.example.test"};
 
 TEST(DeploymentProfileTest, NoOriginYieldsEmptyUrls) {
-  const std::string origin = pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Prod, kNoOrigins);
+  const std::string origin = pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Prod, kNoOrigins);
   EXPECT_TRUE(origin.empty());
-  EXPECT_TRUE(pp::core::BriefLlmBaseUrlFor(origin).empty());
-  EXPECT_TRUE(pp::core::BriefRelayBaseUrlFor(origin).empty());
-  EXPECT_TRUE(pp::core::BriefMcpUrlFor(origin).empty());
+  EXPECT_TRUE(pp::core::BackendLlmBaseUrlFor(origin).empty());
+  EXPECT_TRUE(pp::core::BackendRelayBaseUrlFor(origin).empty());
+  EXPECT_TRUE(pp::core::BackendMcpUrlFor(origin).empty());
 }
 
 TEST(DeploymentProfileTest, ACompiledDefaultOriginIsUsedWithoutTheEnvironment) {
-  const std::string origin = pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Prod, kProdOnly);
+  const std::string origin = pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Prod, kProdOnly);
   EXPECT_EQ(origin, "https://prod.example.test");
-  EXPECT_EQ(pp::core::BriefLlmBaseUrlFor(origin), "https://prod.example.test/api/llm/v1");
-  EXPECT_EQ(pp::core::BriefRelayBaseUrlFor(origin), "https://prod.example.test/api/relay");
-  EXPECT_EQ(pp::core::BriefMcpUrlFor(origin), "https://prod.example.test/mcp");
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, "", pp::core::BackendEnv::Prod, kProdOnly), "https://prod.example.test")
+  EXPECT_EQ(pp::core::BackendLlmBaseUrlFor(origin), "https://prod.example.test/api/llm/v1");
+  EXPECT_EQ(pp::core::BackendRelayBaseUrlFor(origin), "https://prod.example.test/api/relay");
+  EXPECT_EQ(pp::core::BackendMcpUrlFor(origin), "https://prod.example.test/mcp");
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, "", pp::core::BackendEnv::Prod, kProdOnly),
+            "https://prod.example.test")
       << "an empty variable is unset";
 }
 
@@ -126,7 +155,7 @@ TEST(DeploymentProfileTest, ActiveBackendLatchesOnFirstCall) {
   pp::core::ResetActiveBackendForTest();
 }
 
-// A store build compiles prod only (RC015): a saved staging / dev (or a saved qa) runs as prod.
+// A store build compiles prod only: a saved staging / dev (or a saved qa) runs as prod.
 TEST(DeploymentProfileTest, StagingAndDevFallBackToProdWithoutTheirCompiledOrigin) {
   constexpr pp::core::CompiledOrigins kStagingOnly{.prod = "https://prod.example.test",
                                                    .staging = "https://staging.example.test"};
@@ -156,22 +185,21 @@ TEST(DeploymentProfileTest, TheLatchUsesThisBuildsCompiledOrigins) {
 }
 
 TEST(DeploymentProfileTest, StagingAndDevUseTheirOriginsAndEnvStillWins) {
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Staging, kProdAndStaging),
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Staging, kProdAndStaging),
             "https://staging.example.test");
   EXPECT_EQ(
-      pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Dev, {.dev = "https://dev.example.test"}),
+      pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Dev, {.dev = "https://dev.example.test"}),
       "https://dev.example.test");
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Prod, kProdAndStaging),
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Prod, kProdAndStaging),
             "https://prod.example.test");
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, "https://backend.example.test", pp::core::BackendEnv::Staging,
-                                         kProdAndStaging),
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, "https://backend.example.test", pp::core::BackendEnv::Staging,
+                                           kProdAndStaging),
             "https://backend.example.test");
 }
 
-// Multi-relay MR008, SIGNED_FORMATS § 3.5: the org relay's address carries its relay id, shipped with the build beside
-// its origin (PP_RELAY_ID_PROD / _STAGING / _DEV), with its certificate at build time as the floor
-// (config/relay-certs/<env>.cert); a developer's PP_BROWSER_ORIGIN names its own (PP_BROWSER_RELAY_ID) and no
-// certificate (fetched), or none (first use, warned).
+// The org relay's address carries its relay id, shipped with the build beside its origin (PP_RELAY_ID_PROD / _STAGING /
+// _DEV), with its certificate at build time as the floor (config/relay-certs/<env>.cert); a developer's
+// PP_ORIGIN names its own (PP_RELAY_ID) and no certificate (fetched), or none (first use, warned).
 TEST(DeploymentProfileTest, TheOrgRelaysIdAndCertificateShipWithItsBackend) {
   const pp::core::CompiledOrigins compiled{.prod = "https://prod.example.test",
                                            .staging = "https://staging.example.test",
@@ -203,12 +231,12 @@ TEST(DeploymentProfileTest, TheOrgRelaysIdAndCertificateShipWithItsBackend) {
                                               "relay:other")
                 .relay_id,
             "relay:other")
-      << "PP_BROWSER_RELAY_ID names the override's relay";
+      << "PP_RELAY_ID names the override's relay";
   const auto demo = pp::core::ResolveOrgRelayIdentity(true, nullptr, pp::core::BackendEnv::Dev, compiled);
   EXPECT_TRUE(demo.relay_id.empty() && demo.certificate_b64.empty()) << "the UI demo app";
 }
 
-// An environment whose operator set is not made yet (Leo: staging's and prod's) has the build's default, a placeholder
+// An environment whose operator set is not made yet (staging's and prod's) has the build's default, a placeholder
 // that fails closed.
 TEST(DeploymentProfileTest, ThePendingPlaceholderIsNoRelayId) {
   EXPECT_TRUE(pp::core::IsPendingRelayId(pp::core::kPendingRelayId));
@@ -217,16 +245,16 @@ TEST(DeploymentProfileTest, ThePendingPlaceholderIsNoRelayId) {
   EXPECT_FALSE(pp::core::IsPendingRelayId("relay:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"));
 }
 
-// MR008 item 4: first use of the org's relay only in a developer build or on the compiled backend (a dogfood build
-// shipping no PeerId); a release build's custom backend or PP_BROWSER_ORIGIN never.
+// First use of the org's relay only in a developer build or on the compiled backend (a dogfood build shipping no
+// PeerId); a release build's custom backend or PP_ORIGIN never.
 TEST(DeploymentProfileTest, TheOrgRelayIsTakenOnFirstUseOnlyInDeveloperBuildsOrOnTheCompiledBackend) {
   EXPECT_TRUE(pp::core::OrgRelayFirstUseAllowed(true, false)) << "a developer build's custom backend";
   EXPECT_TRUE(pp::core::OrgRelayFirstUseAllowed(false, true)) << "a dogfood build's compiled backend, warned";
   EXPECT_FALSE(pp::core::OrgRelayFirstUseAllowed(false, false)) << "a release build's custom backend: not used";
 }
 
-// Release-compatibility RC022: a tester build (PP_TESTER_BUILD) shares the store app's data on a phone, so it never
-// offers, runs or resolves to prod — whatever the compiled origins hold — and a store build is unchanged.
+// A tester build (PP_TESTER_BUILD) shares the store app's data on a phone, so it never offers, runs or resolves to prod
+// — whatever the compiled origins hold — and a store build is unchanged.
 namespace {
 
 constexpr pp::core::CompiledOrigins kTesterAll{.staging = "https://staging.example.test",
@@ -301,23 +329,23 @@ TEST(DeploymentProfileTesterBuildTest, ATesterBuildFallsBackToStagingThenDevThen
   EXPECT_EQ(pp::core::ResolveLatchedBackend(pp::core::BackendEnv::Prod, kStoreAll), pp::core::BackendEnv::Prod);
 }
 
-// Changed by profile-model P2 (#741): a custom backend has no origin of its own to borrow — before, a tester build's
-// custom backend took the first usable tester environment's origin, a store build's custom backend prod's.
+// Changed: a custom backend has no origin of its own to borrow — before, a tester build's custom backend took the first
+// usable tester environment's origin, a store build's custom backend prod's.
 TEST(DeploymentProfileTesterBuildTest, ATesterBuildsOriginIsNeverProds) {
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Custom, kTesterAll), "");
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Custom, kTesterDevOnly), "");
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Custom, kTesterNone), "");
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Dev, kTesterAll),
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Custom, kTesterAll), "");
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Custom, kTesterDevOnly), "");
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Custom, kTesterNone), "");
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Dev, kTesterAll),
             "https://dev.example.test");
   for (const pp::core::BackendEnv env : kAllEnvs) {
-    EXPECT_NE(pp::core::ResolveBriefOrigin(false, nullptr, env, kTesterWithProdNamed), "https://prod.example.test");
+    EXPECT_NE(pp::core::ResolveBackendOrigin(false, nullptr, env, kTesterWithProdNamed), "https://prod.example.test");
   }
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Custom, kStoreAll), "")
-      << "a store build's custom backend no longer borrows prod's origin (#741)";
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Custom, kStoreAll), "")
+      << "a store build's custom backend no longer borrows prod's origin";
 }
 
-// Changed by profile-model P2 (#742): a custom backend takes no relay identity from a compiled environment — it names its
-// own relay id in its table, or none (fails closed). Before, a store build gave it prod's and a tester build staging's.
+// Changed: a custom backend takes no relay identity from a compiled environment — it names its own relay id in its
+// table, or none (fails closed). Before, a store build gave it prod's and a tester build staging's.
 TEST(DeploymentProfileTesterBuildTest, ATesterBuildsCustomBackendNeverGetsProdsOrgRelayIdentity) {
   const auto custom = pp::core::ResolveOrgRelayIdentity(false, nullptr, pp::core::BackendEnv::Custom, kTesterAll);
   EXPECT_TRUE(custom.relay_id.empty() && custom.certificate_b64.empty());
@@ -335,12 +363,12 @@ TEST(DeploymentProfileTesterBuildTest, ATesterBuildsCustomBackendNeverGetsProdsO
             "relay:staging");
   const auto store_custom = pp::core::ResolveOrgRelayIdentity(false, nullptr, pp::core::BackendEnv::Custom, kStoreAll);
   EXPECT_TRUE(store_custom.relay_id.empty() && store_custom.certificate_b64.empty())
-      << "a store build's custom backend no longer inherits prod's relay id (#742)";
+      << "a store build's custom backend no longer inherits prod's relay id";
 }
 
 // A tester build offers and starts only on an environment it can use: compiled, and its relay id not the placeholder
 // (its operator set not made yet: that relay is refused, so account setup there fails with no way out). Store builds
-// ignore the relay ids here (release-compatibility RC022).
+// ignore the relay ids here.
 namespace {
 
 constexpr pp::core::CompiledOrigins kTesterStagingPendingDevSet{.staging = "https://staging.example.test",
@@ -381,7 +409,7 @@ TEST(DeploymentProfileUsableEnvTest, AFreshTesterBuildStartsOnTheFirstUsableEnvi
   EXPECT_EQ(pp::core::FallbackBackendIn(kTesterStagingSetDevPending), pp::core::BackendEnv::Staging);
   EXPECT_EQ(pp::core::FallbackBackendIn(kTesterBothPending), pp::core::BackendEnv::Custom)
       << "none usable: custom only";
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Custom, kTesterBothPending), "")
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Custom, kTesterBothPending), "")
       << "custom only: no compiled origin for the org's services";
   const auto none = pp::core::ResolveOrgRelayIdentity(false, nullptr, pp::core::BackendEnv::Custom, kTesterBothPending);
   EXPECT_TRUE(none.relay_id.empty() && none.certificate_b64.empty());
@@ -422,9 +450,9 @@ TEST(DeploymentProfileUsableEnvTest, ATesterBuildTakesNoOriginOrRelayOfAnEnviron
   // Whatever backend is passed — the latched one is always usable — none of these takes staging's pending relay.
   for (const pp::core::BackendEnv env : kAllEnvs) {
     if (env == pp::core::BackendEnv::Custom) {
-      continue; // a custom backend takes no compiled environment at all (#741, #742)
+      continue; // a custom backend takes no compiled environment at all
     }
-    EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, env, kTesterStagingPendingDevSet),
+    EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, env, kTesterStagingPendingDevSet),
               "https://dev.example.test")
         << pp::core::BackendEnvName(env);
     const auto identity = pp::core::ResolveOrgRelayIdentity(false, nullptr, env, kTesterStagingPendingDevSet);
@@ -439,10 +467,10 @@ TEST(DeploymentProfileUsableEnvTest, AStoreBuildIsUnchangedWithPendingRelayIds) 
     EXPECT_EQ(pp::core::ResolveLatchedBackend(env, kStoreAllPending), env);
   }
   EXPECT_EQ(pp::core::FallbackBackendIn(kStoreAllPending), pp::core::BackendEnv::Prod);
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Staging, kStoreAllPending),
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Staging, kStoreAllPending),
             "https://staging.example.test");
-  EXPECT_EQ(pp::core::ResolveBriefOrigin(false, nullptr, pp::core::BackendEnv::Custom, kStoreAllPending), "")
-      << "a custom backend has no origin of its own (#741)";
+  EXPECT_EQ(pp::core::ResolveBackendOrigin(false, nullptr, pp::core::BackendEnv::Custom, kStoreAllPending), "")
+      << "a custom backend has no origin of its own";
   EXPECT_EQ(pp::core::ResolveOrgRelayIdentity(false, nullptr, pp::core::BackendEnv::Staging, kStoreAllPending).relay_id,
             pp::core::kPendingRelayId)
       << "a store build's pending relay fails closed where it is used, as before";

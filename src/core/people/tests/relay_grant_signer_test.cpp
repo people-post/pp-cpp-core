@@ -12,8 +12,8 @@
 namespace pp::core {
 namespace {
 
-// Multi-relay MR005: a grant is the recipient's account signature over its sign bytes; the relay — and the sender
-// that keeps it — takes it only for the pair it names, within 30 days, under the recipient's own key.
+// A grant is the recipient's account signature over its sign bytes; the relay — and the sender that keeps it — takes it
+// only for the pair it names, within 30 days, under the recipient's own key.
 
 struct Account {
   MlDsaKeyPair keys;
@@ -116,8 +116,8 @@ TEST_F(RelayGrantSignerTest, AGrantRoundTripsItsWireForm) {
   EXPECT_FALSE(RelayGrantFromJson(broken)) << "an end before its start";
 }
 
-// SIGNED_FORMATS § 2.4, RC020-ORDER: a grant this app cannot read is "update needed", never a forgery; an unsigned
-// area is a forgery; a signed unknown entry is kept, a critical one is update needed once the signature verifies.
+// A grant this app cannot read is "update needed", never a forgery; an unsigned area is a forgery; a signed unknown
+// entry is kept, a critical one is update needed once the signature verifies.
 TEST_F(RelayGrantSignerTest, AGrantIsReceivedInTheReceiversOrder) {
   const RelayGrant grant = IssueRelayGrant(bob.id, alice.id, kNow, bob.Signer()).value();
   const Object json = RelayGrantToJson(grant);
@@ -157,7 +157,7 @@ TEST_F(RelayGrantSignerTest, AGrantIsReceivedInTheReceiversOrder) {
   }
 }
 
-// The account locker's `grants` hold grant v2 as received (SIGNED_FORMATS § 2.6): the area and signature go round.
+// The account locker's `grants` hold grant v2 as received: the area and signature go round.
 TEST_F(RelayGrantSignerTest, AGrantGoesThroughTheLockerAsItCame) {
   RelayGrant grant = IssueRelayGrant(bob.id, alice.id, kNow, bob.Signer()).value();
   grant.ext = pp::ExtArea::FromEntries({{.type = 0x0003, .value = {1, 2}}}).value();

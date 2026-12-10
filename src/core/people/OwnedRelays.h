@@ -13,9 +13,9 @@
 namespace pp::core {
 
 /**
- * The account card's `owned_relays` entry (pp-specs contracts/relay/CARD_ENTRIES.md § owned_relays; node-relay NR011):
- * the relays the account owns, its half of ownership. The relay's half is its certificate's `owner` entry
- * (lib/net/certificate/RelayOwnership.h); both must agree.
+ * The account card's `owned_relays` entry (pp-specs contracts/relay/CARD_ENTRIES.md § owned_relays): the relays the
+ * account owns, its half of ownership. The relay's half is its certificate's `owner` entry
+ * (core/net/certificate/RelayOwnership.h); both must agree.
  *
  *   value = u8 n ‖ n × 32 bytes relay id         1 ≤ n ≤ 8, distinct
  *

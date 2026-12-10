@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Guard the owner runners (docs/architecture/THREADING.md § Owner runners).
+# Guard the owner runners.
 #
 # Each component tree on an owner thread has one runner, its root: the only type in the tree that
 # posts, schedules or waits. Every other type in the tree is a passive component: it reports
@@ -39,12 +39,12 @@ FORBIDDEN = re.compile(
 UI_POST = re.compile(r"\bAppRuntime::PostUI\b")
 
 # path (relative to src/) -> (count, why)
-# None in this repo (pp-browser's broadcast transports are its own).
+# None in this repo (an app's broadcast transports are its own).
 EXCEPTIONS = {}
 
 fail = 0
 counts = {}
-# src/ and the capability folders, which mirror it (capabilities/<name>/src, CR022).
+# src/ and the capability folders, which mirror it (capabilities/<name>/src).
 SOURCE_ROOTS = [root / "src", *sorted((root / "capabilities").glob("*/src"))]
 for tree, (runner, ui_edge) in TREES.items():
     for src in SOURCE_ROOTS:

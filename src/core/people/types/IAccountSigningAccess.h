@@ -11,7 +11,7 @@ namespace pp::core {
 
 using AccountSignBytes = std::vector<uint8_t>;
 
-/** Unlocked account ML-DSA signing for durable local receipts (P002). */
+/** Unlocked account ML-DSA signing for durable local receipts. */
 class IAccountSigningAccess {
 public:
   virtual ~IAccountSigningAccess() = default;

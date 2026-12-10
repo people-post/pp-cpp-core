@@ -144,7 +144,7 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
       state->backoff_ms = 0;
       state->next_try_ms = 0;
     } else if (!result && IsPermanentRelayRefusal(result.error())) {
-      state->next_try_ms = MonoNow() + kRefusedRetryMs; // until one side is updated: once a day (T17)
+      state->next_try_ms = MonoNow() + kRefusedRetryMs; // until one side is updated: once a day
     } else {
       state->backoff_ms = state->backoff_ms == 0 ? kFirstRetryMs : std::min(state->backoff_ms * 2, kMaxRetryMs);
       state->next_try_ms = MonoNow() + state->backoff_ms;
@@ -169,7 +169,7 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
     return;
   }
   log().info << "registered on " << NormalizeRegistrationBackend(relay.origin);
-  KeepBriefLlmKey(*result);
+  KeepBackendLlmKey(*result);
   if (on_receipt_ && result->receipt) {
     on_receipt_(relay.origin, *result->receipt);
   }
@@ -178,24 +178,24 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
   }
 }
 
-void RelayRegistrationsWorkflow::KeepBriefLlmKey(const RegistrationResult& result) {
-  // Only the org's relay answers with one (HttpRegistrationClient::SetTakesBriefLlmKey, MR006): the key is the
+void RelayRegistrationsWorkflow::KeepBackendLlmKey(const RegistrationResult& result) {
+  // Only the org's relay answers with one (HttpRegistrationClient::SetTakesBackendLlmKey): the key is the
   // org's, wherever our preferred relay is.
   if (result.llm_token.empty()) {
     return;
   }
   if (auto kept = identity_.Modify([&result](LocalIdentity& identity) {
-        if (identity.brief_llm_api_key == result.llm_token &&
-            identity.brief_llm_token_expires_at == result.llm_token_expires_at) {
+        if (identity.backend_llm_api_key == result.llm_token &&
+            identity.backend_llm_token_expires_at == result.llm_token_expires_at) {
           return false;
         }
-        identity.brief_llm_api_key = result.llm_token;
-        identity.brief_llm_token_expires_at = result.llm_token_expires_at;
-        identity.brief_llm_guest_api_key.clear();
+        identity.backend_llm_api_key = result.llm_token;
+        identity.backend_llm_token_expires_at = result.llm_token_expires_at;
+        identity.backend_llm_guest_api_key.clear();
         return true;
       });
       !kept) {
-    log().warning << "Brief LLM key not kept: " << kept.error().message;
+    log().warning << "Backend LLM key not kept: " << kept.error().message;
   }
 }
 

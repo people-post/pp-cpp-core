@@ -15,15 +15,15 @@
 namespace pp::core {
 
 /**
- * Typed keys and signatures (docs/contracts/SIGNED_EXTENSIONS.md § Typed blobs): every key, signature, KEM ciphertext
- * and AEAD blob starts with its algorithm id (one byte, counted per kind, pp-cpp-crypto `crypto/AlgId.h`), then the
- * algorithm's bytes. JSON's base64 fields hold the typed blob; signed bytes hold `LenBytes(typed blob)`
- * (`SignedBytesWriter::Typed`). Identities (Account IDs, PeerIds, locker ids) hash the raw key, never the typed blob.
+ * Typed keys and signatures: every key, signature, KEM ciphertext and AEAD blob starts with its algorithm id (one byte,
+ * counted per kind, pp-cpp-crypto `crypto/AlgId.h`), then the algorithm's bytes. JSON's base64 fields hold the typed
+ * blob; signed bytes hold `LenBytes(typed blob)` (`SignedBytesWriter::Typed`). Identities (Account IDs, PeerIds, locker
+ * ids) hash the raw key, never the typed blob.
  *
  * This build writes ml-dsa-65 (signature kinds), ml-kem-768 (KEM kinds) and xchacha20-poly1305 (the AEAD blob).
  */
 
-/** How a typed blob read: the receiver's order splits these (SIGNED_EXTENSIONS § The receiver's order). */
+/** How a typed blob read: the receiver's order splits these (SignedReceive.h). */
 enum class TypedBlobStatus : uint8_t {
   Ok = 0,
   /** A nonzero id this build does not know for the blob's kind: update needed (`AppError::NewerFormat`). */

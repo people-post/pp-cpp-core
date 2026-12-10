@@ -1,7 +1,7 @@
-// The sealed link handshake (docs/contracts/LINK_DEVICE.md; multi-device M027): the offer and the reply, the receiver's
-// order for each, the 4-digit code, the text forms, and the frozen vectors in pp-specs' vectors/link_handshake_vectors.json (an
-// offer from fixed coins, its code, and committed replies the fixed key opens — encapsulation is randomized, so only
-// the replies differ between runs). PP_WRITE_LINK_HANDSHAKE_VECTORS=<path> writes a fresh file.
+// The sealed link handshake: the offer and the reply, the receiver's order for each, the 4-digit code, the text forms,
+// and the frozen vectors in pp-specs' vectors/link_handshake_vectors.json (an offer from fixed coins, its code, and
+// committed replies the fixed key opens — encapsulation is randomized, so only the replies differ between runs).
+// PP_WRITE_LINK_HANDSHAKE_VECTORS=<path> writes a fresh file.
 
 #include "core/crypto/LinkHandshake.h"
 
@@ -137,8 +137,8 @@ TEST(LinkHandshakeTest, AnExpiredBundleIsRefused) {
   EXPECT_TRUE(IsLinkError(wiped.error(), LinkError::Expired));
 }
 
-// The receiver's order (SIGNED_EXTENSIONS): a newer version, algorithm, critical entry or intent is "update needed",
-// never "not for this device" or a broken payload.
+// The receiver's order: a newer version, algorithm, critical entry or intent is "update needed", never "not for this
+// device" or a broken payload.
 TEST(LinkHandshakeTest, ANewerOfferOrReplyNeedsAnUpdate) {
   const LinkOfferKeys keys = KeysFromCoins(0x45);
   ByteVector offer = OfferOf(keys);

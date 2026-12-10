@@ -48,7 +48,7 @@ public:
   static void OnDesktopRestored();
 
   /**
-   * P011 — stay connected in the background (opt-in): entering the background then keeps the
+   * Stay connected in the background (opt-in): entering the background then keeps the
    * app's work running (it still reads not attentive, so alerts notify). Listeners are told on a
    * change (the Android foreground service follows it).
    */
@@ -60,7 +60,7 @@ public:
    * A live session is on (a call ringing or in progress). In the background the app's work keeps
    * running meanwhile, so the session goes on: a hang-up, a network move, a ring answered from the
    * phone's own call screen. When it ends there, the work runs kLiveSessionEndGraceMs more (its last
-   * signaling goes out), then pauses again (push only, P010). Any thread.
+   * signaling goes out), then pauses again (push only). Any thread.
    */
   static void SetLiveSessionOn(bool on);
   static bool LiveSessionOn();
@@ -68,7 +68,7 @@ public:
 
   /**
    * A push woke the app: in the background its work runs for `window` (a newer wake extends it),
-   * long enough to fetch the inbox and ring (P010). Any thread.
+   * long enough to fetch the inbox and ring. Any thread.
    */
   static void OpenWakeWindow(std::chrono::milliseconds window);
 
@@ -77,12 +77,12 @@ public:
   static void OnDidEnterBackground();
   /**
    * Back from the background: the state and IsVisible() change at once; the foreground listeners (and the attentive
-   * notice) run on the next UI turn, never inside the platform's lifecycle callback (#816).
+   * notice) run on the next UI turn, never inside the platform's lifecycle callback.
    */
   static void OnDidEnterForeground();
   static void OnLowMemory();
 
-  /** Called synchronously, inside the platform's lifecycle callback: only quick work that takes no mesh lock (#816). */
+  /** Called synchronously, inside the platform's lifecycle callback: only quick work that takes no mesh lock. */
   static ListenerId AddBackgroundListener(std::function<void()> listener);
   /** Called on the UI thread on the turn after a return from the background (OnDidEnterForeground). */
   static ListenerId AddForegroundListener(std::function<void()> listener);
