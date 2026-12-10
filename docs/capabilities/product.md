@@ -10,6 +10,18 @@ The headless part of the product's base that both apps use identically (capabili
 
 **Not here** (the desktop app's, in [`src/foundation/`](https://github.com/people-post/pp-browser/blob/main/src/foundation/README.md)): its config (`AppConfig`, `Config`, `ConfigJson`), preferences and session, its text catalogs, its name and slug (`ProductBranding.h`), and the platform hooks only the app uses (assets, credentials, the GUI platform). pp-node's config is its own (`apps/node/src/app/node/NodeConfig.h`), read from the same file keys with the same rules.
 
+**The mesh section** (`MeshConfig`, `mesh` in the file): besides the role, the seeds and the services' settings, it
+carries the host's limits, `mesh.limits` (pp-cpp-mesh-types `MeshLimits`, since v4.0.0): overrides of the role's preset
+in pp-cpp-mesh, each key optional and written only when set. Counts are plain numbers — `max_links`,
+`max_pending_inbound`, `per_source`, `max_sources`, `per_association`, `opens`; durations carry their unit —
+`min_rekey_interval_ms`, `turn_budget_us`, `active_heartbeat_ms`, `standby_heartbeat_ms`, `active_silence_failover_ms`,
+`active_silence_lost_ms`, `reconnect_window_ms`, `migrate_timeout_ms`. The link table and the timers are positive; an
+Amp budget (`per_source`, `max_sources`, `per_association`, `opens`), `min_rekey_interval_ms` and `turn_budget_us` may be
+0 (off). A key absent, `null`, not an integer, negative or out of range is not read (the preset's stays).
+`mesh.capacity` keeps `reservations`, `bridges` and `group_calls`. The link table's size was `mesh.capacity.links`
+before v4.0.0: a file that still has it is read into `mesh.limits.max_links` when that is not set, with a warning on
+the `Config` logger naming the new key, and it is never written back.
+
 **Paths:** everything in [`product/`](../../src/core/product/), included as `"core/product/…"` (`"core/product/DeploymentProfile.h"`). Its tests carry the CTest label `capability:product`; the platform ones run headless now, as pp-node's build does.
 
 **Below it:** the base.

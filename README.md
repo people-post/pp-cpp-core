@@ -4,7 +4,9 @@ The capabilities every people-post app builds on (pp-browser projects/capability
 [CR027](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md#cr027--layered-repos-each-born-on-demand-instead-of-one-capabilities-repo)):
 a capability lives in the lowest repo all its users already pin, and these five are pinned by every app. The node
 services left in v3.0.0 for pp-node's library, with the Amp and mesh pins (pp-dude capability-repos CR031 step 5):
-core is the person's world with no mesh host and no Amp.
+core is the person's world with no mesh host and no Amp. v4.0.0 carries the host's limits in the mesh config
+(`mesh.limits`, pp-cpp-mesh-types v2.0.0; pp-dude capability-repos CR031 step 9): `mesh.capacity.links` left for
+`mesh.limits.max_links` ([product](docs/capabilities/product.md)).
 
 | Capability | What | Used by |
 |------------|------|---------|
