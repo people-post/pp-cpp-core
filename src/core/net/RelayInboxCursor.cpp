@@ -26,7 +26,7 @@ std::optional<Object> ReadCursorFile(const std::string& profile_data_dir) {
   if (!in) {
     return std::nullopt;
   }
-  // An oversized file reads as unparseable (PB-063).
+  // An oversized file reads as unparseable.
   const auto text = ReadBounded(in, kMaxProfileJsonFileBytes);
   return text ? TryParseObject(*text) : std::nullopt;
 }

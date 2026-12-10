@@ -101,7 +101,7 @@ Roe<ProfileIconCacheMeta> LoadProfileIconCacheMeta(const std::string& profile_di
   if (!in) {
     return Error("Failed to read profile icon cache metadata");
   }
-  // An oversized file reads as unparseable (PB-063).
+  // An oversized file reads as unparseable.
   const auto text = ReadBounded(in, kMaxProfileJsonFileBytes);
   const auto root = text ? TryParseObject(*text) : std::nullopt;
   if (!root) {

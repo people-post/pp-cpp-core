@@ -282,7 +282,7 @@ OurRelaysList OurRelaysStore::LoadOrSeed(const std::string& org_relay, const Rel
   if (!profile_data_dir_.empty()) {
     std::ifstream in(ListPath(profile_data_dir_));
     if (in) {
-      // An oversized file reads as unparseable (PB-063).
+      // An oversized file reads as unparseable.
       const auto text = ReadBounded(in, kMaxProfileJsonFileBytes);
       if (auto kept = text ? OurRelaysFromJson(*text) : std::nullopt) {
         list_ = std::move(*kept);
