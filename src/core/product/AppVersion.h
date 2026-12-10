@@ -2,20 +2,21 @@
 
 namespace pp::core {
 
-// The build's version, from pp_core_product (CMake PP_RELEASE_VERSION / PP_VERSION). No
+// The build's version, from pp_core_product (PP_BUILD_RELEASE_VERSION / PP_BUILD_VERSION, from CMake's
+// PP_RELEASE_VERSION / PP_VERSION). No
 // fallback: a target that reads the version without linking it would ship a made-up one.
-#if !defined(PP_RELEASE_VERSION) || !defined(PP_VERSION)
+#if !defined(PP_BUILD_RELEASE_VERSION) || !defined(PP_BUILD_VERSION)
 #error "AppVersion.h needs the build's version: link pp_core_product"
 #endif
 
 /** Full release string (may include -rc / -beta); used for About and User-Agent. */
 inline constexpr const char* AppVersionString() {
-  return PP_RELEASE_VERSION;
+  return PP_BUILD_RELEASE_VERSION;
 }
 
 /** Numeric project version without prerelease suffix (CMake `PP_VERSION`). */
 inline constexpr const char* AppVersionCoreString() {
-  return PP_VERSION;
+  return PP_BUILD_VERSION;
 }
 
 /**

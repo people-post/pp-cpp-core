@@ -36,9 +36,10 @@ pp_core_add_foundation_library(pp_core_product
     BuildInfo.cpp
     "${PP_BUILD_INFO_GENERATED}")
 add_dependencies(pp_core_product pp_build_info_generate)
+# PP_BUILD_*: not PP_VERSION, which Windows' wincrypt.h defines.
 target_compile_definitions(pp_core_product PUBLIC
-  "PP_RELEASE_VERSION=\"${PP_RELEASE_VERSION}\""
-  "PP_VERSION=\"${PP_VERSION}\"")
+  "PP_BUILD_RELEASE_VERSION=\"${PP_RELEASE_VERSION}\""
+  "PP_BUILD_VERSION=\"${PP_VERSION}\"")
 
 # The app this build is for: its assets and its relays' certificates are its own (the app that builds this folder names
 # its root). Default: the configure's top source dir.
