@@ -2,8 +2,7 @@
 
 #include "mesh/types/AddressDisclosure.h"
 #include "mesh/types/MeshConfigTypes.h"
-
-#include "mesh/types/MeshConfigTypes.h"
+#include "mesh/types/MeshLimits.h"
 
 #include <string>
 #include <vector>
@@ -83,8 +82,16 @@ struct MeshConfig {
   mesh::MeshDhtConfig dht;
   mesh::MeshPricingConfig pricing;
   mesh::MediaRelayBudgetConfig media_relay_budget;
-  /** What this node takes on when it serves others (`mesh.capacity`; 0 = the default). */
+  /**
+   * What this node takes on in the services it offers others (`mesh.capacity`: reservations, bridges, group calls;
+   * 0 = the default). The link table's size is `limits.max_links` (v4.0; the old `mesh.capacity.links` is read into it).
+   */
   mesh::MeshCapacityConfig capacity;
+  /**
+   * Overrides of the host's limits (`mesh.limits`, pp-cpp-mesh-types MeshLimits): the link table, Amp's budgets, the io
+   * lane's turn budget and the live paths' timers. Each one set replaces the role preset's; unset keeps it.
+   */
+  mesh::MeshLimits limits;
   mesh::MediaRelayVideoConfig media_relay_video;
 };
 

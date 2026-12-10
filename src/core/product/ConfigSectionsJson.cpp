@@ -1,5 +1,6 @@
 #include "core/product/ConfigSectionsJson.h"
 
+#include "common/Logger.h"
 #include "common/ValueJson.h"
 
 #include <algorithm>
@@ -110,7 +111,6 @@ Object MeshCapacityToObject(const mesh::MeshCapacityConfig& capacity) {
     }
   };
   Object object;
-  set_count(object, "links", capacity.links);
   set_count(object, "reservations", capacity.reservations);
   set_count(object, "bridges", capacity.bridges);
   set_count(object, "group_calls", capacity.group_calls);
@@ -127,10 +127,124 @@ void MeshCapacityFromObject(const Object& object, mesh::MeshCapacityConfig& capa
       out = static_cast<size_t>(*value);
     }
   };
-  read_count("links", capacity.links);
   read_count("reservations", capacity.reservations);
   read_count("bridges", capacity.bridges);
   read_count("group_calls", capacity.group_calls);
+}
+
+// `mesh.limits` (pp-cpp-mesh-types MeshLimits): overrides of the host's role preset, each key optional. Counts are plain
+// numbers, durations carry their unit (`_ms`, the turn budget `_us`); only the keys set are written.
+
+/** What a limit may be: a positive number, or zero too where 0 means "off" (an Amp budget, the turn budget). */
+enum class LimitRange { Positive, NonNegative };
+
+/** `key` as a limit in [0 or 1, max], or nothing: absent, null, not an integer, negative or out of range keeps it unset. */
+std::optional<int64_t> ReadLimit(const Object& object, const char* key, LimitRange range, int64_t max) {
+  if (!object.contains(key) || object.isNull(key)) {
+    return std::nullopt;
+  }
+  const auto value = ReadI64(object, key);
+  const int64_t min = range == LimitRange::Positive ? 1 : 0;
+  if (!value || *value < min || *value > max) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+template <typename Count>
+void ReadLimitCount(const Object& object, const char* key, LimitRange range, std::optional<Count>& out) {
+  const auto max = static_cast<int64_t>(std::min<uint64_t>(std::numeric_limits<Count>::max(),
+                                                           static_cast<uint64_t>(std::numeric_limits<int64_t>::max())));
+  if (auto value = ReadLimit(object, key, range, max)) {
+    out = static_cast<Count>(*value);
+  }
+}
+
+template <typename Duration>
+void ReadLimitDuration(const Object& object, const char* key, LimitRange range, std::optional<Duration>& out) {
+  if (auto value = ReadLimit(object, key, range, std::numeric_limits<int64_t>::max())) {
+    out = Duration(*value);
+  }
+}
+
+template <typename Count>
+void WriteLimitCount(Object& object, const char* key, const std::optional<Count>& value) {
+  if (value) {
+    object.set(key, static_cast<int64_t>(*value));
+  }
+}
+
+template <typename Duration>
+void WriteLimitDuration(Object& object, const char* key, const std::optional<Duration>& value) {
+  if (value) {
+    object.set(key, static_cast<int64_t>(value->count()));
+  }
+}
+
+Object MeshLimitsToObject(const mesh::MeshLimits& limits) {
+  Object object;
+  WriteLimitCount(object, "max_links", limits.max_links);
+  WriteLimitCount(object, "max_pending_inbound", limits.max_pending_inbound);
+  WriteLimitCount(object, "per_source", limits.per_source);
+  WriteLimitCount(object, "max_sources", limits.max_sources);
+  WriteLimitCount(object, "per_association", limits.per_association);
+  WriteLimitCount(object, "opens", limits.opens);
+  WriteLimitDuration(object, "min_rekey_interval_ms", limits.min_rekey_interval);
+  WriteLimitDuration(object, "turn_budget_us", limits.turn_budget);
+  WriteLimitDuration(object, "active_heartbeat_ms", limits.active_heartbeat);
+  WriteLimitDuration(object, "standby_heartbeat_ms", limits.standby_heartbeat);
+  WriteLimitDuration(object, "active_silence_failover_ms", limits.active_silence_failover);
+  WriteLimitDuration(object, "active_silence_lost_ms", limits.active_silence_lost);
+  WriteLimitDuration(object, "reconnect_window_ms", limits.reconnect_window);
+  WriteLimitDuration(object, "migrate_timeout_ms", limits.migrate_timeout);
+  return object;
+}
+
+/**
+ * Each key read replaces that limit; one absent, null or out of range leaves it as it was. The link table and the
+ * timers are positive; an Amp budget, the rekey interval and the turn budget may be 0 (off).
+ */
+void MeshLimitsFromObject(const Object& object, mesh::MeshLimits& limits) {
+  ReadLimitCount(object, "max_links", LimitRange::Positive, limits.max_links);
+  ReadLimitCount(object, "max_pending_inbound", LimitRange::Positive, limits.max_pending_inbound);
+  ReadLimitCount(object, "per_source", LimitRange::NonNegative, limits.per_source);
+  ReadLimitCount(object, "max_sources", LimitRange::NonNegative, limits.max_sources);
+  ReadLimitCount(object, "per_association", LimitRange::NonNegative, limits.per_association);
+  ReadLimitCount(object, "opens", LimitRange::NonNegative, limits.opens);
+  ReadLimitDuration(object, "min_rekey_interval_ms", LimitRange::NonNegative, limits.min_rekey_interval);
+  ReadLimitDuration(object, "turn_budget_us", LimitRange::NonNegative, limits.turn_budget);
+  ReadLimitDuration(object, "active_heartbeat_ms", LimitRange::Positive, limits.active_heartbeat);
+  ReadLimitDuration(object, "standby_heartbeat_ms", LimitRange::Positive, limits.standby_heartbeat);
+  ReadLimitDuration(object, "active_silence_failover_ms", LimitRange::Positive, limits.active_silence_failover);
+  ReadLimitDuration(object, "active_silence_lost_ms", LimitRange::Positive, limits.active_silence_lost);
+  ReadLimitDuration(object, "reconnect_window_ms", LimitRange::Positive, limits.reconnect_window);
+  ReadLimitDuration(object, "migrate_timeout_ms", LimitRange::Positive, limits.migrate_timeout);
+}
+
+bool AnyLimitSet(const mesh::MeshLimits& limits) {
+  return limits.max_links || limits.max_pending_inbound || limits.per_source || limits.max_sources ||
+         limits.per_association || limits.opens || limits.min_rekey_interval || limits.turn_budget ||
+         limits.active_heartbeat || limits.standby_heartbeat || limits.active_silence_failover ||
+         limits.active_silence_lost || limits.reconnect_window || limits.migrate_timeout;
+}
+
+/**
+ * The link table's size before v4.0 (`mesh.capacity.links`, pp-cpp-mesh-types v1): read into `limits.max_links` when
+ * that is not set, with a warning naming the new key, and never written back. Read for deployed configs only.
+ */
+void LegacyCapacityLinksFromObject(const Object& capacity, mesh::MeshLimits& limits) {
+  if (!capacity.contains("links") || capacity.isNull("links")) {
+    return;
+  }
+  const auto links = ReadLimit(capacity, "links", LimitRange::Positive, std::numeric_limits<int64_t>::max());
+  auto log = logging::getLogger("Config");
+  if (limits.max_links) {
+    log.warning << "mesh.capacity.links is no longer read: mesh.limits.max_links is set; remove the old key";
+  } else if (links) {
+    limits.max_links = static_cast<size_t>(*links);
+    log.warning << "mesh.capacity.links is deprecated: read as mesh.limits.max_links (" << *links
+                << "); write that key instead";
+  }
 }
 
 void MediaRelayBudgetFromObject(const Object& object, mesh::MediaRelayBudgetConfig& budget) {
@@ -309,6 +423,9 @@ Object MeshConfigToObject(const MeshConfig& config) {
   object.set("pricing", MeshPricingToObject(config.pricing));
   object.set("media_relay_budget", MediaRelayBudgetToObject(config.media_relay_budget));
   object.set("capacity", MeshCapacityToObject(config.capacity));
+  if (AnyLimitSet(config.limits)) {
+    object.set("limits", MeshLimitsToObject(config.limits));
+  }
   object.set("media_relay_video", MediaRelayVideoToObject(config.media_relay_video));
   return object;
 }
@@ -377,8 +494,12 @@ void MeshConfigFromObject(const Object& object, MeshConfig& config) {
   if (const Object* media_relay_budget = object.getObject("media_relay_budget")) {
     MediaRelayBudgetFromObject(*media_relay_budget, config.media_relay_budget);
   }
+  if (const Object* limits = object.getObject("limits")) {
+    MeshLimitsFromObject(*limits, config.limits);
+  }
   if (const Object* capacity = object.getObject("capacity")) {
     MeshCapacityFromObject(*capacity, config.capacity);
+    LegacyCapacityLinksFromObject(*capacity, config.limits);
   }
   if (const Object* media_relay_video = object.getObject("media_relay_video")) {
     MediaRelayVideoFromObject(*media_relay_video, config.media_relay_video);
