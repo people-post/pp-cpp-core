@@ -254,7 +254,7 @@ TEST_F(ProfileRegistryTest, ALabelResolvesAmongTheRunningBackendsProfilesOnly) {
   }
 }
 
-// PB-041: a profile id names a directory under profiles/ and nothing else.
+// A profile id names a directory under profiles/ and nothing else.
 TEST_F(ProfileRegistryTest, NothingReadFromProfilesJsonReachesOutsideTheProfilesDirectory) {
   EXPECT_TRUE(pp::core::ProfileRegistry::IsValidProfileId("default"));
   EXPECT_TRUE(pp::core::ProfileRegistry::IsValidProfileId("node-2.test_B"));

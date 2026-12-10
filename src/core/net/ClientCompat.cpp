@@ -493,7 +493,7 @@ Roe<ClientCompatCacheEntry> LoadClientCompatCache(const std::string& profile_dat
   if (!in) {
     return Error("client_compat cache missing");
   }
-  // An oversized file reads as unparseable (PB-063).
+  // An oversized file reads as unparseable.
   const auto text = ReadBounded(in, kMaxProfileJsonFileBytes);
   const auto root = text ? TryParseObject(*text) : std::nullopt;
   if (!root) {

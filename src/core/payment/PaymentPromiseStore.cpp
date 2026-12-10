@@ -65,7 +65,7 @@ Roe<void> PaymentPromiseStore::LoadUnlocked() {
   if (!in) {
     return Error("Failed to open payment_promises.json");
   }
-  // An oversized file reads as unparseable (PB-063).
+  // An oversized file reads as unparseable.
   const auto text = ReadBounded(in, kMaxProfileJsonFileBytes);
   const auto root = text ? TryParseObject(*text) : std::nullopt;
   if (!root) {
