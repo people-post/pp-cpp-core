@@ -49,9 +49,11 @@ endif()
 set(PACKAGE_MANAGER vendored CACHE STRING "Dependency manager for qdrvm libs" FORCE)
 
 # --- zlib (curl / FreeType reuse) ---
+# A zlib the build already has (another vendored library's, or the consumer's find_package(ZLIB)) is reused, so the
+# order libraries are added in does not matter; that zlib carries its own include directories.
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
-pp_core_add_vendored(zlib)
-if(TARGET zlib)
+if(NOT TARGET ZLIB::ZLIB AND NOT TARGET zlibstatic AND NOT TARGET zlib)
+  pp_core_add_vendored(zlib)
   target_include_directories(zlib PUBLIC
     "$<BUILD_INTERFACE:${PP_CORE_THIRD_PARTY_DIR}/zlib>"
     "$<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/third_party/zlib>")
