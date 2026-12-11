@@ -255,6 +255,18 @@ jobs:
           done
 
 
+      # HTTP alone (cmake/PpCoreHttp.cmake): pp_core_http with nothing else of pp-cpp-core, and nothing fetched.
+      - name: HTTP alone
+        shell: bash
+        run: |
+          cmake -S cmake/consumers/http -B build-http -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON
+          cmake --build build-http --config Release -j "$(cmake -P cmake/HostCores.cmake)"
+          ctest --test-dir build-http -C Release --output-on-failure --no-tests=error
+          if [ -d build-http/_deps ]; then
+            echo "::error::HTTP alone fetched: $(ls build-http/_deps)"
+            exit 1
+          fi
+
       - name: ccache stats (post-build)
         if: always()
         shell: bash

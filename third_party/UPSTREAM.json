@@ -23,5 +23,15 @@
     "source": "https://github.com/google/googletest/archive/refs/tags/v1.14.0.tar.gz",
     "tag": "v1.14.0",
     "import": "pp-browser scripts/vendor/libp2p_vendor_import.sh"
+  },
+  "cpp-httplib": {
+    "path": "third_party/cpp-httplib",
+    "version": "0.32.0",
+    "license": "MIT (third_party/cpp-httplib/LICENSE)",
+    "repository": "https://github.com/yhirose/cpp-httplib.git",
+    "tag": "v0.32.0",
+    "commit": "c0adbb4b20f09cfca6fbf8468c91505df74894a4",
+    "local_changes": "pp's fork: split into source files and runtime config structs (third_party/cpp-httplib/README.md); its own CMakeLists.txt",
+    "import": "by hand, from People Post's existing fork"
   }
 }

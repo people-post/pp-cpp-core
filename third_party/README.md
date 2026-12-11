@@ -15,6 +15,7 @@ repo's own folder, wherever an app fetched it), googletest from
 | `curl/` | [curl/curl](https://github.com/curl/curl) `curl-8_11_1` | 8.11.1 | curl | HTTP: net's backend client, the directory publish |
 | `zlib/` | [qdrvm/zlib](https://github.com/qdrvm/zlib) `v1.3.0-p1` | 1.3.0-p1 | Zlib | curl, diagnostics archives |
 | `googletest/` | [google/googletest](https://github.com/google/googletest) `v1.14.0` | 1.14.0 | BSD-3-Clause | Unit tests (`PP_BROWSER_BUILD_TESTS`) |
+| `cpp-httplib/` | [yhirose/cpp-httplib](https://github.com/yhirose/cpp-httplib) `v0.32.0`, pp's fork ([README](cpp-httplib/README.md)) | 0.32.0 | MIT | `pp_core_http` (`pp::http`): HTTP server, client and WebSockets; alone through `cmake/PpCoreHttp.cmake` |
 
 Imported by [`scripts/vendor/vendor_import.sh`](../scripts/vendor/vendor_import.sh) (curl) and
 [`libp2p_vendor_import.sh`](../scripts/vendor/libp2p_vendor_import.sh) (zlib, googletest), which came from pp-browser
