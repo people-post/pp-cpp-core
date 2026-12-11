@@ -20,3 +20,7 @@ enable_testing()
 add_executable(http_alone_test http_alone_test.cpp)
 target_link_libraries(http_alone_test PRIVATE pp::http)
 add_test(NAME http_alone_test COMMAND http_alone_test)
+
+add_executable(http_server_limits_test http_server_limits_test.cpp)
+target_link_libraries(http_server_limits_test PRIVATE pp::http)
+add_test(NAME http_server_limits_test COMMAND http_server_limits_test)

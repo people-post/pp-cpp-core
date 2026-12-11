@@ -45,6 +45,11 @@ struct Timeouts {
   time_t expect_100_timeout_msec = 1000;
   size_t wait_early_server_response_threshold = 1024 * 1024;
   time_t wait_early_server_response_timeout_msec = 50;
+  // Server: the most time one request may take to arrive, from its first byte until its request line, headers and
+  // (read before the handler) body are in; past it the request is answered 408 and the connection closed. A slow
+  // client can then hold a worker only this long, however it paces its bytes. 0: no deadline (only the per-read
+  // timeouts above).
+  time_t server_request_msec = 0;
   time_t websocket_read_sec = 300;
   time_t websocket_close_sec = 5;
   time_t websocket_ping_interval_sec = 30;
@@ -61,6 +66,9 @@ struct Limits {
   size_t range_max_count = 1024;
   size_t keep_alive_max_count = 100;
   size_t websocket_max_payload = 16777216;
+  // Server: the most bytes one request may take, request line, headers and body together (each also within its own
+  // limit above). Headers over it are answered 431, a body over it 413, and the connection is closed. 0: no limit.
+  size_t request_max = 0;
 };
 
 struct IoBuffers {
@@ -80,6 +88,9 @@ struct ThreadPoolConfig {
                      : static_cast<size_t>(0));
   size_t max_count = 0; // 0 => count * 4 at use site
   int idle_timeout_sec = 3;
+  // A new connection while every worker (up to effective_max_count()) is busy is closed at once instead of waiting
+  // in the queue. A worker serves one connection at a time, keep-alive included.
+  bool refuse_when_busy = false;
 
   size_t effective_max_count() const {
     return max_count != 0 ? max_count : count * 4;

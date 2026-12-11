@@ -14,4 +14,11 @@ Post. Built as `pp_core_http` (`pp::http`, [CMakeLists.txt](CMakeLists.txt)); ad
    (`httplib::Server server(ServerConfig{...})`). The feature gates (`CPPHTTPLIB_OPENSSL_SUPPORT`,
    `CPPHTTPLIB_ZLIB_SUPPORT`) stay compile-time, set by the target's options (`PP_CORE_HTTP_TLS`, `PP_CORE_HTTP_ZLIB`).
 
-The API is the fork's, not upstream's. Taking a newer upstream means re-applying these two changes by hand.
+3. **Server limits**, each off by default: `Timeouts::server_request_msec` (a deadline for one request to arrive,
+   from its first byte; past it, 408 and the connection closes), `Limits::request_max` (a byte budget for the request
+   line, headers and body together; 431 for headers over it, 413 for a body, and the connection closes) and
+   `ThreadPoolConfig::refuse_when_busy` (a new connection while every worker is busy is closed at once instead of
+   queued). They live in `Stream` (`set_request_limits`, `end_request_limits`; a WebSocket lifts them after its
+   upgrade), `ThreadPool` and `Server::process_request`.
+
+The API is the fork's, not upstream's. Taking a newer upstream means re-applying these changes by hand.

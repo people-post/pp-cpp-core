@@ -836,8 +836,27 @@ public:
 
   Error get_error() const { return error_; }
 
+  // Server: the limits on reading one request (Timeouts::server_request_msec, Limits::request_max), counted from now;
+  // 0 turns one off. end_request_limits() lifts both (a WebSocket after its upgrade).
+  void set_request_limits(time_t deadline_msec, size_t max_bytes);
+  void end_request_limits();
+  size_t request_bytes_read() const { return request_read_; }
+  bool request_deadline_passed() const;
+
 protected:
+  // The read timeout (sec, usec) clamped to what the request deadline leaves; false once it has passed.
+  bool request_read_timeout(time_t &sec, time_t &usec) const;
+  // `size` clamped to the request's byte budget; false, with error_ set, once it is spent.
+  bool request_budget(size_t &size);
+  void request_consumed(ssize_t n) {
+    if (n > 0) { request_read_ += static_cast<size_t>(n); }
+  }
+
   Error error_ = Error::Success;
+  time_t request_deadline_msec_ = 0;
+  std::chrono::steady_clock::time_point request_start_{};
+  size_t request_max_ = 0;
+  size_t request_read_ = 0;
 };
 
 class TaskQueue {
@@ -854,7 +873,7 @@ public:
 class ThreadPool final : public TaskQueue {
 public:
   explicit ThreadPool(size_t n, size_t max_n = 0, size_t mqr = 0,
-                      int idle_timeout_sec = 3);
+                      int idle_timeout_sec = 3, bool refuse_when_busy = false);
   ThreadPool(const ThreadPool &) = delete;
   ~ThreadPool() override = default;
 
@@ -869,6 +888,7 @@ private:
   size_t base_thread_count_;
   size_t max_thread_count_;
   size_t max_queued_requests_;
+  bool refuse_when_busy_ = false;
   int idle_timeout_sec_;
   size_t idle_thread_count_;
 
