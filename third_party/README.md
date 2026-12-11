@@ -7,20 +7,16 @@ capabilities build is committed here, never fetched at configure time, and every
 these copies from here; its own (pp-browser: SQLite, Opus, the QR libraries) stay in its own `third_party/`.
 
 Built via `add_subdirectory` from [`cmake/PpCoreDependencies.cmake`](../cmake/PpCoreDependencies.cmake) (from this
-repo's own folder, wherever an app fetched it), googletest from
-[`cmake/PpBrowserTesting.cmake`](../cmake/PpBrowserTesting.cmake).
+repo's own folder, wherever an app fetched it). zlib and googletest are pp-cpp-third-party's, pinned in
+[`cmake/PpPins.cmake`](../cmake/PpPins.cmake) (pp-specs cpp-source-layout CS020).
 
 | Directory | Upstream | Version | License | Used by |
 |-----------|----------|---------|---------|---------|
 | `curl/` | [curl/curl](https://github.com/curl/curl) `curl-8_11_1` | 8.11.1 | curl | HTTP: net's backend client, the directory publish |
-| `zlib/` | [qdrvm/zlib](https://github.com/qdrvm/zlib) `v1.3.0-p1` | 1.3.0-p1 | Zlib | curl, diagnostics archives |
-| `googletest/` | [google/googletest](https://github.com/google/googletest) `v1.14.0` | 1.14.0 | BSD-3-Clause | Unit tests (`PP_BROWSER_BUILD_TESTS`) |
 | `cpp-httplib/` | [yhirose/cpp-httplib](https://github.com/yhirose/cpp-httplib) `v0.32.0`, pp's fork ([README](cpp-httplib/README.md)) | 0.32.0 | MIT | `pp_core_http` (`pp::http`): HTTP server, client and WebSockets; alone through `cmake/PpCoreHttp.cmake` |
 
-Imported by [`scripts/vendor/vendor_import.sh`](../scripts/vendor/vendor_import.sh) (curl) and
-[`libp2p_vendor_import.sh`](../scripts/vendor/libp2p_vendor_import.sh) (zlib, googletest), which came from pp-browser
-with them. The scripts refresh an entry's upstream fields in the manifest and keep the rest; bump its `version` with
-the tag.
+curl is imported by [`scripts/vendor/vendor_import.sh`](../scripts/vendor/vendor_import.sh), which refreshes its
+upstream fields in the manifest and keeps the rest; bump its `version` with the tag.
 
 ## From the pinned libraries
 

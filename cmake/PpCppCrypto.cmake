@@ -2,7 +2,7 @@
 # PP_CPP_CRYPTO_GIT_TAG, a release tag on that repo's main line), a local checkout (PP_CPP_CRYPTO_SOURCE_DIR) or a
 # sibling (PP_SIBLINGS_DIR). Never a checkout it was not told about.
 
-set(PP_CRYPTO_BUILD_TESTS OFF CACHE BOOL "Build pp-cpp-crypto tests" FORCE)
+# Its tests are its own: off inside this build since v2.1.0 (they default to its top level).
 
 pp_pin_make_available(pp-cpp-crypto)
 

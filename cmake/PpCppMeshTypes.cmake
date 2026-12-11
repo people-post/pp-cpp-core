@@ -9,7 +9,7 @@ if(TARGET pp_mesh_types)
   return()
 endif()
 
-set(PP_MESH_TYPES_BUILD_TESTS OFF CACHE BOOL "Build pp-cpp-mesh-types tests" FORCE)
+# Its tests are its own: off inside this build since v2.2.0 (they default to its top level).
 set(PP_MESH_TYPES_WARNINGS_AS_ERRORS ${PP_WARNINGS_AS_ERRORS})
 
 pp_pin_make_available(pp-cpp-mesh-types)

@@ -27,7 +27,8 @@ apps). The order (what each module builds on) is [`cmake/PpCapabilitiesRoot.cmak
 
 An app pins a release tag (`pp_pin(pp-cpp-core TAG vX.Y.Z)` in its pin list), adds this repo's `cmake/` to its module
 path and includes `PpCapabilitiesRoot`. It names its root `PP_APP_ROOT` (its assets, relay certificates and commit,
-which `product` reads). The app's pin list owns every library's version.
+which `product` reads). The app's pin list owns every library's version. What the app's root sets for its whole build
+(build type, MSVC runtime and definitions) and what this repository reads are in [docs/BUILD.md](docs/BUILD.md).
 
 Core names no app. At startup, before it reads a path, opens the log or installs the crash handler, the app sets the
 names core writes for it (`SetProductIdentity`, [`core/base/ProductIdentity.h`](src/core/base/ProductIdentity.h)): its
@@ -55,8 +56,9 @@ ctest --test-dir build -j
 ```
 
 Headless, on Linux, macOS and Windows (CI builds and tests all three); `-DPP_CAPABILITIES=<names>` builds fewer. The
-phones build these through an app. It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-mesh-types and pp-specs
-([`cmake/PpPins.cmake`](cmake/PpPins.cmake)) and vendors curl, zlib and googletest ([`third_party/`](third_party/README.md)).
+phones build these through an app. It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-mesh-types, pp-cpp-third-party (zlib,
+googletest) and pp-specs ([`cmake/PpPins.cmake`](cmake/PpPins.cmake)) and vendors curl and cpp-httplib
+([`third_party/`](third_party/README.md)).
 
 ## History
 
