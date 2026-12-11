@@ -104,6 +104,10 @@ struct ServerConfig {
   int listen_backlog = 5;
   bool tcp_nodelay = false;
   bool ipv6_v6only = false;
+  // SO_REUSEPORT on the listener (where the system has it): another process may then bind the same port and the
+  // kernel splits the connections between them. Off: the listener sets SO_REUSEADDR (a restart can bind at once while
+  // old connections wait out TIME_WAIT) and, on Windows, SO_EXCLUSIVEADDRUSE (no other socket may take the port).
+  bool reuse_port = false;
 };
 
 struct ClientConfig {
