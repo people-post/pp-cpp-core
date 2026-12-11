@@ -39,9 +39,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 pp_finalize_compiler_cache()
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
-endif()
+# The build type is the root's: this module sets none (pp-specs cpp-source-layout CS018).
 
 # What each capability builds on: the capability order. check_capability_edges.py holds this table to its own
 # (ALLOWED), so the two cannot drift.
@@ -79,7 +77,17 @@ include(PpCppCommon)
 include(PpCppCrypto)
 include(PpCppMeshTypes)
 
-option(PP_BUILD_TESTS "Build the capabilities' unit and in-process tests" ON)
+# The capabilities' unit and in-process tests: PP_CORE_BUILD_TESTS, on by default in a top-level build (this repo's,
+# or an app's that includes this module), off inside another project's (CS014). PP_BUILD_TESTS, its former name, is
+# read for one release. The folders test PP_BUILD_TESTS, set here from it.
+if(DEFINED PP_BUILD_TESTS AND NOT DEFINED PP_CORE_BUILD_TESTS)
+  message(DEPRECATION "PP_BUILD_TESTS is now PP_CORE_BUILD_TESTS")
+  set(_pp_core_tests_default ${PP_BUILD_TESTS})
+else()
+  set(_pp_core_tests_default ${PROJECT_IS_TOP_LEVEL})
+endif()
+option(PP_CORE_BUILD_TESTS "Build the capabilities' unit and in-process tests" ${_pp_core_tests_default})
+set(PP_BUILD_TESTS ${PP_CORE_BUILD_TESTS})
 include(PpCoreDependencies)
 set(PP_CAPABILITIES_BUILT ${_pp_built})
 foreach(_pp_module IN LISTS PP_CAPABILITIES_APP_MODULES)
@@ -106,7 +114,7 @@ foreach(_pp_cap IN LISTS _pp_order)
   if(_pp_cap IN_LIST _pp_built)
     foreach(_pp_mod IN LISTS _pp_modules_${_pp_cap})
       set(_pp_dir "${PP_CORE_ROOT}/src/core/${_pp_mod}")
-      add_subdirectory("${_pp_dir}" "${CMAKE_BINARY_DIR}/core/${_pp_mod}")
+      add_subdirectory("${_pp_dir}" "${CMAKE_CURRENT_BINARY_DIR}/core/${_pp_mod}")
       list(APPEND _pp_module_srcs "${_pp_dir}")
     endforeach()
     list(APPEND _pp_folders ${_pp_cap})

@@ -6,17 +6,11 @@ function(pp_core_enable_googletest)
     return()
   endif()
 
-  set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-  set(gmock_force_shared_crt ON CACHE BOOL "" FORCE)
-  set(BUILD_GMOCK ON CACHE BOOL "" FORCE)
-  set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-  set(gtest_build_tests OFF CACHE BOOL "" FORCE)
-  set(gtest_build_samples OFF CACHE BOOL "" FORCE)
-
-  add_subdirectory(
-    "${PP_CORE_ROOT}/third_party/googletest"
-    "${CMAKE_BINARY_DIR}/third_party/googletest"
-    EXCLUDE_FROM_ALL)
+  # pp-cpp-third-party's googletest (pp-specs cpp-source-layout CS020), at its pin (cmake/PpPins.cmake).
+  pp_pin_make_available(pp-cpp-third-party)
+  if(NOT TARGET GTest::gtest)
+    message(FATAL_ERROR "pp-cpp-core: no googletest (GTest::gtest) after adding pp-cpp-third-party")
+  endif()
 endfunction()
 
 # The one way a test folder comes in (cpp-source-layout CS008): added only with the tests on, so a configure with them

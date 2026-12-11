@@ -28,12 +28,19 @@ if(CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
   message(FATAL_ERROR "pp-cpp-core builds on its own on the desktop systems: build ${CMAKE_SYSTEM_NAME} through an app")
 endif()
 
-if(MSVC)
-  # As an app's root: the default (/MD) CRT for every library, no windows.h min/max macros, Windows 7+, and
-  # UTF-8 sources (without /utf-8, MSVC on a non-English Windows reads them in the local code page: C4819).
-  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" CACHE STRING "MSVC runtime library" FORCE)
-  add_compile_definitions(NOMINMAX _WIN32_WINNT=0x0601)
-  add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>")
+# As the top-level project (this repo's own build), the settings an app's root makes for its whole build
+# (docs/BUILD.md): a Release build by default; on MSVC the default (/MD) CRT, no windows.h min/max macros, Windows 7+,
+# and UTF-8 sources (without /utf-8, MSVC on a non-English Windows reads them in the local code page: C4819). Inside
+# another project they are that project's (pp-specs cpp-source-layout CS018).
+if(PROJECT_IS_TOP_LEVEL)
+  if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+  endif()
+  if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    add_compile_definitions(NOMINMAX _WIN32_WINNT=0x0601)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>")
+  endif()
 endif()
 
 # Headless by default: nothing here draws (an app's GUI, and media's devices, are the app's). OFF configures what an

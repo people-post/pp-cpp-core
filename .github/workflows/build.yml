@@ -300,10 +300,10 @@ jobs:
         run: |
           # name and arguments; the libraries are fetched once, into one folder all modes share.
           modes=(
-            "headless, tests:-DPP_BUILD_TESTS=ON"
-            "headless, no tests (a node's release):-DPP_BUILD_TESTS=OFF"
-            "an app's, tests:-DPP_HEADLESS=OFF -DPP_BUILD_TESTS=ON"
-            "an app's, no tests (its release and phones):-DPP_HEADLESS=OFF -DPP_BUILD_TESTS=OFF"
+            "headless, tests:-DPP_CORE_BUILD_TESTS=ON"
+            "headless, no tests (a node's release):-DPP_CORE_BUILD_TESTS=OFF"
+            "an app's, tests:-DPP_HEADLESS=OFF -DPP_CORE_BUILD_TESTS=ON"
+            "an app's, no tests (its release and phones):-DPP_HEADLESS=OFF -DPP_CORE_BUILD_TESTS=OFF"
             "one capability (people):-DPP_CAPABILITIES=people"
           )
           failed=0
@@ -322,8 +322,30 @@ jobs:
           done
           exit "$failed"
 
+  # A project outside pp that adds this repository's root after its own googletest and zlib (docs/BUILD.md; pp-specs
+  # cpp-source-layout CS013, CS019): core keeps them, builds none of its tests, and its base targets build.
+  consumer:
+    needs: changes
+    if: needs.changes.outputs.build_os != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config python3
+      - name: Configure and build the consumer
+        run: |
+          cmake -S cmake/consumers/basic -B build-consumer -G Ninja
+          cmake --build build-consumer -j "$(cmake -P cmake/HostCores.cmake)"
+          if [ -d build-consumer/_deps/pp_cpp_third_party-src ]; then
+            echo "::error::core fetched pp-cpp-third-party although the consumer had googletest and zlib"
+            exit 1
+          fi
+
   required:
-    needs: [lint, changes, build, configure-modes]
+    needs: [lint, changes, build, configure-modes, consumer]
     if: always()
     runs-on: ubuntu-24.04
     steps:

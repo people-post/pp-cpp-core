@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Populate third_party/ from upstream git tags: curl (zlib and googletest: libp2p_vendor_import.sh). Safe to re-run
+# Populate third_party/ from upstream git tags: curl (zlib and googletest are pp-cpp-third-party's). Safe to re-run
 # when bumping versions.
 set -euo pipefail
 

@@ -8,22 +8,6 @@
     "commit": "75a2079d5c28debb2eaa848ca9430f1fe0d7844c",
     "import": "pp-browser scripts/vendor/vendor_import.sh"
   },
-  "zlib": {
-    "path": "third_party/zlib",
-    "version": "1.3.0-p1",
-    "license": "Zlib",
-    "source": "https://github.com/qdrvm/zlib/archive/refs/tags/v1.3.0-p1.tar.gz",
-    "tag": "v1.3.0-p1",
-    "import": "pp-browser scripts/vendor/libp2p_vendor_import.sh"
-  },
-  "googletest": {
-    "path": "third_party/googletest",
-    "version": "1.14.0",
-    "license": "BSD-3-Clause",
-    "source": "https://github.com/google/googletest/archive/refs/tags/v1.14.0.tar.gz",
-    "tag": "v1.14.0",
-    "import": "pp-browser scripts/vendor/libp2p_vendor_import.sh"
-  },
   "cpp-httplib": {
     "path": "third_party/cpp-httplib",
     "version": "0.32.0",

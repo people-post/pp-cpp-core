@@ -6,9 +6,7 @@ if(TARGET pp_common)
   return()
 endif()
 
-# Shared lib tests are owned by that repo; do not build them here.
-set(PP_COMMON_BUILD_TESTS OFF CACHE BOOL "Build pp-cpp-common tests" FORCE)
-
+# Its tests are its own: off inside this build since v1.10.0 (they default to its top level).
 pp_pin_make_available(pp-cpp-common)
 
 if(NOT TARGET pp_common)
