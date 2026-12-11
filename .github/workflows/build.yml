@@ -36,6 +36,8 @@ jobs:
         run: ./scripts/check/check_platform_ifdefs.sh
       - name: Shareable channels (what Send diagnostics reads)
         run: ./scripts/check/check_shareable_channels.sh
+      - name: PpFetchPin is pp-cpp-common's (at the pin)
+        run: ./scripts/check/check_common_cmake_copies.sh
       - name: No private relay deployment detail (public repository)
         run: |
           ./scripts/check/check_private_infra.sh --self-test
