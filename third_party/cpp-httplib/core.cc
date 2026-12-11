@@ -5054,6 +5054,52 @@ Result::get_request_header_value_count(const std::string &key) const {
 }
 
 // Stream implementation
+// Request limits (server side)
+void Stream::set_request_limits(time_t deadline_msec, size_t max_bytes) {
+  request_deadline_msec_ = deadline_msec > 0 ? deadline_msec : 0;
+  request_start_ = std::chrono::steady_clock::now();
+  request_max_ = max_bytes;
+  request_read_ = 0;
+}
+
+void Stream::end_request_limits() {
+  request_deadline_msec_ = 0;
+  request_max_ = 0;
+}
+
+bool Stream::request_deadline_passed() const {
+  if (request_deadline_msec_ <= 0) { return false; }
+  using namespace std::chrono;
+  return duration_cast<milliseconds>(steady_clock::now() - request_start_)
+             .count() >= request_deadline_msec_;
+}
+
+bool Stream::request_read_timeout(time_t &sec, time_t &usec) const {
+  if (request_deadline_msec_ <= 0) { return true; }
+  using namespace std::chrono;
+  const auto spent = static_cast<time_t>(
+      duration_cast<milliseconds>(steady_clock::now() - request_start_)
+          .count());
+  if (spent >= request_deadline_msec_) { return false; }
+  const auto left_msec = request_deadline_msec_ - spent;
+  const auto timeout_msec = sec * 1000 + usec / 1000;
+  if (left_msec < timeout_msec) {
+    sec = left_msec / 1000;
+    usec = (left_msec % 1000) * 1000;
+  }
+  return true;
+}
+
+bool Stream::request_budget(size_t &size) {
+  if (request_max_ == 0) { return true; }
+  if (request_read_ >= request_max_) {
+    error_ = Error::ExceedMaxPayloadSize;
+    return false;
+  }
+  size = (std::min)(size, request_max_ - request_read_);
+  return true;
+}
+
 ssize_t Stream::write(const char *ptr) {
   return write(ptr, strlen(ptr));
 }
@@ -5137,8 +5183,10 @@ ssize_t detail::BodyReader::read(char *buf, size_t len) {
 }
 
 // ThreadPool implementation
-ThreadPool::ThreadPool(size_t n, size_t max_n, size_t mqr, int idle_timeout_sec)
+ThreadPool::ThreadPool(size_t n, size_t max_n, size_t mqr, int idle_timeout_sec,
+                       bool refuse_when_busy)
     : base_thread_count_(n), max_queued_requests_(mqr),
+      refuse_when_busy_(refuse_when_busy),
       idle_timeout_sec_(idle_timeout_sec), idle_thread_count_(0),
       shutdown_(false) {
 #ifndef CPPHTTPLIB_NO_EXCEPTIONS
@@ -5159,6 +5207,11 @@ bool ThreadPool::enqueue(std::function<void()> fn) {
     std::unique_lock<std::mutex> lock(mutex_);
     if (shutdown_) { return false; }
     if (max_queued_requests_ > 0 && jobs_.size() >= max_queued_requests_) {
+      return false;
+    }
+    // Every worker busy (each queued job will take one of the idle ones), and no room for another: refuse.
+    if (refuse_when_busy_ && jobs_.size() >= idle_thread_count_ &&
+        threads_.size() + dynamic_threads_.size() >= max_thread_count_) {
       return false;
     }
     jobs_.push_back(std::move(fn));
@@ -5310,14 +5363,16 @@ bool SocketStream::is_readable() const {
 }
 
 bool SocketStream::wait_readable() const {
-  if (max_timeout_msec_ <= 0) {
-    return select_read(sock_, read_timeout_sec_, read_timeout_usec_) > 0;
+  time_t read_timeout_sec = read_timeout_sec_;
+  time_t read_timeout_usec = read_timeout_usec_;
+  if (max_timeout_msec_ > 0) {
+    calc_actual_timeout(max_timeout_msec_, duration(), read_timeout_sec_,
+                        read_timeout_usec_, read_timeout_sec,
+                        read_timeout_usec);
   }
-
-  time_t read_timeout_sec;
-  time_t read_timeout_usec;
-  calc_actual_timeout(max_timeout_msec_, duration(), read_timeout_sec_,
-                      read_timeout_usec_, read_timeout_sec, read_timeout_usec);
+  if (!request_read_timeout(read_timeout_sec, read_timeout_usec)) {
+    return false;
+  }
 
   return select_read(sock_, read_timeout_sec, read_timeout_usec) > 0;
 }
@@ -5328,6 +5383,13 @@ bool SocketStream::wait_writable() const {
 }
 
 ssize_t SocketStream::read(char *ptr, size_t size) {
+  if (!request_budget(size)) { return -1; }
+  auto n = read_raw(ptr, size);
+  request_consumed(n);
+  return n;
+}
+
+ssize_t SocketStream::read_raw(char *ptr, size_t size) {
 #ifdef _WIN32
   size =
       (std::min)(size, static_cast<size_t>((std::numeric_limits<int>::max)()));
@@ -5619,8 +5681,9 @@ bool check_and_write_headers(Stream &strm, Headers &headers,
 Server::Server(const ServerConfig &config)
     : new_task_queue([count = config.pool.count,
                       max_count = config.pool.effective_max_count(),
-                      idle = config.pool.idle_timeout_sec] {
-        return new ThreadPool(count, max_count, 0, idle);
+                      idle = config.pool.idle_timeout_sec,
+                      refuse = config.pool.refuse_when_busy] {
+        return new ThreadPool(count, max_count, 0, idle, refuse);
       }),
       keep_alive_max_count_(config.limits.keep_alive_max_count),
       keep_alive_timeout_sec_(config.timeouts.keep_alive_sec),
@@ -6853,6 +6916,9 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
                         bool *websocket_upgraded) {
   std::array<char, 2048> buf{};
 
+  // This request's deadline and byte budget, from its first byte (0: off).
+  strm.set_request_limits(timeouts_.server_request_msec, limits_.request_max);
+
   detail::stream_line_reader line_reader(strm, buf.data(), buf.size());
 
   // Connection has been closed on client
@@ -6878,9 +6944,32 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
 
   // Request headers
   if (!detail::read_headers(strm, req.headers, limits_)) {
+    // Over the request's byte budget or past its deadline: answered, and the connection closed.
+    if (strm.get_error() == Error::ExceedMaxPayloadSize) {
+      res.status = StatusCode::RequestHeaderFieldsTooLarge_431;
+      connection_closed = true;
+      return write_response(strm, true, req, res);
+    }
+    if (strm.request_deadline_passed()) {
+      res.status = StatusCode::RequestTimeout_408;
+      connection_closed = true;
+      return write_response(strm, true, req, res);
+    }
     res.status = StatusCode::BadRequest_400;
     output_error_log(Error::InvalidHeaders, &req);
     return write_response(strm, close_connection, req, res);
+  }
+
+  // A body that would take the request over its byte budget: refused before it is read.
+  if (limits_.request_max > 0 && req.has_header("Content-Length")) {
+    const auto len = req.get_header_value_u64("Content-Length");
+    const auto used = strm.request_bytes_read();
+    if (used >= limits_.request_max || len > limits_.request_max - used) {
+      res.status = StatusCode::PayloadTooLarge_413;
+      connection_closed = true;
+      output_error_log(Error::ExceedMaxPayloadSize, &req);
+      return write_response(strm, true, req, res);
+    }
   }
 
   // Check if the request URI doesn't exceed the limit
@@ -7013,7 +7102,8 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
         if (websocket_upgraded) { *websocket_upgraded = true; }
 
         {
-          // Use WebSocket-specific read timeout instead of HTTP timeout
+          // The request is in: its limits end, and WebSocket's read timeout replaces the HTTP one.
+          strm.end_request_limits();
           strm.set_read_timeout(timeouts_.websocket_read_sec, 0);
           WebsocketConfig ws_config;
           ws_config.timeouts = timeouts_;
@@ -7106,6 +7196,17 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
 
     return write_response_with_content(strm, close_connection, req, res);
   } else {
+    // The body went over the request's byte budget or past its deadline: answered, and the connection closed.
+    if (strm.get_error() == Error::ExceedMaxPayloadSize && limits_.request_max > 0) {
+      res.status = StatusCode::PayloadTooLarge_413;
+      connection_closed = true;
+      return write_response(strm, true, req, res);
+    }
+    if (strm.request_deadline_passed()) {
+      res.status = StatusCode::RequestTimeout_408;
+      connection_closed = true;
+      return write_response(strm, true, req, res);
+    }
     if (res.status == -1) { res.status = StatusCode::NotFound_404; }
 
     return write_response(strm, close_connection, req, res);

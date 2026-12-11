@@ -31,7 +31,7 @@
     "repository": "https://github.com/yhirose/cpp-httplib.git",
     "tag": "v0.32.0",
     "commit": "c0adbb4b20f09cfca6fbf8468c91505df74894a4",
-    "local_changes": "pp's fork: split into source files and runtime config structs (third_party/cpp-httplib/README.md); its own CMakeLists.txt",
+    "local_changes": "pp's fork: split into source files, runtime config structs, and opt-in server limits (third_party/cpp-httplib/README.md); its own CMakeLists.txt",
     "import": "by hand, from People Post's existing fork"
   }
 }

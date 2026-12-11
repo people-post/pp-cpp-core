@@ -512,6 +512,8 @@ public:
   void set_read_timeout(time_t sec, time_t usec = 0) override;
 
 private:
+  ssize_t read_raw(char *ptr, size_t size);
+
   socket_t sock_;
   time_t read_timeout_sec_;
   time_t read_timeout_usec_;
@@ -550,6 +552,7 @@ public:
   void set_read_timeout(time_t sec, time_t usec = 0) override;
 
 private:
+  ssize_t read_raw(char *ptr, size_t size);
   socket_t sock_;
   tls::session_t session_;
   time_t read_timeout_sec_;

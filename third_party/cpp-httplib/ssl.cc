@@ -535,14 +535,16 @@ bool SSLSocketStream::is_readable() const {
 }
 
 bool SSLSocketStream::wait_readable() const {
-  if (max_timeout_msec_ <= 0) {
-    return select_read(sock_, read_timeout_sec_, read_timeout_usec_) > 0;
+  time_t read_timeout_sec = read_timeout_sec_;
+  time_t read_timeout_usec = read_timeout_usec_;
+  if (max_timeout_msec_ > 0) {
+    calc_actual_timeout(max_timeout_msec_, duration(), read_timeout_sec_,
+                        read_timeout_usec_, read_timeout_sec,
+                        read_timeout_usec);
   }
-
-  time_t read_timeout_sec;
-  time_t read_timeout_usec;
-  calc_actual_timeout(max_timeout_msec_, duration(), read_timeout_sec_,
-                      read_timeout_usec_, read_timeout_sec, read_timeout_usec);
+  if (!request_read_timeout(read_timeout_sec, read_timeout_usec)) {
+    return false;
+  }
 
   return select_read(sock_, read_timeout_sec, read_timeout_usec) > 0;
 }
@@ -553,6 +555,13 @@ bool SSLSocketStream::wait_writable() const {
 }
 
 ssize_t SSLSocketStream::read(char *ptr, size_t size) {
+  if (!request_budget(size)) { return -1; }
+  auto n = read_raw(ptr, size);
+  request_consumed(n);
+  return n;
+}
+
+ssize_t SSLSocketStream::read_raw(char *ptr, size_t size) {
   if (tls::pending(session_) > 0) {
     tls::TlsError err;
     auto ret = tls::read(session_, ptr, size, err);
