@@ -889,6 +889,8 @@ private:
   size_t max_thread_count_;
   size_t max_queued_requests_;
   bool refuse_when_busy_ = false;
+  // Base workers that have not yet reached their first wait: free, not busy (refuse_when_busy_).
+  size_t starting_thread_count_ = 0;
   int idle_timeout_sec_;
   size_t idle_thread_count_;
 
@@ -913,6 +915,8 @@ using ErrorLogger = std::function<void(const Error &, const Request *)>;
 using SocketOptions = std::function<void(socket_t sock)>;
 
 void default_socket_options(socket_t sock);
+// default_socket_options plus SO_REUSEPORT (ServerConfig::reuse_port).
+void reuse_port_socket_options(socket_t sock);
 
 const char *status_message(int status);
 

@@ -4328,13 +4328,19 @@ bool perform_websocket_handshake(Stream &strm, const std::string &host,
  */
 
 void default_socket_options(socket_t sock) {
-  detail::set_socket_opt(sock, SOL_SOCKET,
-#ifdef SO_REUSEPORT
-                         SO_REUSEPORT,
+#ifdef _WIN32
+  // On Windows SO_REUSEADDR would let another socket take the port; exclusive use instead.
+  detail::set_socket_opt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
 #else
-                         SO_REUSEADDR,
+  detail::set_socket_opt(sock, SOL_SOCKET, SO_REUSEADDR, 1);
 #endif
-                         1);
+}
+
+void reuse_port_socket_options(socket_t sock) {
+  default_socket_options(sock);
+#ifdef SO_REUSEPORT
+  detail::set_socket_opt(sock, SOL_SOCKET, SO_REUSEPORT, 1);
+#endif
 }
 
 std::string get_bearer_token_auth(const Request &req) {
@@ -5196,6 +5202,7 @@ ThreadPool::ThreadPool(size_t n, size_t max_n, size_t mqr, int idle_timeout_sec,
   }
 #endif
   max_thread_count_ = max_n == 0 ? n : max_n;
+  starting_thread_count_ = base_thread_count_;
   threads_.reserve(base_thread_count_);
   for (size_t i = 0; i < base_thread_count_; i++) {
     threads_.emplace_back(std::thread([this]() { worker(false); }));
@@ -5210,7 +5217,8 @@ bool ThreadPool::enqueue(std::function<void()> fn) {
       return false;
     }
     // Every worker busy (each queued job will take one of the idle ones), and no room for another: refuse.
-    if (refuse_when_busy_ && jobs_.size() >= idle_thread_count_ &&
+    if (refuse_when_busy_ &&
+        jobs_.size() >= idle_thread_count_ + starting_thread_count_ &&
         threads_.size() + dynamic_threads_.size() >= max_thread_count_) {
       return false;
     }
@@ -5275,10 +5283,15 @@ void ThreadPool::cleanup_finished_threads() {
 }
 
 void ThreadPool::worker(bool is_dynamic) {
+  auto starting = !is_dynamic;
   for (;;) {
     std::function<void()> fn;
     {
       std::unique_lock<std::mutex> lock(mutex_);
+      if (starting) {
+        starting_thread_count_--;
+        starting = false;
+      }
       idle_thread_count_++;
 
       if (is_dynamic) {
@@ -5700,6 +5713,7 @@ Server::Server(const ServerConfig &config)
       tcp_nodelay_(config.tcp_nodelay),
       ipv6_v6only_(config.ipv6_v6only),
       listen_backlog_(config.listen_backlog) {
+  if (config.reuse_port) { socket_options_ = reuse_port_socket_options; }
 #ifndef _WIN32
   signal(SIGPIPE, SIG_IGN);
 #endif
