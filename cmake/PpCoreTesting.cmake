@@ -6,8 +6,11 @@ function(pp_core_enable_googletest)
     return()
   endif()
 
-  # pp-cpp-third-party's googletest (pp-specs cpp-source-layout CS020), at its pin (cmake/PpPins.cmake).
-  pp_pin_make_available(pp-cpp-third-party)
+  # pp-cpp-third-party's googletest (pp-specs cpp-source-layout CS020), at its pin (cmake/PpPins.cmake): that module
+  # alone.
+  pp_pin_make_available(pp-cpp-third-party FILES_ONLY)
+  pp_pin_source_dir(pp-cpp-third-party _pp_core_third_party)
+  include("${_pp_core_third_party}/cmake/PpThirdPartyGoogletest.cmake")
   if(NOT TARGET GTest::gtest)
     message(FATAL_ERROR "pp-cpp-core: no googletest (GTest::gtest) after adding pp-cpp-third-party")
   endif()

@@ -9,5 +9,5 @@ include(PpFetchPin)
 pp_pin(pp-cpp-common      TAG v1.10.0)      # the runtime, JSON, logging, public addresses
 pp_pin(pp-cpp-crypto      TAG v2.1.0)       # sodium, ML-KEM / ML-DSA, BoringSSL (namespace pp::crypto)
 pp_pin(pp-cpp-mesh-types  TAG v2.2.0)       # the mesh's vocabulary (no sockets): rows, multiaddrs, hop records, limits
-pp_pin(pp-cpp-third-party TAG v1.0.0)       # zlib (curl off it; diagnostics archives), googletest (tests)
+pp_pin(pp-cpp-third-party TAG v1.1.0)       # zlib (curl off it; diagnostics archives), googletest (tests): modules
 pp_pin(pp-specs           TAG v1.3.0)       # tests (both): the shared contracts' frozen vectors (cmake/PpSpecs.cmake)

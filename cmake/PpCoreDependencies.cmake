@@ -35,8 +35,11 @@ endfunction()
 
 # zlib is pp-cpp-third-party's (pp-specs cpp-source-layout CS020), unless the build already has one (another vendored
 # library's, or the consumer's find_package(ZLIB)): the order libraries are added in does not matter.
+# Only that library's module (pp-cpp-third-party v1.1.0+): no googletest or SQLite comes with it.
 if(NOT TARGET ZLIB::ZLIB AND NOT TARGET zlibstatic AND NOT TARGET zlib)
-  pp_pin_make_available(pp-cpp-third-party)
+  pp_pin_make_available(pp-cpp-third-party FILES_ONLY)
+  pp_pin_source_dir(pp-cpp-third-party _pp_core_third_party)
+  include("${_pp_core_third_party}/cmake/PpThirdPartyZlib.cmake")
 endif()
 if(NOT TARGET ZLIB::ZLIB)
   if(TARGET zlibstatic)
