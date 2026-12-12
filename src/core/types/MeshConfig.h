@@ -116,6 +116,9 @@ inline MeshRole MeshRoleOf(const MeshConfig& effective) {
 /**
  * Seed multiaddrs to dial / warm: the directory's mesh nodes first, then the config's seeds (a normalized config
  * — the app fills its defaults), deduped by PeerId.
+ *
+ * Deprecated: the mesh owns its bootstrap since pp-cpp-mesh v13.9.0 (EffectiveSeeds, QueryPeerKeys; pp-specs
+ * mesh-node-boundary MB001). Kept until its last user has moved; removed in the next major release after that.
  */
 std::vector<std::string> EffectiveBootstrapPeers(const MeshConfig& config,
                                                  const std::vector<mesh::MeshDirectoryNode>& directory_nodes = {});

@@ -1516,6 +1516,30 @@ bool process_client_socket(
   return callback(strm);
 }
 
+// Close a server connection without losing its last reply. A close with unread input pending makes the system reset
+// the connection, and on Windows the reset discards the reply still queued for the client (a 408 or 431 sent to a client
+// still sending). So when input is pending: stop sending (the client sees the reply, then end of stream), read and drop
+// what keeps arriving for a short while, then close.
+void lingering_close_socket(socket_t sock) {
+  if (select_read(sock, 0, 0) > 0) {
+#ifdef _WIN32
+    shutdown(sock, SD_SEND);
+#else
+    shutdown(sock, SHUT_WR);
+#endif
+    using namespace std::chrono;
+    const auto until = steady_clock::now() + milliseconds(200);
+    char buf[4096];
+    while (steady_clock::now() < until) {
+      const auto left = duration_cast<microseconds>(until - steady_clock::now()).count();
+      if (left <= 0 || select_read(sock, 0, static_cast<time_t>(left)) <= 0) { break; }
+      if (read_socket(sock, buf, sizeof(buf), 0) <= 0) { break; }
+    }
+  }
+  shutdown_socket(sock);
+  close_socket(sock);
+}
+
 int shutdown_socket(socket_t sock) {
 #ifdef _WIN32
   return shutdown(sock, SD_BOTH);
@@ -7249,8 +7273,7 @@ bool Server::process_and_close_socket(socket_t sock) {
                                nullptr, &websocket_upgraded);
       });
 
-  detail::shutdown_socket(sock);
-  detail::close_socket(sock);
+  detail::lingering_close_socket(sock);
   return ret;
 }
 
