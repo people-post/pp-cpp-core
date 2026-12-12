@@ -18,6 +18,12 @@ repo's own folder, wherever an app fetched it). zlib and googletest are pp-cpp-t
 curl is imported by [`scripts/vendor/vendor_import.sh`](../scripts/vendor/vendor_import.sh), which refreshes its
 upstream fields in the manifest and keeps the rest; bump its `version` with the tag.
 
+Local curl CMake patch: CA `none` / `auto` sentinels clear both normal variables and cache entries before generating
+`curl_config.h`. Core passes scoped normal variables (CMP0126 NEW); clearing only the cache otherwise embeds a
+literal `none` certificate path, breaking iOS HTTPS before its system-trust callback. Preserve this patch on import.
+`PpCoreDependencies.cmake` rejects these sentinel strings in the generated CA paths at configure time. Certificate
+and hostname verification are unchanged.
+
 ## From the pinned libraries
 
 BoringSSL, libsodium, ML-KEM and ML-DSA come from pp-cpp-crypto; the mesh's vocabulary from pp-cpp-mesh-types
