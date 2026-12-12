@@ -55,6 +55,7 @@ TEST(ConfigSectionsJsonTest, LimitsRoundTripEveryKey) {
   config.limits.per_association = 200;
   config.limits.opens = 0; // an Amp budget off
   config.limits.min_rekey_interval = milliseconds(5000);
+  config.limits.unanswered_send_window = milliseconds(12000);
   config.limits.turn_budget = microseconds(2500);
   config.limits.active_heartbeat = milliseconds(400);
   config.limits.standby_heartbeat = milliseconds(8000);
@@ -69,6 +70,7 @@ TEST(ConfigSectionsJsonTest, LimitsRoundTripEveryKey) {
   EXPECT_EQ(limits->getIf<int64_t>("max_links"), 20000);
   EXPECT_EQ(limits->getIf<int64_t>("opens"), 0);
   EXPECT_EQ(limits->getIf<int64_t>("min_rekey_interval_ms"), 5000);
+  EXPECT_EQ(limits->getIf<int64_t>("unanswered_send_window_ms"), 12000);
   EXPECT_EQ(limits->getIf<int64_t>("turn_budget_us"), 2500);
   EXPECT_EQ(limits->getIf<int64_t>("migrate_timeout_ms"), 4000);
 
@@ -80,6 +82,7 @@ TEST(ConfigSectionsJsonTest, LimitsRoundTripEveryKey) {
   EXPECT_EQ(parsed.limits.per_association, 200u);
   EXPECT_EQ(parsed.limits.opens, 0u);
   EXPECT_EQ(parsed.limits.min_rekey_interval, milliseconds(5000));
+  EXPECT_EQ(parsed.limits.unanswered_send_window, milliseconds(12000));
   EXPECT_EQ(parsed.limits.turn_budget, microseconds(2500));
   EXPECT_EQ(parsed.limits.active_heartbeat, milliseconds(400));
   EXPECT_EQ(parsed.limits.standby_heartbeat, milliseconds(8000));
