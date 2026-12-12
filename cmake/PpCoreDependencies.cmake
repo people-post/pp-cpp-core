@@ -20,18 +20,6 @@ endfunction()
 # curl is required for headless too (a node publishes to the mesh directory).
 pp_core_require_vendored(curl)
 
-# BoringSSL comes from pp-cpp-crypto (the link AEAD's engine); curl's FindOpenSSL takes these aliases.
-function(pp_core_alias_boringssl)
-  if(NOT TARGET crypto OR NOT TARGET ssl OR NOT PP_CRYPTO_BORINGSSL_INCLUDE_DIR)
-    message(FATAL_ERROR "pp-cpp-crypto did not define BoringSSL (targets crypto / ssl); include PpCppCrypto first")
-  endif()
-  if(NOT TARGET OpenSSL::Crypto)
-    add_library(OpenSSL::Crypto ALIAS crypto)
-  endif()
-  if(NOT TARGET OpenSSL::SSL)
-    add_library(OpenSSL::SSL ALIAS ssl)
-  endif()
-endfunction()
 
 # zlib is pp-cpp-third-party's (pp-specs cpp-source-layout CS020), unless the build already has one (another vendored
 # library's, or the consumer's find_package(ZLIB)): the order libraries are added in does not matter.
@@ -52,7 +40,11 @@ if(NOT TARGET ZLIB::ZLIB)
 endif()
 
 # --- BoringSSL (pp-cpp-crypto's; curl's TLS on Linux, Android and iOS; Windows uses Schannel, macOS SecureTransport) ---
-pp_core_alias_boringssl()
+# curl takes it by its own targets (ssl, crypto) through cmake/modules/FindOpenSSL.cmake, which only curl's folder sees;
+# no OpenSSL:: name is defined here (pp-specs cpp-source-layout CS015).
+if(NOT TARGET crypto OR NOT TARGET ssl OR NOT PP_CRYPTO_BORINGSSL_INCLUDE_DIR)
+  message(FATAL_ERROR "pp-cpp-crypto did not define BoringSSL (targets crypto / ssl); include PpCppCrypto first")
+endif()
 
 # libcurl (headless node + GUI: LLM / org backend HTTP). In a function: its settings are plain variables that reach only
 # curl's folder (CMP0077 / CMP0126: its option() and set(CACHE) honour them), never the consumer's scope or cache (CS018).

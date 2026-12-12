@@ -6,7 +6,8 @@
     "repository": "https://github.com/curl/curl.git",
     "tag": "curl-8_11_1",
     "commit": "75a2079d5c28debb2eaa848ca9430f1fe0d7844c",
-    "import": "pp-browser scripts/vendor/vendor_import.sh"
+    "import": "pp-browser scripts/vendor/vendor_import.sh",
+    "local_changes": "CMakeLists.txt: links ${OPENSSL_LIBRARIES} (pp-cpp-crypto's BoringSSL targets ssl and crypto, from cmake/modules/FindOpenSSL.cmake) instead of OpenSSL::SSL / OpenSSL::Crypto, so no OpenSSL:: name is claimed"
   },
   "cpp-httplib": {
     "path": "third_party/cpp-httplib",

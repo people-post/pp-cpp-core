@@ -22,6 +22,9 @@ FetchContent_MakeAvailable(googletest zlib)
 get_target_property(_consumer_gtest_dir gtest SOURCE_DIR)
 get_target_property(_consumer_zlib_dir zlibstatic SOURCE_DIR)
 
+# The consumer's own OpenSSL, when the machine has one: it keeps the OpenSSL:: names (core's curl uses BoringSSL).
+find_package(OpenSSL QUIET)
+
 get_filename_component(_default_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 set(PP_CPP_CORE_DIR "${_default_dir}" CACHE PATH "The pp-cpp-core checkout to add")
 add_subdirectory("${PP_CPP_CORE_DIR}" pp-cpp-core)
@@ -36,6 +39,16 @@ endif()
 get_target_property(_zlib_dir zlibstatic SOURCE_DIR)
 if(NOT _zlib_dir STREQUAL _consumer_zlib_dir)
   message(FATAL_ERROR "pp-cpp-core replaced the consumer's zlib")
+endif()
+
+if(OpenSSL_FOUND)
+  get_target_property(_ssl_location OpenSSL::SSL IMPORTED_LOCATION)
+  if(NOT _ssl_location)
+    message(FATAL_ERROR "OpenSSL::SSL is not the consumer's OpenSSL any more")
+  endif()
+endif()
+if(TARGET OpenSSL::SSL AND NOT OpenSSL_FOUND)
+  message(FATAL_ERROR "pp-cpp-core defined OpenSSL::SSL")
 endif()
 
 add_custom_target(core_from_consumer ALL DEPENDS pp_core_base pp_core_diagnostics)
