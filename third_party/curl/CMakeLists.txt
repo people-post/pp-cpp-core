@@ -637,7 +637,9 @@ if(CURL_USE_OPENSSL)
 
   # Depend on OpenSSL via imported targets. This allows our dependents to
   # get our dependencies transitively.
-  list(APPEND CURL_LIBS OpenSSL::SSL OpenSSL::Crypto)
+  # pp-cpp-core: the libraries FindOpenSSL reported (pp-cpp-crypto's BoringSSL targets ssl and crypto), not the
+  # OpenSSL::SSL / OpenSSL::Crypto names, which a consumer's own OpenSSL may hold (third_party/README.md).
+  list(APPEND CURL_LIBS ${OPENSSL_LIBRARIES})
   list(APPEND LIBCURL_PC_REQUIRES_PRIVATE "openssl")
 
   if(CURL_DEFAULT_SSL_BACKEND AND CURL_DEFAULT_SSL_BACKEND STREQUAL "openssl")

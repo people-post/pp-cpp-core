@@ -28,8 +28,8 @@ endif()
 # iOS: the SecTrust verify callback compiles against BoringSSL's headers.
 if(PP_IS_IOS)
   target_link_libraries(pp_core_tls PUBLIC
-    OpenSSL::SSL
-    OpenSSL::Crypto
+    ssl
+    crypto
     "-framework Security"
     "-framework CoreFoundation")
 endif()

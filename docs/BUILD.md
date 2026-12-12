@@ -42,7 +42,8 @@ does them only as the top-level project):
 - **Libraries the build may already have:** zlib (`ZLIB::ZLIB`, `zlib` or `zlibstatic`: used as is, else
   pp-cpp-third-party's) and, with the tests, googletest (`GTest::gtest`). pp-cpp-crypto's own libraries (BoringSSL,
   libsodium, ML-KEM, ML-DSA) are never replaced. curl is this repository's own (built against BoringSSL); its settings
-  stay in its folder. BoringSSL is aliased as `OpenSSL::Crypto` / `OpenSSL::SSL` for curl.
+  stay in its folder. curl links BoringSSL by its own targets (`ssl`, `crypto`); this repository defines no `OpenSSL::`
+  name, so a consumer's own OpenSSL keeps `OpenSSL::SSL` / `OpenSSL::Crypto`.
 - **Options:** `PP_CAPABILITIES`; `PP_HEADLESS` (default ON in its own build: nothing here draws);
   `PP_CORE_BUILD_TESTS` (default: on in a top-level build; `PP_BUILD_TESTS`, its former name, is read for one release);
   `PP_VERSION` and `PP_RELEASE_VERSION` (the app's version, which `product` names); the pins'
