@@ -7,7 +7,10 @@
     "tag": "curl-8_11_1",
     "commit": "75a2079d5c28debb2eaa848ca9430f1fe0d7844c",
     "import": "pp-browser scripts/vendor/vendor_import.sh",
-    "local_changes": "CMakeLists.txt: links ${OPENSSL_LIBRARIES} (pp-cpp-crypto's BoringSSL targets ssl and crypto, from cmake/modules/FindOpenSSL.cmake) instead of OpenSSL::SSL / OpenSSL::Crypto, so no OpenSSL:: name is claimed"
+    "local_changes": [
+      "CMakeLists.txt: links ${OPENSSL_LIBRARIES} (pp-cpp-crypto's BoringSSL targets ssl and crypto, from cmake/modules/FindOpenSSL.cmake) instead of OpenSSL::SSL / OpenSSL::Crypto, so no OpenSSL:: name is claimed",
+      "CMakeLists.txt: the CA 'none' / 'auto' sentinels clear the normal variables as well as the cache entries (CURL_CA_BUNDLE, CURL_CA_PATH), since pp-cpp-core passes its settings as normal variables (CMP0126 NEW); otherwise curl_config.h embeds a literal \"none\" CA path"
+    ]
   },
   "cpp-httplib": {
     "path": "third_party/cpp-httplib",

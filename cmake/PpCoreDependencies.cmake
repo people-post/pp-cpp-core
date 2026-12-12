@@ -99,6 +99,12 @@ function(_pp_core_add_curl)
   endif()
 
   add_subdirectory("${PP_CORE_THIRD_PARTY_DIR}/curl" "${CMAKE_CURRENT_BINARY_DIR}/third_party/curl" EXCLUDE_FROM_ALL)
+  # curl consumes these CMake sentinels; neither is a usable runtime certificate path.
+  file(STRINGS "${CMAKE_CURRENT_BINARY_DIR}/third_party/curl/lib/curl_config.h" _invalid_ca_paths
+    REGEX "^#define CURL_CA_(BUNDLE|PATH) \"(none|auto)\"")
+  if(_invalid_ca_paths)
+    message(FATAL_ERROR "curl generated literal CA sentinel paths: ${_invalid_ca_paths}")
+  endif()
 endfunction()
 _pp_core_add_curl()
 
