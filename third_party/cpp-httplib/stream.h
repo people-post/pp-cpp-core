@@ -490,6 +490,7 @@ bool is_field_value(const std::string &s);
 } // namespace fields
 
 int shutdown_socket(socket_t sock);
+void lingering_close_socket(socket_t sock);
 
 class SocketStream final : public Stream {
 public:

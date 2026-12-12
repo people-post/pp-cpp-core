@@ -24,5 +24,8 @@ Post. Built as `pp_core_http` (`pp::http`, [CMakeLists.txt](CMakeLists.txt)); ad
 4. **Listener options.** The listener sets `SO_REUSEADDR` (on Windows `SO_EXCLUSIVEADDRUSE`), not upstream's
    `SO_REUSEPORT`: another process cannot bind the same port and share its connections unless both ask for
    `ServerConfig::reuse_port`.
+5. **Lingering close.** A server connection closed with unread input pending (a 408 or 431 sent to a client still
+   sending) stops sending first, drops what keeps arriving for up to 200 ms, then closes, so the system's reset does
+   not discard the reply (Windows does).
 
 The API is the fork's, not upstream's. Taking a newer upstream means re-applying these changes by hand.

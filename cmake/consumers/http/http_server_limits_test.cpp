@@ -155,6 +155,16 @@ void TestRequestBudget() {
   CloseRaw(s);
   Check(StartsWithStatus(response, 431), "budget: headers over request_max are answered 431 and closed");
 
+  // Headers over it followed by more bytes the server never reads: the 431 must still arrive (a close with unread input
+  // pending resets the connection, which can drop the reply unless the server closes gracefully).
+  for (int round = 0; round < 10; ++round) {
+    s = Connect(running.port);
+    Send(s, request + std::string(256 * 1024, 'x'));
+    response = ReadToClose(s);
+    CloseRaw(s);
+    Check(StartsWithStatus(response, 431), "budget: a 431 arrives even with unread input behind the headers");
+  }
+
   // A body that would go over it, refused from Content-Length before it is read.
   s = Connect(running.port);
   Send(s, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 2000\r\n\r\n");
