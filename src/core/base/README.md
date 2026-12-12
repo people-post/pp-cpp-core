@@ -20,7 +20,7 @@ The base's helpers: small utilities every capability may use, and the lines that
 | `tests/` | Unit tests (CTest label `capability:base`) |
 
 Vocabulary and ports (`CommonNames`, `ProtocolIds`, `EmojiKey`, `ContextBudget`, `MeshConfig`, `ServiceEndpoints`,
-`SchemaVersion`, `DialWorthyMultiaddrs`, `SecureBlobStore`, `HttpTransport` …) live in [`../types/`](../types/).
+`SchemaVersion`, `SecureBlobStore`, `HttpTransport` …) live in [`../types/`](../types/).
 `CommonNames` imports `pp::common` into `pp::core` and aliases `mesh::` to `pp::mesh`.
 
 ---

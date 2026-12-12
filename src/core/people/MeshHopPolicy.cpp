@@ -1,6 +1,6 @@
 #include "core/people/MeshHopPolicy.h"
 
-#include "core/types/DialWorthyMultiaddrs.h"
+#include "mesh/types/DialWorthyMultiaddrs.h"
 #include "core/types/MultiaddrPeerId.h"
 
 #include <algorithm>
@@ -214,7 +214,7 @@ std::vector<mesh::MeshHopCandidate> BuildCircuitHopList(const std::vector<Contac
 
 std::vector<mesh::MeshDirectoryNode> DirectoryNodesForDial(std::vector<mesh::MeshDirectoryNode> nodes) {
   for (mesh::MeshDirectoryNode& node : nodes) {
-    node.multiaddrs = DialWorthyMultiaddrs(std::move(node.multiaddrs));
+    node.multiaddrs = mesh::DialWorthyMultiaddrs(std::move(node.multiaddrs));
   }
   return nodes;
 }
