@@ -190,6 +190,7 @@ Object MeshLimitsToObject(const mesh::MeshLimits& limits) {
   WriteLimitCount(object, "per_association", limits.per_association);
   WriteLimitCount(object, "opens", limits.opens);
   WriteLimitDuration(object, "min_rekey_interval_ms", limits.min_rekey_interval);
+  WriteLimitDuration(object, "unanswered_send_window_ms", limits.unanswered_send_window);
   WriteLimitDuration(object, "turn_budget_us", limits.turn_budget);
   WriteLimitDuration(object, "active_heartbeat_ms", limits.active_heartbeat);
   WriteLimitDuration(object, "standby_heartbeat_ms", limits.standby_heartbeat);
@@ -212,6 +213,8 @@ void MeshLimitsFromObject(const Object& object, mesh::MeshLimits& limits) {
   ReadLimitCount(object, "per_association", LimitRange::NonNegative, limits.per_association);
   ReadLimitCount(object, "opens", LimitRange::NonNegative, limits.opens);
   ReadLimitDuration(object, "min_rekey_interval_ms", LimitRange::NonNegative, limits.min_rekey_interval);
+  // 0: a link's unanswered sends are never probed.
+  ReadLimitDuration(object, "unanswered_send_window_ms", LimitRange::NonNegative, limits.unanswered_send_window);
   ReadLimitDuration(object, "turn_budget_us", LimitRange::NonNegative, limits.turn_budget);
   ReadLimitDuration(object, "active_heartbeat_ms", LimitRange::Positive, limits.active_heartbeat);
   ReadLimitDuration(object, "standby_heartbeat_ms", LimitRange::Positive, limits.standby_heartbeat);
@@ -223,8 +226,8 @@ void MeshLimitsFromObject(const Object& object, mesh::MeshLimits& limits) {
 
 bool AnyLimitSet(const mesh::MeshLimits& limits) {
   return limits.max_links || limits.max_pending_inbound || limits.per_source || limits.max_sources ||
-         limits.per_association || limits.opens || limits.min_rekey_interval || limits.turn_budget ||
-         limits.active_heartbeat || limits.standby_heartbeat || limits.active_silence_failover ||
+         limits.per_association || limits.opens || limits.min_rekey_interval || limits.unanswered_send_window ||
+         limits.turn_budget || limits.active_heartbeat || limits.standby_heartbeat || limits.active_silence_failover ||
          limits.active_silence_lost || limits.reconnect_window || limits.migrate_timeout;
 }
 

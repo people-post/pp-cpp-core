@@ -14,10 +14,10 @@ The headless part of the product's base that both apps use identically: an app a
 carries the host's limits, `mesh.limits` (pp-cpp-mesh-types `MeshLimits`, since v4.0.0): overrides of the role's preset
 in the mesh, each key optional and written only when set. Counts are plain numbers — `max_links`,
 `max_pending_inbound`, `per_source`, `max_sources`, `per_association`, `opens`; durations carry their unit —
-`min_rekey_interval_ms`, `turn_budget_us`, `active_heartbeat_ms`, `standby_heartbeat_ms`, `active_silence_failover_ms`,
+`min_rekey_interval_ms`, `unanswered_send_window_ms`, `turn_budget_us`, `active_heartbeat_ms`, `standby_heartbeat_ms`, `active_silence_failover_ms`,
 `active_silence_lost_ms`, `reconnect_window_ms`, `migrate_timeout_ms`. The link table and the timers are positive; an
-Amp budget (`per_source`, `max_sources`, `per_association`, `opens`), `min_rekey_interval_ms` and `turn_budget_us` may be
-0 (off). A key absent, `null`, not an integer, negative or out of range is not read (the preset's stays).
+Amp budget (`per_source`, `max_sources`, `per_association`, `opens`), `min_rekey_interval_ms`,
+`unanswered_send_window_ms` (a link's unanswered sends never probed) and `turn_budget_us` may be 0 (off). A key absent, `null`, not an integer, negative or out of range is not read (the preset's stays).
 `mesh.capacity` keeps `reservations`, `bridges` and `group_calls`. The link table's size was `mesh.capacity.links`
 before v4.0.0: a file that still has it is read into `mesh.limits.max_links` when that is not set, with a warning on
 the `Config` logger naming the new key, and it is never written back.
