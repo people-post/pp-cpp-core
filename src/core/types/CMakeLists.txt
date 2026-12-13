@@ -19,5 +19,5 @@ endif()
 pp_core_apply_warnings(pp_core_types)
 
 if(PP_BUILD_TESTS)
-  pp_add_test_subdirectory(tests)
+  pp_core_add_own_test_subdirectory(tests)
 endif()

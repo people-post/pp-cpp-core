@@ -56,7 +56,7 @@ if(PP_BUILD_TESTS)
       testing/MockOrgBackendClients.cpp
     PUBLIC_LIBS
       pp_core_net)
-  pp_add_test_subdirectory(tests)
+  pp_core_add_own_test_subdirectory(tests)
 endif()
 
 include(PpCoreDomain)

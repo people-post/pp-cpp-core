@@ -70,7 +70,7 @@ if(PP_BUILD_TESTS)
       testing/InMemoryPeerCards.cpp
     PUBLIC_LIBS
       pp_core_people)
-  pp_add_test_subdirectory(tests)
+  pp_core_add_own_test_subdirectory(tests)
 endif()
 
 if(NOT PP_HEADLESS)
@@ -86,6 +86,6 @@ if(NOT PP_HEADLESS)
       pp_mesh_types
       pp_core_runtime)
   if(PP_BUILD_TESTS)
-    pp_add_test_subdirectory(peers/tests)
+    pp_core_add_own_test_subdirectory(peers/tests)
   endif()
 endif()

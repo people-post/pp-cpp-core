@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Test folders come in through pp_add_test_subdirectory only (cpp-source-layout CS008).
+"""Test folders come in through pp_add_test_subdirectory only (cpp-source-layout CS008), or this repository's own
+through pp_core_add_own_test_subdirectory, which also needs PP_CORE_BUILD_TESTS.
 
 A bare add_subdirectory() of a tests/ folder is added whether the tests are on or not, and a configure with them off
 (an app's release and phone builds) then meets a test target it cannot build (v1.0.1: people/peers/tests).

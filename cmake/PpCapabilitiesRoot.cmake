@@ -79,7 +79,12 @@ include(PpCppMeshTypes)
 
 # The capabilities' unit and in-process tests: PP_CORE_BUILD_TESTS, on by default in a top-level build (this repo's,
 # or an app's that includes this module), off inside another project's (CS014). PP_BUILD_TESTS, its former name, is
-# read for one release. The folders test PP_BUILD_TESTS, set here from it.
+# read for one release.
+# PP_CORE_TESTING is the testing setup those tests run on, and a consumer's tests can too: googletest, the pp-specs
+# vectors (PP_SPECS_VECTORS_DIR), the modules' testing/ kits (pp_core_net_testing, pp_core_people_testing) and
+# PP_BUILD_TESTS, which every test folder reads, this repo's and a consumer's. It follows PP_CORE_BUILD_TESTS unless set:
+# a consumer whose own tests use it, without running this repo's (each repository runs its own tests), sets
+# PP_CORE_TESTING ON and PP_CORE_BUILD_TESTS OFF.
 if(DEFINED PP_BUILD_TESTS AND NOT DEFINED PP_CORE_BUILD_TESTS)
   message(DEPRECATION "PP_BUILD_TESTS is now PP_CORE_BUILD_TESTS")
   set(_pp_core_tests_default ${PP_BUILD_TESTS})
@@ -87,7 +92,12 @@ else()
   set(_pp_core_tests_default ${PROJECT_IS_TOP_LEVEL})
 endif()
 option(PP_CORE_BUILD_TESTS "Build the capabilities' unit and in-process tests" ${_pp_core_tests_default})
-set(PP_BUILD_TESTS ${PP_CORE_BUILD_TESTS})
+option(PP_CORE_TESTING "The testing setup: googletest, pp-specs vectors, testing/ kits (PP_BUILD_TESTS)"
+       ${PP_CORE_BUILD_TESTS})
+if(PP_CORE_BUILD_TESTS AND NOT PP_CORE_TESTING)
+  message(FATAL_ERROR "pp-cpp-core: PP_CORE_BUILD_TESTS needs PP_CORE_TESTING (the setup its tests run on)")
+endif()
+set(PP_BUILD_TESTS ${PP_CORE_TESTING})
 include(PpCoreDependencies)
 set(PP_CAPABILITIES_BUILT ${_pp_built})
 foreach(_pp_module IN LISTS PP_CAPABILITIES_APP_MODULES)

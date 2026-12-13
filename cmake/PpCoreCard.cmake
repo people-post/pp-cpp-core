@@ -33,6 +33,7 @@ function(_pp_core_card_add)
   endforeach()
   if(PP_CORE_CARD_BUILD_TESTS)
     set(PP_BUILD_TESTS ON)
+    set(PP_CORE_BUILD_TESTS ON) # card's own tests
     enable_testing()
     pp_core_enable_googletest()
   endif()

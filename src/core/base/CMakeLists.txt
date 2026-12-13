@@ -16,5 +16,5 @@ target_link_libraries(pp_core_base PUBLIC pp_core_types pp_crypto)
 pp_core_apply_warnings(pp_core_base)
 
 if(PP_BUILD_TESTS)
-  pp_add_test_subdirectory(tests)
+  pp_core_add_own_test_subdirectory(tests)
 endif()

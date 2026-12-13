@@ -23,7 +23,7 @@ else()
 endif()
 
 if(PP_BUILD_TESTS)
-  pp_add_test_subdirectory(tests)
+  pp_core_add_own_test_subdirectory(tests)
 endif()
 
 if(PP_HEADLESS)
