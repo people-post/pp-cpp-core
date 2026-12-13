@@ -2,7 +2,6 @@
 
 #include "core/types/MeshConfig.h"
 #include "core/types/MultiaddrPeerId.h"
-#include "core/types/DialWorthyMultiaddrs.h"
 
 #include <cstddef>
 #include <string>
@@ -49,16 +48,5 @@ MeshRole ResolveMeshRole(const MeshConfig& config);
 
 /** Strip retired seeds; fill empty bootstrap_peers with project defaults. */
 void NormalizeMeshConfig(MeshConfig& config);
-
-/**
- * Effective seed multiaddrs for dial/warm: directory ADP addrs first, then
- * config bootstrap_peers (or hardcoded via Normalize). Dedupes by PeerId.
- * Priority: HTTP directory (live/cache) > config file > hardcoded.
- *
- * Deprecated with EffectiveBootstrapPeers (core/types/MeshConfig.h): the mesh owns its bootstrap since pp-cpp-mesh
- * v13.9.0. Removed in the next major release after its last user has moved.
- */
-std::vector<std::string> ResolveEffectiveBootstrapPeers(
-    const MeshConfig& config, const std::vector<mesh::MeshDirectoryNode>& directory_nodes = {});
 
 } // namespace pp::core

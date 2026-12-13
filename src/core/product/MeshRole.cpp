@@ -35,11 +35,4 @@ void NormalizeMeshConfig(MeshConfig& config) {
   }
 }
 
-std::vector<std::string> ResolveEffectiveBootstrapPeers(const MeshConfig& config,
-                                                        const std::vector<mesh::MeshDirectoryNode>& directory_nodes) {
-  MeshConfig normalized = config;
-  NormalizeMeshConfig(normalized);
-  return EffectiveBootstrapPeers(normalized, directory_nodes);
-}
-
 } // namespace pp::core
