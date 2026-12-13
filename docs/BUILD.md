@@ -46,6 +46,9 @@ does them only as the top-level project):
   name, so a consumer's own OpenSSL keeps `OpenSSL::SSL` / `OpenSSL::Crypto`.
 - **Options:** `PP_CAPABILITIES`; `PP_HEADLESS` (default ON in its own build: nothing here draws);
   `PP_CORE_BUILD_TESTS` (default: on in a top-level build; `PP_BUILD_TESTS`, its former name, is read for one release);
+  `PP_CORE_TESTING`, the testing setup a consumer's own tests can use (googletest, the pp-specs vectors, the
+  `testing/` kits, `PP_BUILD_TESTS`; default: `PP_CORE_BUILD_TESTS`): with it ON and `PP_CORE_BUILD_TESTS` OFF, the
+  consumer's tests build and none of this repository's are added;
   `PP_VERSION` and `PP_RELEASE_VERSION` (the app's version, which `product` names); the pins'
   `-D<PREFIX>_GIT_TAG`, `-D<PREFIX>_SOURCE_DIR` and `-DPP_SIBLINGS_DIR`.
 - **Definitions it gives its users:** `PP_HEADLESS=1` in a headless build, and on Android

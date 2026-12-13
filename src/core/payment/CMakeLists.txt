@@ -18,5 +18,5 @@ pp_core_add_lib_library(pp_core_payment
     pp_core_crypto)
 
 if(PP_BUILD_TESTS)
-  pp_add_test_subdirectory(tests)
+  pp_core_add_own_test_subdirectory(tests)
 endif()

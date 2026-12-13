@@ -25,6 +25,15 @@ function(pp_add_test_subdirectory dir)
   endif()
 endfunction()
 
+# One of this repository's own test folders: added with its tests on (PP_CORE_BUILD_TESTS), not merely with the
+# testing setup a consumer's tests use (PP_CORE_TESTING, PP_BUILD_TESTS). A consumer's folders use
+# pp_add_test_subdirectory.
+function(pp_core_add_own_test_subdirectory dir)
+  if(PP_BUILD_TESTS AND PP_CORE_BUILD_TESTS)
+    add_subdirectory(${dir} ${ARGN})
+  endif()
+endfunction()
+
 # Layer CMakeLists register colocated test dirs; root adds them after libs exist.
 # Base and feature modules may also add tests/ directly from their CMakeLists.
 function(pp_core_register_tests)

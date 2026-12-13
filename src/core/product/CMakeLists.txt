@@ -230,5 +230,5 @@ pp_core_add_foundation_library(pp_core_product_data
     pp_core_platform)
 
 if(PP_BUILD_TESTS)
-  pp_add_test_subdirectory(tests)
+  pp_core_add_own_test_subdirectory(tests)
 endif()

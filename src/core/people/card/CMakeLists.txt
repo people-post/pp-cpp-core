@@ -15,5 +15,5 @@ include(PpLinkClosure)
 pp_assert_network_free(pp_core_people_card REASON "the ledger's client and an offline signer link it")
 
 if(PP_BUILD_TESTS)
-  pp_add_test_subdirectory(tests)
+  pp_core_add_own_test_subdirectory(tests)
 endif()
