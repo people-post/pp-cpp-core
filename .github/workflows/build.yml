@@ -321,6 +321,21 @@ jobs:
             fi
           done
           exit "$failed"
+      # A consumer whose own tests use core's testing setup without running core's (PP_CORE_TESTING ON,
+      # PP_CORE_BUILD_TESTS OFF): googletest and the testing/ kits are there, none of this repository's tests.
+      - name: The testing setup without this repository's tests
+        shell: bash
+        run: |
+          cmake -S . -B build-testing-setup -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_BASE_DIR="$PWD/build-mode-deps" -DPP_CORE_BUILD_TESTS=OFF -DPP_CORE_TESTING=ON
+          targets="$(ninja -C build-testing-setup -t targets all)"
+          for target in gtest pp_core_net_testing pp_core_people_testing; do
+            grep -q "^${target}:" <<< "$targets" || { echo "::error::no ${target} in the testing setup"; exit 1; }
+          done
+          if grep -E '^pp_core_[a-z_]+_test:' <<< "$targets"; then
+            echo "::error::this repository's tests were added with PP_CORE_BUILD_TESTS OFF"; exit 1
+          fi
+          test "$(ctest --test-dir build-testing-setup -N | sed -n 's/^Total Tests: //p')" = 0
 
   # A project outside pp that adds this repository's root after its own googletest and zlib (docs/BUILD.md; pp-specs
   # cpp-source-layout CS013, CS019): core keeps them, builds none of its tests, and its base targets build.
