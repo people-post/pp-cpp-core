@@ -344,8 +344,55 @@ jobs:
             exit 1
           fi
 
+  # Every test under ASan + UBSan (clang, Linux): undefined behaviour a Release build hides, such as a callback called
+  # through a pointer of another function type (-fsanitize=function), stops the run.
+  sanitizers:
+    needs: changes
+    if: needs.changes.outputs.build_os != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CCACHE_COMPRESSLEVEL: 5
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build ccache pkg-config python3
+          echo "PP_RUNNER_IMAGE=${ImageOS:-none}-${ImageVersion:-none}" >> "$GITHUB_ENV"
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-san-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+          restore-keys: |
+            Linux-core-san-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-
+            Linux-core-san-ccache-v1-
+      - name: Configure
+        run: |
+          san="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          cmake -S . -B build-san -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPP_COMPILER_CACHE=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_FLAGS="$san" -DCMAKE_CXX_FLAGS="$san" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build-san -j "$(cmake -P cmake/HostCores.cmake)"
+      - name: Test
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --test-dir build-san -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
+      - name: Save ccache (main)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-san-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+
   required:
-    needs: [lint, changes, build, configure-modes, consumer]
+    needs: [lint, changes, build, configure-modes, consumer, sanitizers]
     if: always()
     runs-on: ubuntu-24.04
     steps:
