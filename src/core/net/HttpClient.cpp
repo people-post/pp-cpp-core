@@ -44,7 +44,9 @@ struct ResponseBuffer {
   long body_redirects = 0;
 };
 
-size_t WriteCallback(void* contents, size_t size, size_t nmemb, ResponseBuffer* out) {
+/** curl calls this through `curl_write_callback`, so it has that exact type (a typed 4th parameter is UB). */
+size_t WriteCallback(char* contents, size_t size, size_t nmemb, void* userdata) {
+  auto* out = static_cast<ResponseBuffer*>(userdata);
   if (size != 0 && nmemb > std::numeric_limits<size_t>::max() / size) {
     out->limit_exceeded = true;
     return 0;
@@ -62,7 +64,7 @@ size_t WriteCallback(void* contents, size_t size, size_t nmemb, ResponseBuffer* 
     out->limit_exceeded = true;
     return 0;
   }
-  out->body.append(static_cast<const char*>(contents), total);
+  out->body.append(contents, total);
   return total;
 }
 
@@ -295,7 +297,9 @@ struct FileSink {
   bool write_failed = false;
 };
 
-size_t FileWriteCallback(void* contents, size_t size, size_t nmemb, FileSink* sink) {
+/** `curl_write_callback`'s exact type, as WriteCallback. */
+size_t FileWriteCallback(char* contents, size_t size, size_t nmemb, void* userdata) {
+  auto* sink = static_cast<FileSink*>(userdata);
   const size_t total = size * nmemb;
   long status = 0;
   curl_easy_getinfo(sink->curl, CURLINFO_RESPONSE_CODE, &status);
@@ -323,7 +327,9 @@ struct FileSource {
   bool short_read = false;
 };
 
-size_t FileReadCallback(char* buffer, size_t size, size_t nitems, FileSource* source) {
+/** `curl_read_callback`'s exact type, as WriteCallback. */
+size_t FileReadCallback(char* buffer, size_t size, size_t nitems, void* userdata) {
+  auto* source = static_cast<FileSource*>(userdata);
   const uint64_t want = std::min<uint64_t>(static_cast<uint64_t>(size) * nitems, source->remaining);
   source->file.read(buffer, static_cast<std::streamsize>(want));
   const auto got = static_cast<size_t>(source->file.gcount());
