@@ -4,9 +4,9 @@ The headless part of the product's base that both apps use identically: an app a
 
 | Folder | Target | Contents |
 |--------|--------|----------|
-| [`product/`](../../src/core/product/) | `pp_core_product` | The build's identity: its version (`AppVersion.h`), the commit and tag (`BuildInfo.h`), the dev-tool switches (`DevTools.h`) |
-| [`product/`](../../src/core/product/) (`os/`, `desktop/`) | `pp_core_platform` | The backends a build can run and what is compiled in for them: origins, relay ids, relay certificates, the tester gate, `relay.content_sha256` (`DeploymentProfile.h`, `BackendTable.h`); the platform (`Platform.h`), its paths (`IPathProvider.h`, `DesktopPathProvider.h`), the log defaults; the executable's path, the data-folder lock, process stats, thread names (`os/`) |
-| [`product/`](../../src/core/product/) | `pp_core_product_data` | Where the apps keep their files (`AppPaths.h`), the profiles and their manifests, the mesh role, and the config file's sections both apps read (`ConfigSectionsJson.h`: mesh, service endpoints, a custom backend's services) |
+| [`product/`](../src/core/product/) | `pp_core_product` | The build's identity: its version (`AppVersion.h`), the commit and tag (`BuildInfo.h`), the dev-tool switches (`DevTools.h`) |
+| [`product/`](../src/core/product/) (`os/`, `desktop/`) | `pp_core_platform` | The backends a build can run and what is compiled in for them: origins, relay ids, relay certificates, the tester gate, `relay.content_sha256` (`DeploymentProfile.h`, `BackendTable.h`); the platform (`Platform.h`), its paths (`IPathProvider.h`, `DesktopPathProvider.h`), the log defaults; the executable's path, the data-folder lock, process stats, thread names (`os/`) |
+| [`product/`](../src/core/product/) | `pp_core_product_data` | Where the apps keep their files (`AppPaths.h`), the profiles and their manifests, the mesh role, and the config file's sections both apps read (`ConfigSectionsJson.h`: mesh, service endpoints, a custom backend's services) |
 
 **Not here** (the desktop app's own): its config (`AppConfig`, `Config`, `ConfigJson`), preferences and session, its text catalogs, its name and slug (`ProductBranding.h`) and the names it hands core (`SetProductIdentity`, in the base: `core/base/ProductIdentity.h`; `ProductDirBasename` reads its folder name), and the platform hooks only the app uses (assets, credentials, the GUI platform). A node's config is its own, read from the same file keys with the same rules.
 
@@ -22,7 +22,7 @@ Amp budget (`per_source`, `max_sources`, `per_association`, `opens`), `min_rekey
 before v4.0.0: a file that still has it is read into `mesh.limits.max_links` when that is not set, with a warning on
 the `Config` logger naming the new key, and it is never written back.
 
-**Paths:** everything in [`product/`](../../src/core/product/), included as `"core/product/…"` (`"core/product/DeploymentProfile.h"`). Its tests carry the CTest label `capability:product`; the platform ones run headless now, as a node's build does.
+**Paths:** everything in [`product/`](../src/core/product/), included as `"core/product/…"` (`"core/product/DeploymentProfile.h"`). Its tests carry the CTest label `capability:product`; the platform ones run headless now, as a node's build does.
 
 **Below it:** the base.
 
