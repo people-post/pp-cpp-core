@@ -4,16 +4,16 @@ The capabilities every people-post app builds on: a capability lives in the lowe
 these five are pinned by every app. The node services left in v3.0.0 for a node's own library, with the Amp and mesh
 pins: core is the person's world with no mesh host and no Amp. v4.0.0 carries the host's limits in the mesh config
 (`mesh.limits`, pp-cpp-mesh-types v2.0.0): `mesh.capacity.links` left for `mesh.limits.max_links`
-([product](docs/capabilities/product.md)). v5.0.0 names no app: the app sets its product identity (folder, log, crash title, upgrade URL) at startup, the
+([product](docs/capability-product.md)). v5.0.0 names no app: the app sets its product identity (folder, log, crash title, upgrade URL) at startup, the
 runtime variables are `PP_*` (the old `PP_BROWSER_*` read with a warning), and the backend's names are neutral.
 
 | Capability | What | Used by |
 |------------|------|---------|
-| [`base`](docs/capabilities/base.md) | The shared vocabulary and mechanisms: runtime, TLS, errors, diagnostics, crypto formats, identity | everything |
-| [`product`](docs/capabilities/product.md) | The headless product base the apps use: backends and what is compiled in for them, paths, profiles, the build's identity | apps only |
-| [`people`](docs/capabilities/people.md) | Identity: keys, cards, contacts, devices, the locker format | the apps, serving nodes, the operator app |
-| [`payment`](docs/capabilities/payment.md) | Payment promises every paid service uses, and the unit amounts are in | the apps (a serving node's paid offers next) |
-| [`net`](docs/capabilities/net.md) | The backend client: registration, directory, blobs, push; relay certificates and pins | the apps, serving nodes, the operator app |
+| [`base`](docs/capability-base.md) | The shared vocabulary and mechanisms: runtime, TLS, errors, diagnostics, crypto formats, identity | everything |
+| [`product`](docs/capability-product.md) | The headless product base the apps use: backends and what is compiled in for them, paths, profiles, the build's identity | apps only |
+| [`people`](docs/capability-people.md) | Identity: keys, cards, contacts, devices, the locker format | the apps, serving nodes, the operator app |
+| [`payment`](docs/capability-payment.md) | Payment promises every paid service uses, and the unit amounts are in | the apps (a serving node's paid offers next) |
+| [`net`](docs/capability-net.md) | The backend client: registration, directory, blobs, push; relay certificates and pins | the apps, serving nodes, the operator app |
 
 The code is `src/core/<module>/` (`"core/<module>/…"`, namespace `pp::core`). Headers sit beside their sources for
 this release; public headers move to `include/core/` module by module after. A module's `internal/` headers are its

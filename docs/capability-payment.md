@@ -6,8 +6,8 @@ node-services NS009). Every paid service uses them (Hongwei, 2026-12-05: almost 
 so they sit low, over people. What a service charges (an app's initiation pricing for contacting someone, a provider's
 offer) and how a promise travels (the app's control lane) stay with the service.
 
-**Paths:** [`payment/`](../../src/core/payment/), included as `"core/payment/…"`. Its targets are in
-[`CMakeLists.txt`](../../src/core/payment/CMakeLists.txt); its tests carry the CTest label `capability:payment`.
+**Paths:** [`payment/`](../src/core/payment/), included as `"core/payment/…"`. Its targets are in
+[`CMakeLists.txt`](../src/core/payment/CMakeLists.txt); its tests carry the CTest label `capability:payment`.
 
 **Targets:** `pp_core_payment`.
 
