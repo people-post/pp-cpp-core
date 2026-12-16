@@ -29,6 +29,12 @@ inline constexpr std::string_view kRevoke = "revoke";
  */
 inline constexpr std::string_view kReceipt = "receipt";
 inline constexpr std::string_view kReceiptRevoke = "receipt-revoke";
+/**
+ * Claiming a new node (pp-specs CLAIM.md), over Amp only: its request card (unsigned), and the signed claim with the
+ * certificate the app made.
+ */
+inline constexpr std::string_view kClaimRequest = "claim_request";
+inline constexpr std::string_view kClaim = "claim";
 } // namespace relay_op
 
 /**

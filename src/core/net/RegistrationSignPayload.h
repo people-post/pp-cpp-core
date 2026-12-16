@@ -65,4 +65,18 @@ std::vector<uint8_t> BuildRelayInviteRevokeSignBytes(const std::string& audience
                                                      const std::string& invitee_account_id, bool delete_mail,
                                                      int64_t timestamp, const pp::ExtArea& ext = {});
 
+/**
+ * Amp `op: "claim"` (`pp-browser:relay-claim`, pp-specs CLAIM.md): the claiming `account_id`, its typed signing key
+ * (standard base64 of the typed blob the body carries as `public_key_b64`), the claim code's `secret` as written, the
+ * relay certificate (standard base64, the body's `certificate_b64`), `timestamp`. Empty, too, for a key that is not a
+ * typed signing key or a certificate that is not base64.
+ *
+ *   "pp-browser:relay-claim" 00 ‖ u8 4 ‖ LenUtf8 audience ‖ LenUtf8 account_id ‖ LenBytes signing key (typed)
+ *   ‖ LenUtf8 secret ‖ LenBytes certificate ‖ i64 timestamp ‖ ext area
+ */
+std::vector<uint8_t> BuildRelayClaimSignBytes(const std::string& audience, const std::string& account_id,
+                                              const std::string& typed_public_key_b64, const std::string& secret,
+                                              const std::string& certificate_b64, int64_t timestamp,
+                                              const pp::ExtArea& ext = {});
+
 } // namespace pp::core

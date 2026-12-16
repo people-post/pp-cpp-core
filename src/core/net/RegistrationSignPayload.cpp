@@ -3,6 +3,8 @@
 #include "core/crypto/TypedBlob.h"
 #include "core/net/RelaySignBytes.h"
 
+#include "core/crypto/CryptoUtil.h"
+
 namespace pp::core {
 
 namespace {
@@ -72,6 +74,21 @@ std::vector<uint8_t> BuildRelayInviteRevokeSignBytes(const std::string& audience
                                                      const int64_t timestamp, const pp::ExtArea& ext) {
   return BuildRelayCallBytes(kRelayInviteRevokeDomain, audience, ext, [&](SignedBytesWriter& out) {
     out.Utf8(account_id).Utf8(invitee_account_id).U8(delete_mail ? 1 : 0).I64(timestamp);
+  });
+}
+
+std::vector<uint8_t> BuildRelayClaimSignBytes(const std::string& audience, const std::string& account_id,
+                                              const std::string& typed_public_key_b64, const std::string& secret,
+                                              const std::string& certificate_b64, const int64_t timestamp,
+                                              const pp::ExtArea& ext) {
+  const TypedRead public_key =
+      ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, typed_public_key_b64, "claiming account key");
+  const auto certificate = Base64Decode(certificate_b64);
+  if (!public_key.ok() || !certificate || certificate->empty()) {
+    return {};
+  }
+  return BuildRelayCallBytes(kRelayClaimDomain, audience, ext, [&](SignedBytesWriter& out) {
+    out.Utf8(account_id).Typed(TypedBytes(public_key)).Utf8(secret).Bytes(*certificate).I64(timestamp);
   });
 }
 
