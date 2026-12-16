@@ -17,6 +17,7 @@ constexpr const char kAccountMlDsaInfo[] = "account-ml-dsa";
 constexpr const char kAccountMlKemInfo[] = "account-ml-kem";
 constexpr const char kLockerKeyInfo[] = "locker-key";
 constexpr const char kLockerSigningInfo[] = "locker-signing";
+constexpr const char kRelayOperatorInfo[] = "relay-operator";
 
 Roe<ByteVector> Expand(const unsigned char* prk, const char* info, size_t length) {
   ByteVector out(length);
@@ -56,6 +57,7 @@ Roe<RecoveryKeys> DeriveRecoveryKeys(const ByteVector& seed) {
       {&keys.account_ml_kem_coins, kAccountMlKemInfo, 64},
       {&keys.locker_key, kLockerKeyInfo, 32},
       {&keys.locker_signing_seed, kLockerSigningInfo, 32},
+      {&keys.relay_operator_seed, kRelayOperatorInfo, 32},
   };
   for (const Part& part : parts) {
     auto expanded = Expand(prk, part.info, part.length);

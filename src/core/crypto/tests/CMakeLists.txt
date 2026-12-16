@@ -7,4 +7,5 @@ pp_core_add_foundation_folder_tests(
     PP_EXT_AREA_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/ext_area_vectors.json"
     PP_ALG_ID_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/alg_id_vectors.json"
     PP_KEM_BINDING_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/kem_binding_vectors.json"
-    PP_LINK_HANDSHAKE_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/link_handshake_vectors.json")
+    PP_LINK_HANDSHAKE_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/link_handshake_vectors.json"
+    PP_RECOVERY_SEED_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/recovery_seed_vectors.json")

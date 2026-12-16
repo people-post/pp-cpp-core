@@ -1,4 +1,5 @@
-// The recovery seed and its phrase: BIP-0039 words for the seed itself, and what it derives.
+// The recovery seed and its phrase: BIP-0039 words for the seed itself, and what it derives. What it derives is
+// frozen: pp-specs vectors/recovery_seed_vectors.json (PP_WRITE_RECOVERY_SEED_VECTORS=<path> writes a fresh one).
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/HybridKem.h"
 #include "core/crypto/MlDsa.h"
@@ -7,8 +8,12 @@
 
 #include "crypto/PeerId.h"
 
+#include "common/ValueJson.h"
+#include "core/base/testing/VectorFile.h"
+
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <set>
 #include <string>
 #include "core/types/CommonNames.h"
@@ -18,6 +23,46 @@ namespace {
 
 ByteVector Filled(uint8_t byte) {
   return ByteVector(kRecoverySeedBytes, byte);
+}
+
+const test::VectorFile kFile{PP_RECOVERY_SEED_VECTORS_PATH, "PP_WRITE_RECOVERY_SEED_VECTORS"};
+
+/** One seed's case: the seed, its phrase, each label's output and the account it makes. */
+pp::common::Object SeedCase(const std::string& name, const ByteVector& seed) {
+  const RecoveryKeys keys = DeriveRecoveryKeys(seed).value();
+  const auto account = MlDsa::GenerateKeyPairFromSeed(keys.account_ml_dsa_seed).value();
+  pp::common::Object derived;
+  derived.set("account-ml-dsa", BytesToHex(keys.account_ml_dsa_seed));
+  derived.set("account-ml-kem", BytesToHex(keys.account_ml_kem_coins));
+  derived.set("locker-key", BytesToHex(keys.locker_key));
+  derived.set("locker-signing", BytesToHex(keys.locker_signing_seed));
+  derived.set("relay-operator", BytesToHex(keys.relay_operator_seed));
+  pp::common::Object row;
+  row.set("name", name);
+  row.set("seed_hex", BytesToHex(seed));
+  row.set("phrase", EncodeRecoveryPhrase(seed)->Reveal());
+  row.set("derived_hex", pp::common::ObjectValue(std::move(derived)));
+  row.set("account_id", AccountIdFromMlDsaPublicKey(account.public_key).value());
+  return row;
+}
+
+pp::common::Object BuildVectors() {
+  ByteVector counting(kRecoverySeedBytes);
+  for (size_t i = 0; i < counting.size(); ++i) {
+    counting[i] = static_cast<uint8_t>(i);
+  }
+  pp::common::Object file;
+  file.set("description",
+           "A recovery seed's derivations (HKDF-SHA256, salt pp-browser-recovery-v1, one info label each; lengths "
+           "32, 64, 32, 32, 32): each label's output for fixed seeds, the seed's BIP-0039 phrase and the account the "
+           "account-ml-dsa seed makes. Written by pp-cpp-core's recovery_seed_test.");
+  file.set("version", int64_t{1});
+  file.set("salt", "pp-browser-recovery-v1");
+  std::vector<pp::common::Value> cases = {pp::common::ObjectValue(SeedCase("zeros", Filled(0x00))),
+                                          pp::common::ObjectValue(SeedCase("0x42 repeated", Filled(0x42))),
+                                          pp::common::ObjectValue(SeedCase("00 01 … 1f", counting))};
+  file.set("cases", pp::common::ArrayValue(std::move(cases)));
+  return file;
 }
 
 // BIP-0039 reference vectors for 256-bit entropy (trezor/python-mnemonic vectors.json).
@@ -85,9 +130,37 @@ TEST(RecoverySeedTest, TheSameSeedDerivesTheSameAccountEveryTime) {
       BytesToHex(a.account_ml_dsa_seed),
       BytesToHex(ByteVector(a.account_ml_kem_coins.begin(), a.account_ml_kem_coins.begin() + 32)),
       BytesToHex(a.locker_key), BytesToHex(a.locker_signing_seed)};
+  const std::set<std::string> parts_with_operator{
+      BytesToHex(a.account_ml_dsa_seed),
+      BytesToHex(ByteVector(a.account_ml_kem_coins.begin(), a.account_ml_kem_coins.begin() + 32)),
+      BytesToHex(a.locker_key), BytesToHex(a.locker_signing_seed), BytesToHex(a.relay_operator_seed)};
   EXPECT_EQ(parts.size(), 4u);
+  EXPECT_EQ(parts_with_operator.size(), 5u);
+  EXPECT_EQ(a.relay_operator_seed.size(), 32u);
   EXPECT_NE(DeriveRecoveryKeys(Filled(0x43))->account_ml_dsa_seed, a.account_ml_dsa_seed);
   EXPECT_FALSE(DeriveRecoveryKeys(ByteVector(31, 0)));
+}
+
+// The relay operator's label (pp-specs CLAIM.md: the operator key comes back with the account) as first written: an app
+// that restores an account must find the same operator set, so its nodes' certificates stay its own.
+TEST(RecoverySeedTest, TheRelayOperatorSeedIsFrozen) {
+  EXPECT_EQ(BytesToHex(DeriveRecoveryKeys(Filled(0x42))->relay_operator_seed),
+            "6d44f69e2349a00e41263ce16f67e087151cef559217c8dece3368c8cd0db538");
+}
+
+TEST(RecoverySeedVectorsTest, WriteAFreshFileWhenAsked) {
+  if (!kFile.WriteRequested()) {
+    GTEST_SKIP() << kFile.SkipReason();
+  }
+  ASSERT_TRUE(kFile.Write(BuildVectors()));
+}
+
+// Until pp-specs at the pinned tag has the file, the committed-file check skips.
+TEST(RecoverySeedVectorsTest, TheCommittedFileIsWhatTheDerivationsMake) {
+  if (!std::filesystem::exists(kFile.committed_path())) {
+    GTEST_SKIP() << "not in pp-specs at its pinned tag yet: " << kFile.committed_path();
+  }
+  EXPECT_EQ(kFile.ReadText(), test::VectorFile::Text(BuildVectors())) << kFile.RegenerateHint();
 }
 
 } // namespace

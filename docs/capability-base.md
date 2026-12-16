@@ -9,6 +9,6 @@ The mechanisms every capability uses: `types` (the shared vocabulary and ports, 
 ## Docs about it
 
 - Architecture: [base/README](../src/core/base/README.md)
-- Vectors: pp-specs `vectors/`: `alg_id_vectors.json`, `ext_area_vectors.json` (pp-cpp-crypto's and pp-cpp-common's), `kem_binding_vectors.json` (at the tag `cmake/PpPins.cmake` pins; [pp-specs](https://github.com/people-post/pp-specs/blob/main/vectors/README.md))
+- Vectors: pp-specs `vectors/`: `alg_id_vectors.json`, `ext_area_vectors.json` (pp-cpp-crypto's and pp-cpp-common's), `kem_binding_vectors.json`, `recovery_seed_vectors.json` (what a recovery seed derives, the relay operator key among them; written here by `PP_WRITE_RECOVERY_SEED_VECTORS`, its committed-file check skipping until the pinned tag has it) (at the tag `cmake/PpPins.cmake` pins; [pp-specs](https://github.com/people-post/pp-specs/blob/main/vectors/README.md))
 
 These are the capability's own docs; the contracts and vectors more than one repository implements are pp-specs'.
