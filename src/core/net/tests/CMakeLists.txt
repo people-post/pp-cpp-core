@@ -1,9 +1,11 @@
 # relay_sign_vectors.json (pp-specs, at its pinned tag): the mailbox builders rebuild its accepted calls' bytes.
+# relay_link_vectors.json: the link's and the claim code's texts, and the claim's signed bytes.
 pp_core_add_lib_folder_tests(
   pp_core_net
   pp_core_net_test
   PRIVATE_DEFINITIONS
     PP_RELAY_SIGN_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/relay_sign_vectors.json"
+    PP_RELAY_LINK_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/relay_link_vectors.json"
   LINK_LIBS
     pp_core_net_testing
     CURL::libcurl
