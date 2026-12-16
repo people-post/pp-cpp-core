@@ -2,6 +2,8 @@
 
 #include "core/net/RegistrationSignPayload.h"
 #include "core/net/RelayIdentity.h"
+#include "core/net/certificate/RelayCertificate.h"
+#include "core/net/certificate/RelayOwnership.h"
 
 #include "core/crypto/CryptoUtil.h"
 
@@ -118,6 +120,35 @@ Roe<NodeClaimResult> NodeClaimClient::Claim(const NodeClaim& claim, const RelayA
     return *typed;
   }
   return Refused("claim", *answer);
+}
+
+Roe<std::optional<NodeRelayLink>> NodeClaimClient::ClaimedBy(const NodeClaimCode& code, const RelayId& relay_id,
+                                                             const std::string& account_id, const int64_t now_ms) {
+  const auto answer = transport_->Call(relay_op::kRelayIdentity, Object{});
+  if (!answer) {
+    return answer.error();
+  }
+  if (!IsOk(*answer)) {
+    return Refused("relay_identity", *answer);
+  }
+  const auto identity = ParseRelayIdentity(answer->body);
+  if (!identity) {
+    return identity.error();
+  }
+  if (identity->relay_id != relay_id) {
+    return std::optional<NodeRelayLink>(); // another operator set's relay: another account claimed it
+  }
+  const RelayCertificateCheck check =
+      ReceiveRelayCertificateB64(identity->certificate_b64, relay_id, now_ms, kRelayCertificateVersion2);
+  if (!check.accepted()) {
+    return Error("node claim: the node's certificate does not verify under our relay id (" +
+                 std::string(RelayCertificateVerdictName(check.verdict)) + ")");
+  }
+  if (check.certificate->audience_peer_id != code.peer_id ||
+      RelayCertificateOwner(*check.certificate) != std::optional<std::string>(account_id)) {
+    return std::optional<NodeRelayLink>();
+  }
+  return std::optional<NodeRelayLink>(NodeClaimLink(code, relay_id));
 }
 
 Roe<std::optional<NodeRelayLink>> NodeClaimClient::ClaimTook(const NodeClaimCode& code, const RelayId& relay_id,
