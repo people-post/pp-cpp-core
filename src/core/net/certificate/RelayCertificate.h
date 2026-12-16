@@ -123,11 +123,14 @@ struct RelayCertificateBody {
   int64_t issued_at = 0;
   /** Unix ms; 0 = no expiry (release 1 writes 0). */
   int64_t expires_at = 0;
-  /** 1 to 4 relay base URLs (`https://host/api/relay`): where this relay answers. */
+  /**
+   * Relay base URLs (`https://host/api/relay`): where this relay answers over HTTPS. 1 to 4 in version 1; 0 to 4 in
+   * version 2, none exactly when `bindings` has no HTTPS.
+   */
   std::vector<std::string> origins;
   /** Typed ML-DSA key: its PeerId is the audience of signed calls. */
   ByteVector transport_key;
-  /** Typed ML-DSA key: hot on the deployment; signs nothing in release 1 (Q13). */
+  /** Typed ML-DSA key, hot on the deployment: signs the relay's own records (a registrar's provider receipts). */
   ByteVector signing_key;
   /** Version 2's `bindings` (kRelayBindingHttps, kRelayBindingAmp); not carried by version 1 (keep 0 there). */
   uint8_t bindings = 0;
