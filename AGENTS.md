@@ -31,7 +31,7 @@ cmake -S . -B build && cmake --build build -j && ctest --test-dir build -j
 ```
 
 Before a pull request, the lint job's checks (`.github/workflows/build.yml`): `python3
-scripts/check/check_capability_edges.py`, `check_module_deps.py`, `check_test_subdirs.py`, and
+scripts/check/check_capability_edges.py`, `check_module_deps.py`, `check_test_subdirs.py`, `check_third_party_notices.py`, and
 `scripts/check/check_base_public_libs.sh`, `check_owner_runners.sh`, `check_platform_ifdefs.sh`,
 `check_shareable_channels.sh`, `check_common_cmake_copies.sh`, `check_private_infra.sh` and `check_format.sh`. CI also
 builds and tests Linux, Windows and macOS, runs every test under ASan and UBSan, configures each supported mode, and
