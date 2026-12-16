@@ -46,7 +46,8 @@ public:
 };
 
 /**
- * A PeerId given, not proved by a certificate (tests). Refusals go to `on_refused` when set.
+ * A PeerId given, not proved by a certificate: tests, and a node being claimed (it has no certificate yet; the Amp
+ * session to it proves the PeerId, NodeClaimClient). Refusals go to `on_refused` when set.
  */
 class FixedRelayAudience : public IRelayAudience {
 public:

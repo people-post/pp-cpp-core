@@ -53,6 +53,12 @@ inline constexpr char kRelayReceiptDomain[] = "pp-browser:relay-receipt";
  * `invitee_account_id`, `u8 delete_mail`, `timestamp`. Not in relay_sign_vectors.json yet.
  */
 inline constexpr char kRelayInviteRevokeDomain[] = "pp-browser:relay-invite-revoke";
+/**
+ * A person's app claims a new node (pp-specs CLAIM.md § `claim`): `account_id` (the owner), the account's typed
+ * signing key, the claim code's `secret`, the relay certificate the app signed, `timestamp`. Its vectors are
+ * relay_link_vectors.json's, not relay_sign_vectors.json's.
+ */
+inline constexpr char kRelayClaimDomain[] = "pp-browser:relay-claim";
 
 /** Every domain a relay call is signed in (the vector file, relay_sign_vectors.json, covers each). */
 inline constexpr const char* kRelaySignDomains[] = {
