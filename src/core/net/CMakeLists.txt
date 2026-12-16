@@ -18,6 +18,7 @@ pp_core_add_lib_library(pp_core_net
     RelayBlobSignPayload.cpp
     RelayAudience.cpp
     RelayIdentity.cpp
+    NodeClaimCode.cpp
     RelayLink.cpp
     RelayRegistrationClient.cpp
     HttpRelayTransport.cpp
