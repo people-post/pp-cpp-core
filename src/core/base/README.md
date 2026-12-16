@@ -12,7 +12,7 @@ The base's helpers: small utilities every capability may use, and the lines that
 
 | Path | Contents |
 |------|----------|
-| *(root)* | Small utilities: `StartupTiming`, `ArgsText`, `BoundedRead`, `ByteRateLimiter`, `DeviceName`, `ImageMetadata`, `Iso8601`, `PathUtf8`, `ShareableLine` + its channels `Metrics` / `Diag` (lines that may leave the device; deprecated names for pp-cpp-common's `common/ShareableLine.h`, `Diag.h`, `Metrics.h`, until the next major), `Secret` (`SecretText`: a secret that cannot be logged), `ProductIdentity` (the names the app hands core: folder, log file, log tag, crash-dump title, upgrade page), `RenamedEnv` (a renamed environment variable: the new name, else the old one with a warning) |
+| *(root)* | Small utilities: `StartupTiming` (deprecated names for pp-cpp-common's `common/StartupTiming.h`, until the next major), `ArgsText`, `BoundedRead`, `ByteRateLimiter`, `DeviceName`, `ImageMetadata`, `Iso8601`, `PathUtf8`, `ShareableLine` + its channels `Metrics` / `Diag` (lines that may leave the device; deprecated names for pp-cpp-common's `common/ShareableLine.h`, `Diag.h`, `Metrics.h`, until the next major), `Secret` (`SecretText`: a secret that cannot be logged), `ProductIdentity` (the names the app hands core: folder, log file, log tag, crash-dump title, upgrade page), `RenamedEnv` (a renamed environment variable: the new name, else the old one with a warning) |
 | `internal/` | `LengthPrefixedCodec` (u64-BE length + body) |
 | `testing/` | Test helpers: `VectorFile` (a frozen JSON vector file), `ScopedEnv` (an environment variable for one scope), `TeardownLikeTheApp` (frees owners the way the app does at quit) |
 | `tests/` | Unit tests (CTest label `capability:base`) |
