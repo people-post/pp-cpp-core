@@ -104,7 +104,7 @@ struct RelayOffer {
   uint32_t retention_days = 0;
   uint64_t max_records = 0;
   uint64_t max_bytes = 0;
-  /** 0 for now; a paid offer is settled by a payment promise (OfferServiceRef). */
+  /** The price per period in minor units of `currency`; 0 is free. How a priced offer is paid is the contract's. */
   uint64_t price_minor = 0;
   std::string currency = kRelayOfferCurrency;
   RelayOfferPeriod period = RelayOfferPeriod::Month;
