@@ -18,6 +18,11 @@ repo's own folder, wherever an app fetched it). zlib and googletest are pp-cpp-t
 curl is imported by [`scripts/vendor/vendor_import.sh`](../scripts/vendor/vendor_import.sh), which refreshes its
 upstream fields in the manifest and keeps the rest; bump its `version` with the tag.
 
+[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) at the root gathers each copy's licence and what pp changed, for
+a product to ship (pp-specs cpp-source-layout CS023). The manifest's `spdx`, `shipped` and `licence_files` fields feed
+it, and `scripts/check/check_third_party_notices.py` (pp-cpp-common's canonical check) fails when the two disagree: a
+new version or copy updates both in the same pull request.
+
 Local curl CMake patches, both listed in [`UPSTREAM.json`](UPSTREAM.json); keep them when curl is re-imported:
 
 - curl links `${OPENSSL_LIBRARIES}` (pp-cpp-crypto's BoringSSL targets) instead of the `OpenSSL::` names.

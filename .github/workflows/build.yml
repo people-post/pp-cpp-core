@@ -42,6 +42,8 @@ jobs:
         run: |
           ./scripts/check/check_private_infra.sh --self-test
           ./scripts/check/check_private_infra.sh
+      - name: Third-party notices (CS023; pp-cpp-common's check)
+        run: python3 scripts/check/check_third_party_notices.py
       - name: C++ formatting (clang-format 23.1.5)
         run: |
           pipx install clang-format==23.1.5
