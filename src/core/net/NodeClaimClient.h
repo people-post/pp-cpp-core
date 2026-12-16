@@ -38,7 +38,7 @@ struct NodeClaim {
 enum class NodeClaimOutcome {
   /** The node took the certificate: NodeClaimResult::link is its link. */
   kClaimed,
-  /** `already_claimed`: the node has an owner. Ask ClaimTook whether it is this claim (a lost answer). */
+  /** `already_claimed`: the node has an owner. Ask ClaimedBy whether it is this account (a lost answer). */
   kAlreadyClaimed,
   /** `invalid_claim_secret`: the code is old or wrong; read the code the node shows now. */
   kInvalidSecret,
@@ -81,9 +81,20 @@ public:
 
   /**
    * After kAlreadyClaimed (CLAIM.md § A lost answer): asks the node's `relay_identity`, and answers the node's link,
-   * built from `code` (NodeClaimLink), when the node is `relay_id` with the certificate `certificate_b64` (the one the
-   * app sent: the claim took); nullopt when it has another (another account claimed it first). An error when there is
-   * no identity to read.
+   * built from `code` (NodeClaimLink), when the claim took: the node is `relay_id` (the app's own operator set), its
+   * certificate verifies under it at `now_ms` (version 2), certifies `code`'s PeerId and names `account_id` as its
+   * `owner`. Nullopt when the node is another relay id or has another owner (another account claimed it first). An
+   * error when there is no identity to read, or its certificate does not verify under `relay_id`.
+   *
+   * It compares what the certificate says, not its bytes: an app that restarted after a lost answer has signed a new
+   * certificate since, with other bytes, and the claim is still its own.
+   */
+  Roe<std::optional<NodeRelayLink>> ClaimedBy(const NodeClaimCode& code, const RelayId& relay_id,
+                                              const std::string& account_id, int64_t now_ms);
+
+  /**
+   * Deprecated: use ClaimedBy. The same check by the certificate's bytes (`certificate_b64`, the one the app sent),
+   * which an app that restarted after a lost answer no longer holds.
    */
   Roe<std::optional<NodeRelayLink>> ClaimTook(const NodeClaimCode& code, const RelayId& relay_id,
                                               const std::string& certificate_b64);

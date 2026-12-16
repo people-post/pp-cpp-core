@@ -4,6 +4,8 @@
 #include "core/net/NodeClaimClient.h"
 
 #include "core/net/RegistrationSignPayload.h"
+#include "core/net/certificate/RelayCertificate.h"
+#include "core/net/certificate/RelayOwnership.h"
 
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/MlDsa.h"
@@ -229,6 +231,80 @@ TEST_F(NodeClaimClientTest, ALostAnswerIsFoundByTheNodesIdentity) {
   const auto other = client_.ClaimTook(code, relay_id, ours);
   ASSERT_TRUE(other);
   EXPECT_FALSE(other->has_value()) << "another certificate: another account claimed it first";
+}
+
+/** The app's one-key operator set and the certificate it signs for the node: version 2, Amp, naming `owner`. */
+struct OwnOperatorSet {
+  Key operator_key = Key::Of(0x67);
+  OperatorSet set = MakeOperatorSet(1, {operator_key.typed}).value();
+
+  RelayId Id() const { return set.Id(); }
+  std::string CertificateB64(const std::string& owner, const Key& transport, const uint64_t sequence = 1) const {
+    RelayCertificateBody body;
+    body.version = kRelayCertificateVersion2;
+    body.founding = set;
+    body.sequence = sequence;
+    body.issued_at = kNowMs;
+    body.transport_key = transport.typed;
+    body.signing_key = NodeSigning().typed;
+    body.bindings = kRelayBindingAmp;
+    body.ext = WithRelayOwner({}, owner).value();
+    return Base64Encode(
+        SignRelayCertificate(body, {OperatorSigner{.signer_index = 0, .secret_key = operator_key.pair.secret_key}})
+            .value());
+  }
+};
+
+RelayAnswer IdentityAnswer(const RelayId& relay_id, const std::string& certificate_b64) {
+  return Answer(200, R"({"schema_version":2,"relay_id":")" + relay_id.ToString() + R"(","certificate_b64":")" +
+                         certificate_b64 + R"("})");
+}
+
+TEST_F(NodeClaimClientTest, ALostAnswerIsOursWhenTheNodesCertificateNamesUsAsOwner) {
+  const OwnOperatorSet ours;
+  const std::string account = TheClaim().account_id;
+  const NodeClaimCode code{.peer_id = NodeTransport().PeerId(), .secret = kSecret, .addrs = {}, .relays = {}};
+  // The app restarted after the lost answer: the certificate the node holds is not the one it holds now (sequence 2
+  // signed again), and the claim is still its own.
+  transport_->answers.push_back(IdentityAnswer(ours.Id(), ours.CertificateB64(account, NodeTransport(), 2)));
+  const auto took = client_.ClaimedBy(code, ours.Id(), account, kNowMs);
+  ASSERT_TRUE(took) << took.error().message;
+  ASSERT_TRUE(took->has_value());
+  EXPECT_EQ(**took, NodeClaimLink(code, ours.Id()));
+  EXPECT_EQ(transport_->sent.back().op, relay_op::kRelayIdentity);
+}
+
+TEST_F(NodeClaimClientTest, ALostAnswerIsAnothersWhenTheRelayIdOrOwnerDiffers) {
+  const OwnOperatorSet ours;
+  const OwnOperatorSet theirs{.operator_key = Key::Of(0x68), .set = MakeOperatorSet(1, {Key::Of(0x68).typed}).value()};
+  const std::string account = TheClaim().account_id;
+  const NodeClaimCode code{.peer_id = NodeTransport().PeerId(), .secret = kSecret, .addrs = {}, .relays = {}};
+
+  transport_->answers.push_back(IdentityAnswer(theirs.Id(), theirs.CertificateB64(account, NodeTransport())));
+  auto took = client_.ClaimedBy(code, ours.Id(), account, kNowMs);
+  ASSERT_TRUE(took);
+  EXPECT_FALSE(took->has_value()) << "another operator set's relay";
+
+  transport_->answers.push_back(IdentityAnswer(
+      ours.Id(), ours.CertificateB64("account:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", NodeTransport())));
+  took = client_.ClaimedBy(code, ours.Id(), account, kNowMs);
+  ASSERT_TRUE(took);
+  EXPECT_FALSE(took->has_value()) << "another owner";
+
+  transport_->answers.push_back(IdentityAnswer(ours.Id(), ours.CertificateB64(account, Key::Of(0x69))));
+  took = client_.ClaimedBy(code, ours.Id(), account, kNowMs);
+  ASSERT_TRUE(took);
+  EXPECT_FALSE(took->has_value()) << "a certificate for another node";
+}
+
+TEST_F(NodeClaimClientTest, ACertificateThatDoesNotVerifyIsAnError) {
+  const OwnOperatorSet ours;
+  const OwnOperatorSet theirs{.operator_key = Key::Of(0x68), .set = MakeOperatorSet(1, {Key::Of(0x68).typed}).value()};
+  const std::string account = TheClaim().account_id;
+  const NodeClaimCode code{.peer_id = NodeTransport().PeerId(), .secret = kSecret, .addrs = {}, .relays = {}};
+  transport_->answers.push_back(IdentityAnswer(ours.Id(), theirs.CertificateB64(account, NodeTransport())));
+  EXPECT_FALSE(client_.ClaimedBy(code, ours.Id(), account, kNowMs)) << "our relay id, another set's certificate";
+  EXPECT_FALSE(client_.ClaimedBy(code, ours.Id(), account, kNowMs)) << "no answer";
 }
 
 } // namespace
