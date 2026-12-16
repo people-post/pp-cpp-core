@@ -1,32 +1,17 @@
 #pragma once
 
-#include "common/Logger.h"
+#include "common/Metrics.h"
 #include "core/base/ShareableLine.h"
 
-#include <string>
-#include <string_view>
 #include "core/types/CommonNames.h"
 
 namespace pp::core {
 
 /**
- * Operational metrics (Kenneth 2026-09-29): one line per event on its own "Metrics" channel —
- * `event=<name> k=v k=v…`, stable names and keys. Timings, rates and device load. The line is a
- * ShareableLine: it cannot carry content, names, raw ids or addresses, and `metrics.log` is part of
- * the diagnostics a user can send.
+ * Deprecated: the "Metrics" channel moved to pp-cpp-common (`common/Metrics.h`, namespace `pp::logging`) and is the
+ * same; these names go at core's next major. Its file, `metrics.log`, is part of the diagnostics a user can send.
  */
-inline logging::Logger& MetricsLog() {
-  static logging::Logger log = [] {
-    logging::Logger l = logging::getLogger("Metrics");
-    l.setLevel(logging::Level::INFO); // always on, whatever the developer log level
-    return l;
-  }();
-  return log;
-}
-
-class MetricsLine : public ShareableLine {
-public:
-  explicit MetricsLine(ShareWord event) : ShareableLine(MetricsLog(), event) {}
-};
+using logging::MetricsLine;
+using logging::MetricsLog;
 
 } // namespace pp::core

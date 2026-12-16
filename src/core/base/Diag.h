@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/Logger.h"
+#include "common/Diag.h"
 #include "core/base/ShareableLine.h"
 
 #include "core/types/CommonNames.h"
@@ -8,23 +8,11 @@
 namespace pp::core {
 
 /**
- * The "Diag" channel: troubleshooting events, in `logs/diag.log` (only these lines). It goes with the developer log
- * (ProductIdentity::log_file_name) only when the user sends their run logs (Settings → Advanced → Send run logs, test phase).
- * What may go in a line: ShareableLine.
+ * Deprecated: the "Diag" channel moved to pp-cpp-common (`common/Diag.h`, namespace `pp::logging`) and is the same;
+ * these names go at core's next major. Its file is `logs/diag.log`; it goes with the developer log
+ * (ProductIdentity::log_file_name) only when the user sends their run logs.
  */
-inline logging::Logger& DiagLog() {
-  static logging::Logger log = [] {
-    logging::Logger l = logging::getLogger("Diag");
-    l.setLevel(logging::Level::INFO); // always on, whatever the developer log level
-    return l;
-  }();
-  return log;
-}
-
-/** `DiagLine("relay.http_failed").Add("action", "send").Add("status", status).Emit();` */
-class DiagLine : public ShareableLine {
-public:
-  explicit DiagLine(ShareWord event) : ShareableLine(DiagLog(), event) {}
-};
+using logging::DiagLine;
+using logging::DiagLog;
 
 } // namespace pp::core

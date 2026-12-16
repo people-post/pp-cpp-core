@@ -18,7 +18,6 @@ ALLOWED = {
     "src/core/base/Diag.h",
     "src/core/base/Metrics.h",
     "src/core/base/ShareableLine.h",
-    "src/core/base/ShareableLine.cpp",
     "src/core/diagnostics/LogFile.cpp",
 }
 # The channel loggers themselves, or a logger named after a shareable channel.

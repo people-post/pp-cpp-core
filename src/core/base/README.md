@@ -4,9 +4,7 @@ The base's helpers: small utilities every capability may use, and the lines that
 `pp::core`; CMake `pp_core_base` (`pp::core_base`); included as `"core/base/…"`.
 
 **Rule:** base depends only on [`../types/`](../types/) (`pp_core_types`, and through it
-[`pp-cpp-common`](https://github.com/people-post/pp-cpp-common)) and
-[`pp-cpp-crypto`](https://github.com/people-post/pp-cpp-crypto) (`pp_crypto`, for the keyed hash of
-`ShareableLine::Ref`). It includes nothing else from `src/core/`.
+[`pp-cpp-common`](https://github.com/people-post/pp-cpp-common)). It includes nothing else from `src/core/`.
 
 ---
 
@@ -14,7 +12,7 @@ The base's helpers: small utilities every capability may use, and the lines that
 
 | Path | Contents |
 |------|----------|
-| *(root)* | Small utilities: `StartupTiming`, `ArgsText`, `BoundedRead`, `ByteRateLimiter`, `DeviceName`, `ImageMetadata`, `Iso8601`, `PathUtf8`, `ShareableLine` + its channels `Metrics` / `Diag` (lines that may leave the device), `Secret` (`SecretText`: a secret that cannot be logged), `ProductIdentity` (the names the app hands core: folder, log file, log tag, crash-dump title, upgrade page), `RenamedEnv` (a renamed environment variable: the new name, else the old one with a warning) |
+| *(root)* | Small utilities: `StartupTiming`, `ArgsText`, `BoundedRead`, `ByteRateLimiter`, `DeviceName`, `ImageMetadata`, `Iso8601`, `PathUtf8`, `ShareableLine` + its channels `Metrics` / `Diag` (lines that may leave the device; deprecated names for pp-cpp-common's `common/ShareableLine.h`, `Diag.h`, `Metrics.h`, until the next major), `Secret` (`SecretText`: a secret that cannot be logged), `ProductIdentity` (the names the app hands core: folder, log file, log tag, crash-dump title, upgrade page), `RenamedEnv` (a renamed environment variable: the new name, else the old one with a warning) |
 | `internal/` | `LengthPrefixedCodec` (u64-BE length + body) |
 | `testing/` | Test helpers: `VectorFile` (a frozen JSON vector file), `ScopedEnv` (an environment variable for one scope), `TeardownLikeTheApp` (frees owners the way the app does at quit) |
 | `tests/` | Unit tests (CTest label `capability:base`) |
