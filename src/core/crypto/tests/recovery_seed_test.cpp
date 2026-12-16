@@ -27,6 +27,10 @@ ByteVector Filled(uint8_t byte) {
 
 const test::VectorFile kFile{PP_RECOVERY_SEED_VECTORS_PATH, "PP_WRITE_RECOVERY_SEED_VECTORS"};
 
+// Two nodes' PeerIds, as a claim code carries them.
+constexpr const char kNodeA[] = "QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBvP";
+constexpr const char kNodeB[] = "QmZyhSEd95N31Az5Fvr9ZJ9Ugarzy5B1pbFfuUXtxEC9Cv";
+
 /** One seed's case: the seed, its phrase, each label's output and the account it makes. */
 pp::common::Object SeedCase(const std::string& name, const ByteVector& seed) {
   const RecoveryKeys keys = DeriveRecoveryKeys(seed).value();
@@ -46,6 +50,17 @@ pp::common::Object SeedCase(const std::string& name, const ByteVector& seed) {
   return row;
 }
 
+/** One node's operator key case: the seed, the node's PeerId, the info label and the operator key's seed. */
+pp::common::Object NodeCase(const std::string& name, const ByteVector& seed, const std::string& peer_id) {
+  pp::common::Object row;
+  row.set("name", name);
+  row.set("seed_hex", BytesToHex(seed));
+  row.set("peer_id", peer_id);
+  row.set("info", "relay-operator:" + peer_id);
+  row.set("operator_seed_hex", BytesToHex(DeriveRelayOperatorSeed(seed, peer_id).value()));
+  return row;
+}
+
 pp::common::Object BuildVectors() {
   ByteVector counting(kRecoverySeedBytes);
   for (size_t i = 0; i < counting.size(); ++i) {
@@ -55,13 +70,20 @@ pp::common::Object BuildVectors() {
   file.set("description",
            "A recovery seed's derivations (HKDF-SHA256, salt pp-browser-recovery-v1, one info label each; lengths "
            "32, 64, 32, 32, 32): each label's output for fixed seeds, the seed's BIP-0039 phrase and the account the "
-           "account-ml-dsa seed makes. Written by pp-cpp-core's recovery_seed_test.");
+           "account-ml-dsa seed makes. The relay-operator label (one operator key for all of an account's nodes) is "
+           "used by no app: each node's operator key is in relay_operator_per_node (info relay-operator: and the "
+           "node's PeerId as a claim code carries it, 32 bytes). Written by pp-cpp-core's recovery_seed_test.");
   file.set("version", int64_t{1});
   file.set("salt", "pp-browser-recovery-v1");
   std::vector<pp::common::Value> cases = {pp::common::ObjectValue(SeedCase("zeros", Filled(0x00))),
                                           pp::common::ObjectValue(SeedCase("0x42 repeated", Filled(0x42))),
                                           pp::common::ObjectValue(SeedCase("00 01 … 1f", counting))};
   file.set("cases", pp::common::ArrayValue(std::move(cases)));
+  std::vector<pp::common::Value> nodes = {
+      pp::common::ObjectValue(NodeCase("0x42 repeated, node A", Filled(0x42), kNodeA)),
+      pp::common::ObjectValue(NodeCase("0x42 repeated, node B", Filled(0x42), kNodeB)),
+      pp::common::ObjectValue(NodeCase("00 01 … 1f, node A", counting, kNodeA))};
+  file.set("relay_operator_per_node", pp::common::ArrayValue(std::move(nodes)));
   return file;
 }
 
@@ -141,11 +163,35 @@ TEST(RecoverySeedTest, TheSameSeedDerivesTheSameAccountEveryTime) {
   EXPECT_FALSE(DeriveRecoveryKeys(ByteVector(31, 0)));
 }
 
-// The relay operator's label (pp-specs CLAIM.md: the operator key comes back with the account) as first written: an app
-// that restores an account must find the same operator set, so its nodes' certificates stay its own.
+// The one-key-for-all-nodes label as first written (v7.3.0). Deprecated: no app uses it; each node has its own
+// (DeriveRelayOperatorSeed).
 TEST(RecoverySeedTest, TheRelayOperatorSeedIsFrozen) {
   EXPECT_EQ(BytesToHex(DeriveRecoveryKeys(Filled(0x42))->relay_operator_seed),
             "6d44f69e2349a00e41263ce16f67e087151cef559217c8dece3368c8cd0db538");
+}
+
+// Each node's operator key (pp-specs CLAIM.md, ON009): the label `relay-operator:` and the PeerId as the claim code
+// carries it. An app that restores an account derives the same key for each of its nodes.
+TEST(RecoverySeedTest, EachNodesOperatorSeedIsFrozen) {
+  EXPECT_EQ(BytesToHex(DeriveRelayOperatorSeed(Filled(0x42), kNodeA).value()),
+            "ca565408cc68c01b1872ac4aa6dac0d733bab2c403c6a4e68e55df9592a9afe5");
+}
+
+TEST(RecoverySeedTest, EachNodeHasItsOwnOperatorSeed) {
+  const ByteVector a = DeriveRelayOperatorSeed(Filled(0x42), kNodeA).value();
+  EXPECT_EQ(a.size(), 32u);
+  EXPECT_EQ(DeriveRelayOperatorSeed(Filled(0x42), kNodeA).value(), a);
+  EXPECT_NE(DeriveRelayOperatorSeed(Filled(0x42), kNodeB).value(), a);
+  EXPECT_NE(DeriveRelayOperatorSeed(Filled(0x43), kNodeA).value(), a);
+  EXPECT_NE(DeriveRecoveryKeys(Filled(0x42))->relay_operator_seed, a);
+  EXPECT_TRUE(MlDsa::GenerateKeyPairFromSeed(a));
+}
+
+TEST(RecoverySeedTest, AnOperatorSeedNeedsASeedAndAPeerId) {
+  EXPECT_FALSE(DeriveRelayOperatorSeed(ByteVector(31, 0x42), kNodeA));
+  EXPECT_FALSE(DeriveRelayOperatorSeed(Filled(0x42), ""));
+  EXPECT_FALSE(DeriveRelayOperatorSeed(Filled(0x42), "QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBv"));
+  EXPECT_FALSE(DeriveRelayOperatorSeed(Filled(0x42), std::string(" ") + kNodeA));
 }
 
 TEST(RecoverySeedVectorsTest, WriteAFreshFileWhenAsked) {
