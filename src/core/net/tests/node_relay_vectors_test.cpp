@@ -566,6 +566,9 @@ Object BuildVectors() {
   {
     Object section;
     section.set("domain", std::string(kRelayOfferDomain));
+    section.set("offer_set_answers",
+                "taken and already_held are one answer on the wire, 200 {}; invalid_request (400), "
+                "payment_unavailable (503) and relay_upgrade_required (400) are refusals with that code");
     section.set("pay_to_entry_type", int64_t{kRelayPayToEntryType});
     section.set("max_price_minor", PayDecimal(kMaxRelayOfferPriceMinor));
     std::vector<Value> sign_bytes;
