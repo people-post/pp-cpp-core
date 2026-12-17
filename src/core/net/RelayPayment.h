@@ -68,6 +68,13 @@ struct RelayPayQuote {
   uint64_t amount = 0;
   /** The counted transfers so far. */
   uint64_t received = 0;
+  /**
+   * The transfers in a block that is not final yet (PAYMENT.md § Admitted before it is final); 0 when the answer has
+   * none (none seen, or a relay that does not read ahead of finality). Read on a pending or expired quote only.
+   */
+  uint64_t seen = 0;
+  /** Unix ms: the end of the account's admission on what is seen, or 0 when it is not admitted so. */
+  int64_t admitted_until = 0;
   uint64_t periods = 0;
   std::string reference;
   /** Unix ms. */
@@ -79,8 +86,9 @@ struct RelayPayQuote {
 
 /**
  * Reads the answer: `schema_version` 1 (above: AppError::NewerFormat), a known `state`, `paid_until`, and for a quote
- * its fields (decimal strings as PayRequest's, `periods` 1 to 12, a reference as a relay writes it). Unknown keys are
- * ignored.
+ * its fields (decimal strings as PayRequest's, `periods` 1 to 12, a reference as a relay writes it). A pending or
+ * expired quote may carry `seen` (a decimal string) and `admitted_until` (Unix ms above 0): absent, 0 and none; either
+ * malformed, the quote is. A credited quote's are not read. Unknown keys are ignored.
  */
 Roe<RelayPayQuote> RelayPayQuoteFromJson(const Object& json);
 /** The answer's JSON, as a relay writes it (tests, a serving node). */
@@ -94,8 +102,9 @@ bool RelayPayQuoteMatchesOffer(const RelayPayQuote& quote, const RelayOffer& off
 
 /**
  * The payment request for a quote (PAYMENT.md § The payment request): a pending quote that matches `offer`, for what
- * is left of it (`amount` − `received`). An error when the quote is not pending, does not match, or is paid in full
- * (no request once `received` reaches `amount`).
+ * is left of it (`amount` − `received` − `seen`). An error when the quote is not pending, does not match, or nothing is
+ * left (no request once `received` and `seen` together reach `amount`: a person who paid is not asked again while the
+ * payment settles).
  */
 Roe<PayRequest> PayRequestForQuote(const RelayPayQuote& quote, const RelayOffer& offer);
 
