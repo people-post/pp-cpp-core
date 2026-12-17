@@ -405,30 +405,7 @@ Roe<std::vector<mesh::MeshNodeHit>> MeshNodeHitsFromDirectoryJson(const std::str
       }
     }
     if (const Array* endpoints = obj->getArray("endpoints")) {
-      for (const Value& ep_val : endpoints->elements) {
-        const Object* ep = asObject(ep_val);
-        if (!ep) {
-          continue;
-        }
-        mesh::DirectoryEndpoint row;
-        if (auto peer = ep->getString("peer_id")) {
-          row.peer_id = *peer;
-        }
-        if (row.peer_id.empty()) {
-          continue;
-        }
-        if (auto updated = ep->getIf<int64_t>("updated_at")) {
-          row.updated_at = *updated;
-        }
-        if (const Array* mas = ep->getArray("multiaddrs")) {
-          for (const Value& ma : mas->elements) {
-            if (auto s = asString(ma)) {
-              row.multiaddrs.push_back(*s);
-            }
-          }
-        }
-        hit.endpoints.push_back(std::move(row));
-      }
+      ParseDirectoryEndpointsArray(*endpoints, hit.endpoints); // a directory row's endpoints, relays named as kept
     }
     out.push_back(std::move(hit));
   }

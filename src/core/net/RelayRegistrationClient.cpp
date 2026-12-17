@@ -2,6 +2,8 @@
 
 #include "core/error/AppError.h"
 
+#include "mesh/types/RelayNames.h"
+
 #include <utility>
 #include "common/ValueJson.h"
 
@@ -9,16 +11,27 @@ namespace pp::core {
 
 namespace {
 
-void PutMultiaddrs(Object& body, const std::vector<std::string>& multiaddrs) {
-  if (multiaddrs.empty()) {
-    return;
+Value StringArray(const std::vector<std::string>& items) {
+  std::vector<Value> out;
+  out.reserve(items.size());
+  for (const std::string& item : items) {
+    out.push_back(Value(item));
   }
-  std::vector<Value> addrs;
-  addrs.reserve(multiaddrs.size());
-  for (const std::string& ma : multiaddrs) {
-    addrs.push_back(Value(ma));
+  return ArrayValue(std::move(out));
+}
+
+/**
+ * The node's addresses, and with `publish.relays` set its relays: both lists always, `[]` included, so the directory
+ * clears what the node no longer has. Without it, the addresses only when there are some (a person's registration).
+ */
+void PutReach(Object& body, const std::string& peer_id, const std::vector<std::string>& multiaddrs,
+              const RegistrationPublishOpts& publish) {
+  if (!multiaddrs.empty() || publish.relays) {
+    body.set("multiaddrs", StringArray(multiaddrs));
   }
-  body.set("multiaddrs", ArrayValue(std::move(addrs)));
+  if (publish.relays) {
+    body.set("relays", StringArray(mesh::NamedRelays(*publish.relays, peer_id)));
+  }
 }
 
 bool Ok(const RelayAnswer& answer) {
@@ -61,7 +74,7 @@ Roe<RegistrationStartResult> RelayRegistrationClient::StartRegistration(
   if (!peer_id.empty()) {
     body.set("peer_id", peer_id);
   }
-  PutMultiaddrs(body, multiaddrs);
+  PutReach(body, peer_id, multiaddrs, publish);
   ApplyRegistrationPublishOpts(body, publish);
   const auto answer = transport_->Call(relay_op::kRegisterStart, body);
   if (!answer) {
@@ -102,7 +115,7 @@ Roe<RegistrationResult> RelayRegistrationClient::FinishRegistration(
   if (!peer_id.empty()) {
     body.set("peer_id", peer_id);
   }
-  PutMultiaddrs(body, multiaddrs);
+  PutReach(body, peer_id, multiaddrs, publish);
   ApplyRegistrationPublishOpts(body, publish);
   if (publish.account_card) {
     body.set("account_card", *publish.account_card);

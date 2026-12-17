@@ -7,6 +7,8 @@
 namespace pp::core {
 
 /**
+ * Deprecated: nothing calls the cleanup any more; it goes at pp-cpp-core's next major, with RemoveRetiredKeychainBackup.
+ *
  * The app version from which RemoveRetiredKeychainBackup is itself removed: by then every phone that had the item has
  * launched a build that deleted it. retired_keychain_backup_test fails from this version on, so the release bump that
  * reaches it removes the cleanup. The iOS Keychain store itself stays: the recovery seed's easy tier keeps it in the
@@ -15,6 +17,8 @@ namespace pp::core {
 inline constexpr const char kRetiredKeychainBackupRemoveAt[] = "1.2.0";
 
 /**
+ * Deprecated: removed at pp-cpp-core's next major; an app from kRetiredKeychainBackupRemoveAt on no longer runs it.
+ *
  * Delete the account backup item earlier builds left in the iOS Keychain. Restore is unsupported,
  * so nothing reads it, and it held the account's secret keys under the PIN past an uninstall. Idempotent; a
  * no-op where `keychain` is unsupported. The app runs it once messaging is up, with the OS store.

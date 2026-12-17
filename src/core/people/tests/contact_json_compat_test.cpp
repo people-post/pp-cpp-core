@@ -231,4 +231,40 @@ TEST(ContactJsonCompat, ParsesDirectoryIconAndRoundTripsContactRemote) {
   EXPECT_EQ(hit_again.icon->url, hit.icon->url);
 }
 
+// A lookup row's endpoints name their relays as a reader keeps them (PeerIds only, not the endpoint itself, no
+// repeats, at most four), and a hit written back keeps them; an endpoint naming none writes no `relays`.
+TEST(ContactJsonCompat, DirectoryHitEndpointsNameTheirRelays) {
+  const auto peer = [](const char letter) { return "Qm" + std::string(44, letter); };
+  const std::string me = peer('M');
+  Object endpoint;
+  endpoint.set("peer_id", me);
+  endpoint.set("multiaddrs", ArrayValue({}));
+  std::vector<Value> relays;
+  for (const std::string& relay :
+       {peer('A'), std::string("junk"), me, peer('A'), peer('B'), peer('C'), peer('D'), peer('E')}) {
+    relays.push_back(Value(relay));
+  }
+  endpoint.set("relays", ArrayValue(std::move(relays)));
+  Object bare;
+  bare.set("peer_id", peer('Z'));
+  bare.set("multiaddrs", ArrayValue({}));
+  Object json;
+  json.set("account_id", "account:node");
+  json.set("endpoints", ArrayValue({ObjectValue(std::move(endpoint)), ObjectValue(std::move(bare))}));
+
+  const pp::mesh::DirectoryHit hit = DirectoryHitFromJson(json);
+  ASSERT_EQ(hit.endpoints.size(), 2u);
+  const std::vector<std::string> kept{peer('A'), peer('B'), peer('C'), peer('D')};
+  EXPECT_EQ(hit.endpoints[0].relays, kept);
+  EXPECT_TRUE(hit.endpoints[1].relays.empty());
+
+  const pp::mesh::DirectoryHit again = DirectoryHitFromJson(DirectoryHitToJson(hit));
+  ASSERT_EQ(again.endpoints.size(), 2u);
+  EXPECT_EQ(again.endpoints[0].relays, kept);
+  const Object written_hit = DirectoryHitToJson(hit);
+  const Array* written = written_hit.getArray("endpoints");
+  ASSERT_NE(written, nullptr);
+  EXPECT_FALSE(asObject(written->elements[1])->contains("relays"));
+}
+
 } // namespace
