@@ -39,8 +39,9 @@ struct RegistrationLossBackoff {
 };
 
 /**
- * Our account on our other relays: once the account is registered on its preferred relay (the person's act, kept in the
- * identity), it registers on each other relay of ours with the same card — and again when the card changes, when that
+ * Our account on our other relays (each one the person claimed or added): the account registers on each with its card,
+ * whether or not its preferred relay holds a registration (an account whose own node is its only relay is registered
+ * there) — and again when the card changes, when that
  * registration nears its expiry (14 days, as the preferred one), or after a failure (a backoff from kFirstRetryMs
  * doubling to kMaxRetryMs; once a day, kRefusedRetryMs, after a refusal asking again will not change). What a relay
  * answered is reported (SetOnResult: the owner keeps it, OurRelaysStore) and given back at the next start
@@ -93,7 +94,7 @@ public:
    * is set and counts time asleep (util::MonotonicNowMs by default).
    */
   void SetMonotonicClockForTest(std::function<int64_t()> clock) { mono_clock_ = std::move(clock); }
-  /** The relays due a registration at `now_ms` (none while the account has no registration of its own). */
+  /** The relays due a registration at `now_ms` (none while there is no account). */
   std::vector<std::string> Due(int64_t now_ms);
   /** Registers on every relay due (one run at a time: a second call meanwhile does nothing). */
   void RunDue(int64_t now_ms);
