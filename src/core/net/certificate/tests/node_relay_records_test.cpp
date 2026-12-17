@@ -287,6 +287,13 @@ TEST(NodeRelayRecordsTest, TheRelayTakesItsOwnersNewerPayableOffer) {
 
   const RelayOffer held = RelayOfferFromJson(free_offer).value();
   EXPECT_EQ(Set(free_offer, {held}), RelayOfferSetVerdict::kAlreadyHeld);
+  // The held terms signed again are a new record (the signature differs each time) that is not later: refused.
+  const Object signed_again = SignedOffer(Offer());
+  ASSERT_NE(signed_again.getString("signature"), free_offer.getString("signature"));
+  EXPECT_EQ(Set(signed_again, {held}), RelayOfferSetVerdict::kRefused) << "a new record needs a later issued_at";
+  RelayOffer later = Offer();
+  later.issued_at += kReceiptMinuteMs;
+  EXPECT_EQ(Set(SignedOffer(later), {held}), RelayOfferSetVerdict::kTaken) << "the same terms, later";
   EXPECT_EQ(Set(priced, {held}), RelayOfferSetVerdict::kTaken);
   EXPECT_EQ(Set(SignedOffer(PricedOffer(kReceiptNowMs - kReceiptMinuteMs)), {held}), RelayOfferSetVerdict::kRefused)
       << "older than the one held";

@@ -159,6 +159,55 @@ TEST(RelayPaymentTest, ThePaymentRequestIsWhatIsLeftOfAMatchingPendingQuote) {
   EXPECT_FALSE(PayRequestForQuote(mismatch, offer));
 }
 
+// Admitted before it is final (PAYMENT.md): what is in a block counts against the request, so a payer is not asked
+// again while the payment settles; nothing is left once received and seen reach amount, whatever their sum.
+TEST(RelayPaymentTest, WhatIsSeenCountsAgainstTheRequest) {
+  const RelayOffer offer = PricedOffer();
+  RelayPayQuote seen = Pending(3, 1000);
+  seen.seen = 2000;
+  EXPECT_EQ(PayRequestForQuote(seen, offer).value().amount, 3 * kPrice - 3000);
+  seen.seen = 3 * kPrice - 1000;
+  EXPECT_FALSE(PayRequestForQuote(seen, offer)) << "fully seen: no request";
+  seen.seen = std::numeric_limits<uint64_t>::max();
+  EXPECT_FALSE(PayRequestForQuote(seen, offer)) << "more seen than asked: no request, and no sum wraps";
+}
+
+TEST(RelayPaymentTest, APendingOrExpiredQuoteCarriesWhatIsSeen) {
+  for (const RelayPayState state : {RelayPayState::kPending, RelayPayState::kExpired}) {
+    RelayPayQuote quote = Pending(3, 1000);
+    quote.state = state;
+    quote.seen = 2000;
+    quote.admitted_until = Pending().expires_at + 1;
+    const Object json = RelayPayQuoteToJson(quote);
+    EXPECT_EQ(json.getString("seen").value_or(""), "2000");
+    EXPECT_EQ(json.getIf<int64_t>("admitted_until").value_or(0), quote.admitted_until);
+    EXPECT_EQ(RelayPayQuoteFromJson(json).value(), quote);
+  }
+  const Object none_seen = RelayPayQuoteToJson(Pending());
+  EXPECT_FALSE(none_seen.contains("seen")) << "absent when 0";
+  EXPECT_FALSE(none_seen.contains("admitted_until")) << "absent when not admitted";
+
+  RelayPayQuote credited = Pending(3, 3 * kPrice);
+  credited.state = RelayPayState::kCredited;
+  Object credited_json = RelayPayQuoteToJson(credited);
+  credited_json.set("seen", "5");
+  credited_json.set("admitted_until", int64_t{9});
+  const RelayPayQuote read = RelayPayQuoteFromJson(credited_json).value();
+  EXPECT_EQ(read.seen, 0U) << "a credited quote's are not read";
+  EXPECT_EQ(read.admitted_until, 0);
+
+  auto with = [](const std::string& key, const std::string& value_json) {
+    Object json = RelayPayQuoteToJson(Pending());
+    json.set(key, pp::common::ParseValue(value_json).value());
+    return json;
+  };
+  EXPECT_EQ(RelayPayQuoteFromJson(with("seen", R"("0")")).value().seen, 0U) << "0 reads as absent";
+  for (const Object& json : {with("seen", "2000"), with("seen", R"("02000")"), with("seen", R"("")"),
+                             with("admitted_until", "0"), with("admitted_until", R"("1")")}) {
+    EXPECT_FALSE(RelayPayQuoteFromJson(json)) << pp::common::DumpJson(json);
+  }
+}
+
 TEST(RelayPaymentTest, OffersThatDoNotCheckOutReadAsNone) {
   const RelayOffer offer = PricedOffer();
   RelayOffer forged = offer;

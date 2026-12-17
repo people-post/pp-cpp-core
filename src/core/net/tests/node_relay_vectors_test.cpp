@@ -282,6 +282,10 @@ std::vector<OfferSetCase> OfferSetCases() {
   cases.push_back({.name = "newer_than_the_held_offer",
                    .offer = SignedOffer(PricedOffer(kReceiptNowMs + kReceiptMinuteMs)),
                    .held = {held_priced}});
+  // The held terms signed again: a new record (an ML-DSA signature differs each time), not later, so refused.
+  Object signed_again = SignedOffer(PricedOffer(kReceiptNowMs));
+  EXPECT_NE(signed_again.getString("signature"), held_priced.getString("signature"));
+  cases.push_back({.name = "the_held_terms_signed_again", .offer = signed_again, .held = {held_priced}});
   RelayOffer same_time = PricedOffer();
   same_time.retention_days = 30;
   cases.push_back({.name = "not_newer_than_the_held_offer", .offer = SignedOffer(same_time), .held = {held_priced}});
@@ -457,6 +461,15 @@ std::vector<QuoteCase> QuoteCases() {
   cases.push_back({"partly_received", "priced", Quote(RelayPayState::kPending, 1000)});
   cases.push_back({"fully_received", "priced", Quote(RelayPayState::kPending, 3 * kPrice)});
   cases.push_back({"credited", "priced", Quote(RelayPayState::kCredited, 3 * kPrice)});
+  // Admitted before it is final: what is in a block counts against the request, so a payer is not asked again.
+  RelayPayQuote partly_seen = Quote(RelayPayState::kPending, 1000);
+  partly_seen.seen = 2000;
+  partly_seen.admitted_until = 0;
+  cases.push_back({"partly_seen", "priced", partly_seen});
+  RelayPayQuote fully_seen = Quote(RelayPayState::kPending, 1000);
+  fully_seen.seen = 3 * kPrice - 1000;
+  fully_seen.admitted_until = kReceiptNowMs + 25 * 60 * kReceiptMinuteMs;
+  cases.push_back({"fully_seen", "priced", fully_seen});
   RelayPayQuote other_account = Quote();
   other_account.pay_to = kPayToAccount + 1;
   cases.push_back({"another_pay_to", "priced", other_account});
@@ -861,8 +874,23 @@ TEST(NodeRelayVectorsTest, TheCasesTheContractNames) {
   EXPECT_EQ(verdict_of("offers", "offer_set", "unknown_critical_entry_signature_fails"), "invalid_request");
   EXPECT_EQ(verdict_of("offers", "offer_set", "to_anyone"), "invalid_request");
   EXPECT_EQ(verdict_of("offers", "offer_set", "the_held_offer_again"), "already_held");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "the_held_terms_signed_again"), "invalid_request");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "newer_than_the_held_offer"), "taken");
   EXPECT_EQ(verdict_of("", "payment_requests", "unknown_key_ignored"), "accepted");
   EXPECT_EQ(verdict_of("", "payment_requests", "another_network"), "network_not_held");
+  for (const Object* row : Rows(fresh, "quotes")) {
+    const std::string name = row->getString("name").value_or("");
+    if (name == "partly_seen") {
+      const auto request = ReadPayRequest(row->getString("request").value_or(""), {kNetwork});
+      ASSERT_EQ(request.verdict, PayRequestVerdict::kAccepted);
+      EXPECT_EQ(request.request.amount, 3 * kPrice - 1000 - 2000) << "amount less received less seen";
+      EXPECT_FALSE(ObjectAt(*row, "quote").contains("admitted_until")) << "not admitted: none written";
+    }
+    if (name == "fully_seen") {
+      EXPECT_TRUE(row->isNull("request")) << "no request once received and seen reach amount";
+      EXPECT_TRUE(ObjectAt(*row, "quote").contains("admitted_until"));
+    }
+  }
   for (const Object* row : Rows(fresh, "quotes")) {
     if (row->getString("name").value_or("") == "fully_received") {
       EXPECT_TRUE(row->getIf<bool>("matches").value_or(false));

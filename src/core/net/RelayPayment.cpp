@@ -99,6 +99,23 @@ Roe<RelayPayQuote> RelayPayQuoteFromJson(const Object& json) {
   quote.received = *received;
   quote.periods = static_cast<uint64_t>(*periods);
   quote.expires_at = *expires_at;
+  if (quote.state == RelayPayState::kPending || quote.state == RelayPayState::kExpired) {
+    // What is in a block but not final, and the admission on it: only these quotes carry them.
+    if (json.contains("seen")) {
+      const auto seen = DecimalField(json, "seen");
+      if (!seen) {
+        return Error("pay quote: seen is malformed");
+      }
+      quote.seen = *seen;
+    }
+    if (json.contains("admitted_until")) {
+      const auto admitted_until = json.getIf<int64_t>("admitted_until");
+      if (!admitted_until || *admitted_until <= 0) {
+        return Error("pay quote: admitted_until is malformed");
+      }
+      quote.admitted_until = *admitted_until;
+    }
+  }
   return quote;
 }
 
@@ -117,6 +134,14 @@ Object RelayPayQuoteToJson(const RelayPayQuote& quote) {
   json.set("periods", static_cast<int64_t>(quote.periods));
   json.set("reference", quote.reference);
   json.set("expires_at", quote.expires_at);
+  if (quote.state == RelayPayState::kPending || quote.state == RelayPayState::kExpired) {
+    if (quote.seen > 0) {
+      json.set("seen", PayDecimal(quote.seen));
+    }
+    if (quote.admitted_until > 0) {
+      json.set("admitted_until", quote.admitted_until);
+    }
+  }
   return json;
 }
 
@@ -143,12 +168,13 @@ Roe<PayRequest> PayRequestForQuote(const RelayPayQuote& quote, const RelayOffer&
   if (!RelayPayQuoteMatchesOffer(quote, offer)) {
     return Error("pay quote: does not match the relay's offer");
   }
-  if (quote.received >= quote.amount) {
-    return Error("pay quote: already paid in full");
+  // received and seen are the relay's numbers: compared without adding, so no sum can wrap.
+  if (quote.received >= quote.amount || quote.seen >= quote.amount - quote.received) {
+    return Error("pay quote: paid in full, counted or seen");
   }
   return PayRequest{.network = quote.network,
                     .pay_to = quote.pay_to,
-                    .amount = quote.amount - quote.received,
+                    .amount = quote.amount - quote.received - quote.seen,
                     .reference = quote.reference,
                     .expires_at = quote.expires_at};
 }
