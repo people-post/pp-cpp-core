@@ -263,6 +263,9 @@ std::string RelayRegistrationFailureCode(const Error& error) {
     if (code == Err::Network::RelayIdentityUnavailable) {
       return kRegistrationIdentity;
     }
+    if (code == Err::Network::PaymentRequired) {
+      return kRegistrationPayment; // the relay answered: pay, not down
+    }
     return code == Err::Network::HttpRejected ? kRegistrationRefused : kRegistrationUnreachable;
   }
   return kRegistrationOther;

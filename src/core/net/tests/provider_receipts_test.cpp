@@ -2,6 +2,7 @@
 // register/finish, renewed with two days left at the registrar it came from, dropped when it ends or its provider
 // revokes the account; a registrar that cannot sign is asked again later.
 #include "core/net/ProviderReceipts.h"
+#include "core/net/OurRelaysStore.h"
 
 #include "core/net/certificate/tests/ReceiptTestKeys.h"
 
@@ -163,6 +164,17 @@ TEST_F(ProviderReceiptsTest, AServicesRefusalRevokesOrRenewsAndNotRegisteredDrop
   receipts.OnRefused(provider_.account_id, "receipt_revoked");
   EXPECT_TRUE(receipts.Held().empty());
   EXPECT_EQ(revoked_, std::vector<std::string>{provider_.account_id});
+}
+
+// A priced relay whose paid time ran out refuses the renewal with 402 payment_required: "pay", not "unreachable".
+TEST_F(ProviderReceiptsTest, ARenewalAtAPricedRelayWithNoPaidTimeAsksForPayment) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://relay.example"));
+  registrar_->answer = RelayAnswer{.status = 402, .body = R"({"error":"pay","code":"payment_required"})"};
+  const auto renewed = receipts.Renew(provider_.account_id);
+  ASSERT_FALSE(renewed);
+  EXPECT_EQ(RelayRegistrationFailureCode(renewed.error()), kRegistrationPayment);
+  EXPECT_EQ(receipts.Held().size(), 1u) << "the current one is kept while it lasts";
 }
 
 TEST_F(ProviderReceiptsTest, ANewerAppsFileIsKeptAndNotWritten) {

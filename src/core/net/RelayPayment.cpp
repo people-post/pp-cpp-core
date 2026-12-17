@@ -69,6 +69,14 @@ std::string_view RelayPayStateName(const RelayPayState state) {
   return "none";
 }
 
+std::optional<Error> RelayAccountPaymentRefusal(const long status, const std::string& body) {
+  if (status != 402 || RelayRefusalCode(body) != kPaymentRequiredCode) {
+    return std::nullopt;
+  }
+  return AppError::Network(Err::Network::PaymentRequired,
+                           "Relay refused: this account has no paid time there (payment_required)");
+}
+
 Roe<RelayPayQuote> RelayPayQuoteFromJson(const Object& json) {
   if (auto version = CheckSchemaVersion(json, kRelayPayQuoteSchemaVersion, "pay quote"); !version) {
     return version.error();

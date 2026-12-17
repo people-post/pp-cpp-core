@@ -5,6 +5,7 @@
 
 #include "core/net/HttpRelayTransport.h"
 #include "core/net/OrgBackendClientsImpl.h"
+#include "core/net/OurRelaysStore.h"
 
 #include "common/ValueJson.h"
 #include "core/error/AppError.h"
@@ -86,6 +87,34 @@ TEST_F(RelayRegistrationClientTest, EachStepGoesAsItsOpWithItsBody) {
   EXPECT_EQ(transport_->sent[2].op, "profile");
   EXPECT_EQ(transport_->sent[3].op, "revoke");
   EXPECT_EQ(transport_->sent[3].body.getString("registration_id").value_or(""), "r1");
+}
+
+// A priced relay refuses an account with no paid time there with 402 payment_required, at either step: the page says
+// "pay" (`payment`), not "unreachable"; any other 4xx stays refused, and no answer stays unreachable.
+TEST_F(RelayRegistrationClientTest, APricedRelayAsksForPaymentAtEitherStep) {
+  const std::string pay = R"({"error":"pay first","code":"payment_required"})";
+  transport_->answers.push_back(RelayAnswer{.status = 402, .body = pay});
+  const auto started = client_.StartRegistration("pk", "Ann", "kem", "QmMe", {});
+  ASSERT_FALSE(started);
+  EXPECT_EQ(RelayRegistrationFailureCode(started.error()), kRegistrationPayment);
+
+  transport_->answers.push_back(RelayAnswer{.status = 402, .body = pay});
+  const auto finished = client_.FinishRegistration("c1", "pk", "Ann", Signed(), "kem", "binding");
+  ASSERT_FALSE(finished);
+  EXPECT_EQ(RelayRegistrationFailureCode(finished.error()), kRegistrationPayment);
+
+  for (const RelayAnswer& other : {RelayAnswer{.status = 402, .body = R"({"error":"x","code":"something_else"})"},
+                                   RelayAnswer{.status = 403, .body = pay}, RelayAnswer{.status = 400, .body = "{}"}}) {
+    transport_->answers.push_back(other);
+    const auto refused = client_.FinishRegistration("c1", "pk", "Ann", Signed(), "kem", "binding");
+    ASSERT_FALSE(refused);
+    EXPECT_EQ(RelayRegistrationFailureCode(refused.error()), kRegistrationRefused) << other.status << " " << other.body;
+  }
+
+  transport_->answers.push_back(AppError::Network(Err::Network::Unreachable, "no answer"));
+  const auto unreachable = client_.StartRegistration("pk", "Ann", "kem", "QmMe", {});
+  ASSERT_FALSE(unreachable);
+  EXPECT_EQ(RelayRegistrationFailureCode(unreachable.error()), kRegistrationUnreachable);
 }
 
 // A PeerId's written form (`Qm` and 44 base58 characters) made of one letter.
