@@ -11,8 +11,10 @@
 #include "common/Value.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "core/types/CommonNames.h"
 
 namespace pp::core {
@@ -29,6 +31,10 @@ namespace pp::core {
  *   offer  = "pp-browser:relay-offer" 00 ‖ u8 1 ‖ LenUtf8 provider ‖ 32 bytes relay id ‖ u8 who (1 friends, 2 anyone)
  *            ‖ u32 retention_days ‖ u64 max_records ‖ u64 max_bytes ‖ u64 price_minor ‖ LenUtf8 currency
  *            ‖ u8 period (0 none, 1 month) ‖ i64 issued_at ‖ ext area
+ *
+ * A priced offer names where it is paid in its non-critical `pay_to` entry (0x0006; pp-specs PAYMENT.md):
+ *
+ *   pay_to = LenUtf8 networkId ‖ u64 account number
  */
 
 // Frozen wire values: released peers verify these exact bytes, so they keep their historical text (an app's former
@@ -128,7 +134,10 @@ Object RelayOfferToJson(const RelayOffer& offer);
  */
 Roe<RelayOffer> RelayOfferFromJson(const Object& json);
 ByteVector RelayOfferSignedBytes(const RelayOffer& offer);
-/** Refused: `max_records`, `max_bytes` or `price_minor` above 2^63 − 1, which the JSON form cannot carry. */
+/**
+ * Refused: `max_records`, `max_bytes` or `price_minor` above 2^63 − 1, which the JSON form cannot carry, and a priced
+ * offer that is not payable (RelayOfferPayment), which no relay takes.
+ */
 Roe<RelayOffer> SignRelayOffer(RelayOffer offer, const ProviderBytesSigner& sign);
 /**
  * Steps 1–5 for an offer's JSON under the provider's key (typed, base64; it must hash to the offer's provider). Whether
@@ -137,6 +146,74 @@ Roe<RelayOffer> SignRelayOffer(RelayOffer offer, const ProviderBytesSigner& sign
 SignedReceipt ReadSignedRelayOffer(const Object& json, const std::string& provider_key_b64, RelayOffer* received);
 /** What a payment promise's `service_ref` names: `offer:<relay id>:<issued_at>`. */
 std::string RelayOfferServiceRef(const RelayOffer& offer);
+
+/** The offer's `pay_to` entry (0x0006, not critical): the ledger network and the provider's account a price is paid to. */
+inline constexpr uint16_t kRelayPayToEntryType = 0x0006;
+/** A quote buys 1 to this many periods (PAYMENT.md § The quote call). */
+inline constexpr uint64_t kMaxRelayPayPeriods = 12;
+/** A priced offer's `price_minor` is at most ⌊(2^64 − 1) / 12⌋, so the price of any quote fits a ledger amount (u64). */
+inline constexpr uint64_t kMaxRelayOfferPriceMinor = UINT64_MAX / kMaxRelayPayPeriods;
+
+/** Where a priced offer is paid: a ledger's `networkId` (1 to 256 bytes, no control character) and an account on it. */
+struct RelayPayTo {
+  std::string network_id;
+  uint64_t account = 0;
+
+  bool operator==(const RelayPayTo&) const = default;
+};
+
+/** The offer's `pay_to` entry; none when it has none or the entry is malformed (a reader still takes the offer). */
+std::optional<RelayPayTo> RelayOfferPayTo(const RelayOffer& offer);
+/** `ext` with its `pay_to` entry set to `pay_to` (its other entries kept). Refused: a malformed network id, a full area. */
+Roe<pp::ExtArea> WithRelayPayTo(const pp::ExtArea& ext, const RelayPayTo& pay_to);
+
+/** A price above 0: the relay is not free (PAYMENT.md § The price). */
+inline bool RelayOfferIsPriced(const RelayOffer& offer) {
+  return offer.price_minor > 0;
+}
+/**
+ * Where a priced offer is paid, when an app may pay it and a relay takes it as its own: currency `pp_credit`, period
+ * `month`, `price_minor` at most kMaxRelayOfferPriceMinor and a well-formed `pay_to`. An error for a free offer or one
+ * that is not payable (readers still take any currency within the bounds on the record).
+ */
+Roe<RelayPayTo> RelayOfferPayment(const RelayOffer& offer);
+
+enum class RelayOfferSetVerdict : uint8_t {
+  /** A newer offer for its `who`: the relay serves it in place of the one it held. */
+  kTaken,
+  /** The offer the relay holds, sent again: answered as taken. */
+  kAlreadyHeld,
+  /**
+   * `invalid_request`: not the owner's offer for this relay, not to friends, not valid now, not newer, or priced and
+   * not payable.
+   */
+  kRefused,
+  /** `relay_upgrade_required`: a newer offer version, an unknown signature algorithm or an unknown critical entry. */
+  kUpgradeRequired,
+  /** `payment_unavailable`: priced on a ledger network the relay has no network card or setting for. */
+  kPaymentUnavailable,
+};
+
+struct RelayOfferSet {
+  RelayOfferSetVerdict verdict = RelayOfferSetVerdict::kRefused;
+  /** kTaken, kAlreadyHeld: the offer. */
+  RelayOffer offer;
+  /** Why it was refused, for a log line. */
+  std::string reason;
+};
+
+/**
+ * The relay's `offer-set` (NODE_RELAY_RECORDS.md § Giving a relay its offer): ReadSignedRelayOffer under the owner's
+ * key (update needed: kUpgradeRequired; the receiver's order finds an unknown critical entry after the signature), then
+ * its relay id is `relay_id`, its provider `owner`, its `who` friends, its `issued_at` at most 5 minutes ahead of
+ * `now_ms`, a priced one is payable (RelayOfferPayment). Then against `held` (the offers the relay serves, one per `who`): the same
+ * offer is kAlreadyHeld, one issued no later than the held one for its `who` is refused. Last, a priced offer's network
+ * must be one of `known_networks` (the networkIds of the relay's ledger network cards or settings; a ledger node that is
+ * down for now does not matter here), else kPaymentUnavailable.
+ */
+RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, const std::string& owner,
+                                   const std::string& owner_key_b64, const std::vector<RelayOffer>& held,
+                                   const std::vector<std::string>& known_networks, int64_t now_ms);
 
 /** "friends", "anyone"; "none", "month". */
 std::string_view RelayOfferWhoName(RelayOfferWho who);

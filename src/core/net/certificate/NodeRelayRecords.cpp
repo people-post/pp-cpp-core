@@ -6,6 +6,7 @@
 #include "core/crypto/TypedBlob.h"
 #include "core/error/AppError.h"
 
+#include <algorithm>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -76,6 +77,16 @@ Roe<void> VerifyByProvider(const TypedRead& key, const std::string& provider, co
     return signature.ToError();
   }
   return VerifyTyped(key, bytes, signature);
+}
+
+void PutBigEndian(std::vector<uint8_t>& out, const uint64_t value) {
+  for (int shift = 56; shift >= 0; shift -= 8) {
+    out.push_back(static_cast<uint8_t>(value >> shift));
+  }
+}
+
+RelayOfferSet RefusedOffer(std::string reason) {
+  return RelayOfferSet{.verdict = RelayOfferSetVerdict::kRefused, .reason = std::move(reason)};
 }
 
 Roe<void> ParseInvite(const Object& json, RelayInvite& invite) {
@@ -326,6 +337,11 @@ Roe<RelayOffer> SignRelayOffer(RelayOffer offer, const ProviderBytesSigner& sign
   if (offer.max_records > kMaxJsonInteger || offer.max_bytes > kMaxJsonInteger || offer.price_minor > kMaxJsonInteger) {
     return Error("an offer's max_records, max_bytes and price_minor are at most 2^63 - 1 (JSON integers)");
   }
+  if (RelayOfferIsPriced(offer)) {
+    if (auto payment = RelayOfferPayment(offer); !payment) {
+      return payment.error();
+    }
+  }
   auto signature = SignAsProvider(sign, RelayOfferSignedBytes(offer));
   if (!signature) {
     return signature.error();
@@ -355,6 +371,110 @@ SignedReceipt ReadSignedRelayOffer(const Object& json, const std::string& provid
     *received = std::move(offer);
   }
   return receipt;
+}
+
+std::optional<RelayPayTo> RelayOfferPayTo(const RelayOffer& offer) {
+  const pp::ExtArea::Entry* entry = offer.ext.Find(kRelayPayToEntryType);
+  if (entry == nullptr) {
+    return std::nullopt;
+  }
+  SignedBlobReader in(entry->value);
+  RelayPayTo pay_to;
+  pay_to.network_id = in.Utf8();
+  pay_to.account = in.U64();
+  if (!in.Done() || !IsProviderRecordId(pay_to.network_id)) {
+    return std::nullopt;
+  }
+  return pay_to;
+}
+
+Roe<pp::ExtArea> WithRelayPayTo(const pp::ExtArea& ext, const RelayPayTo& pay_to) {
+  if (!IsProviderRecordId(pay_to.network_id)) {
+    return Error("pay_to: a network id of 1 to 256 bytes of text");
+  }
+  std::vector<uint8_t> value;
+  PutBigEndian(value, pay_to.network_id.size());
+  value.insert(value.end(), pay_to.network_id.begin(), pay_to.network_id.end());
+  PutBigEndian(value, pay_to.account);
+  std::vector<pp::ExtArea::Entry> entries;
+  for (const pp::ExtArea::Entry& entry : ext.entries()) {
+    if (entry.type != kRelayPayToEntryType) {
+      entries.push_back(entry);
+    }
+  }
+  entries.push_back({.type = kRelayPayToEntryType, .value = std::move(value)});
+  auto area = pp::ExtArea::FromEntries(std::move(entries));
+  if (!area) {
+    return Error("pay_to: the offer's extension area is full");
+  }
+  return std::move(area.value());
+}
+
+Roe<RelayPayTo> RelayOfferPayment(const RelayOffer& offer) {
+  if (!RelayOfferIsPriced(offer)) {
+    return Error("the offer is free: nothing to pay");
+  }
+  if (offer.currency != kRelayOfferCurrency) {
+    return Error("a priced offer is paid in " + std::string(kRelayOfferCurrency) + " only");
+  }
+  if (offer.period != RelayOfferPeriod::Month) {
+    return Error("a priced offer has period month");
+  }
+  if (offer.price_minor > kMaxRelayOfferPriceMinor) {
+    return Error("a priced offer's price_minor is at most (2^64 - 1) / 12");
+  }
+  std::optional<RelayPayTo> pay_to = RelayOfferPayTo(offer);
+  if (!pay_to) {
+    return Error("a priced offer names where it is paid (a well-formed pay_to entry)");
+  }
+  return std::move(*pay_to);
+}
+
+RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, const std::string& owner,
+                                   const std::string& owner_key_b64, const std::vector<RelayOffer>& held,
+                                   const std::vector<std::string>& known_networks, const int64_t now_ms) {
+  RelayOffer offer;
+  if (const SignedReceipt read = ReadSignedRelayOffer(json, owner_key_b64, &offer); !read.accepted()) {
+    if (read.needs_update()) {
+      return RelayOfferSet{.verdict = RelayOfferSetVerdict::kUpgradeRequired, .reason = read.ToError().message};
+    }
+    return RefusedOffer(read.ToError().message);
+  }
+  if (offer.relay_id != relay_id) {
+    return RefusedOffer("the offer is for another relay");
+  }
+  if (offer.provider != owner) {
+    return RefusedOffer("the offer is not from this relay's owner");
+  }
+  if (offer.who != RelayOfferWho::Friends) {
+    return RefusedOffer("offers are to friends only for now");
+  }
+  if (offer.issued_at > now_ms + kRelayInviteClockSkewMs) {
+    return RefusedOffer("the offer is issued more than 5 minutes ahead");
+  }
+  std::optional<RelayPayTo> pay_to;
+  if (RelayOfferIsPriced(offer)) {
+    auto payment = RelayOfferPayment(offer);
+    if (!payment) {
+      return RefusedOffer(payment.error().message);
+    }
+    pay_to = std::move(payment.value());
+  }
+  const auto same_who = std::find_if(held.begin(), held.end(), [&](const RelayOffer& h) { return h.who == offer.who; });
+  if (same_who != held.end()) {
+    if (*same_who == offer) {
+      return RelayOfferSet{.verdict = RelayOfferSetVerdict::kAlreadyHeld, .offer = std::move(offer)};
+    }
+    if (offer.issued_at <= same_who->issued_at) {
+      return RefusedOffer("the offer is not newer than the one held");
+    }
+  }
+  if (pay_to && std::find(known_networks.begin(), known_networks.end(), pay_to->network_id) == known_networks.end()) {
+    return RelayOfferSet{.verdict = RelayOfferSetVerdict::kPaymentUnavailable,
+                         .offer = std::move(offer),
+                         .reason = "no ledger network card or setting for the offer's network"};
+  }
+  return RelayOfferSet{.verdict = RelayOfferSetVerdict::kTaken, .offer = std::move(offer)};
 }
 
 std::string RelayOfferServiceRef(const RelayOffer& offer) {

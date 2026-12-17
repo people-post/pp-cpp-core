@@ -13,7 +13,9 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace pp::core {
 namespace {
@@ -185,7 +187,9 @@ TEST(NodeRelayRecordsTest, AnOfferIsSignedOnlyWithIntegersItsJsonCanCarry) {
   largest.max_records = kLargest;
   largest.max_bytes = kLargest;
   largest.price_minor = kLargest;
-  const RelayOffer signed_largest = SignRelayOffer(largest, World().provider.Signer()).value();
+  // A reader takes any price its JSON carries; SignRelayOffer signs only a payable one, so this is signed by hand.
+  RelayOffer signed_largest = largest;
+  signed_largest.signature = SignAsProvider(World().provider.Signer(), RelayOfferSignedBytes(largest)).value();
   const auto parsed = pp::common::ParseObject(pp::common::DumpJson(RelayOfferToJson(signed_largest)));
   ASSERT_TRUE(parsed) << "2^63 - 1 is written as a JSON integer";
   RelayOffer received;
@@ -198,6 +202,135 @@ TEST(NodeRelayRecordsTest, AnOfferIsSignedOnlyWithIntegersItsJsonCanCarry) {
     EXPECT_FALSE(SignRelayOffer(over, World().provider.Signer()))
         << "2^63 is not a JSON integer (field " << field << ")";
   }
+}
+
+RelayOffer PricedOffer(const int64_t issued_at = kReceiptNowMs) {
+  RelayOffer offer = Offer();
+  offer.price_minor = 2500000;
+  offer.issued_at = issued_at;
+  offer.ext = WithRelayPayTo({}, RelayPayTo{.network_id = "pp-testnet", .account = 1042}).value();
+  return offer;
+}
+
+/** offer-set at the relay, holding `held` and knowing the network `pp-testnet`. */
+RelayOfferSetVerdict Set(const Object& json, const std::vector<RelayOffer>& held = {},
+                         const std::vector<std::string>& known = {"pp-testnet"}) {
+  return ReceiveRelayOfferSet(json, World().relay_id, World().provider.account_id, World().provider.typed_key_b64, held,
+                              known, kReceiptNowMs)
+      .verdict;
+}
+
+Object SignedOffer(const RelayOffer& offer) {
+  return RelayOfferToJson(SignRelayOffer(offer, World().provider.Signer()).value());
+}
+
+/** Signed by hand: SignRelayOffer refuses an offer no relay takes. */
+Object HandSigned(RelayOffer offer) {
+  offer.signature = SignAsProvider(World().provider.Signer(), RelayOfferSignedBytes(offer)).value();
+  return RelayOfferToJson(offer);
+}
+
+TEST(NodeRelayRecordsTest, ThePayToEntryIsTheNetworkAndTheAccount) {
+  const RelayOffer offer = PricedOffer();
+  const ExtArea::Entry* entry = offer.ext.Find(kRelayPayToEntryType);
+  ASSERT_NE(entry, nullptr);
+  std::vector<uint8_t> expected = {0, 0, 0, 0, 0, 0, 0, 10};
+  for (const char c : std::string("pp-testnet")) {
+    expected.push_back(static_cast<uint8_t>(c));
+  }
+  for (const uint8_t b : {0, 0, 0, 0, 0, 0, 0x04, 0x12}) {
+    expected.push_back(b);
+  }
+  EXPECT_EQ(entry->value, expected);
+  EXPECT_EQ(RelayOfferPayTo(offer), (RelayPayTo{.network_id = "pp-testnet", .account = 1042}));
+  EXPECT_EQ(RelayOfferPayment(offer).value(), (RelayPayTo{.network_id = "pp-testnet", .account = 1042}));
+  EXPECT_FALSE(WithRelayPayTo({}, RelayPayTo{.network_id = "", .account = 1}));
+
+  RelayOffer malformed = Offer();
+  malformed.ext =
+      ExtArea::FromEntries({{.type = kRelayPayToEntryType, .value = {0, 0, 0, 0, 0, 0, 0, 1, 'x'}}}).value();
+  EXPECT_EQ(RelayOfferPayTo(malformed), std::nullopt) << "no account number";
+}
+
+TEST(NodeRelayRecordsTest, APricedOfferIsPayableOnlyAsTheContractSays) {
+  EXPECT_FALSE(RelayOfferPayment(Offer())) << "free";
+  RelayOffer other_currency = PricedOffer();
+  other_currency.currency = "other_credit";
+  RelayOffer no_period = PricedOffer();
+  no_period.period = RelayOfferPeriod::None;
+  RelayOffer over_bound = PricedOffer();
+  over_bound.price_minor = kMaxRelayOfferPriceMinor + 1;
+  RelayOffer at_bound = PricedOffer();
+  at_bound.price_minor = kMaxRelayOfferPriceMinor;
+  RelayOffer no_pay_to = PricedOffer();
+  no_pay_to.ext = {};
+  for (const RelayOffer& offer : {other_currency, no_period, over_bound, no_pay_to}) {
+    EXPECT_FALSE(RelayOfferPayment(offer));
+    EXPECT_FALSE(SignRelayOffer(offer, World().provider.Signer())) << "no relay takes it, so it is not signed";
+  }
+  EXPECT_TRUE(RelayOfferPayment(at_bound));
+  EXPECT_EQ(kMaxRelayOfferPriceMinor * kMaxRelayPayPeriods / kMaxRelayPayPeriods, kMaxRelayOfferPriceMinor)
+      << "12 periods at the bound fit a u64";
+  // A reader still takes another currency within the bounds: it is the record, not a payable offer.
+  RelayOffer read;
+  EXPECT_TRUE(ReadSignedRelayOffer(HandSigned(other_currency), World().provider.typed_key_b64, &read).accepted());
+}
+
+TEST(NodeRelayRecordsTest, TheRelayTakesItsOwnersNewerPayableOffer) {
+  const Object free_offer = SignedOffer(Offer());
+  const Object priced = SignedOffer(PricedOffer(kReceiptNowMs + kReceiptMinuteMs));
+  EXPECT_EQ(Set(free_offer), RelayOfferSetVerdict::kTaken);
+  EXPECT_EQ(Set(priced), RelayOfferSetVerdict::kTaken);
+  EXPECT_EQ(Set(priced, {}, {"pp-mainnet"}), RelayOfferSetVerdict::kPaymentUnavailable);
+  EXPECT_EQ(Set(free_offer, {}, {}), RelayOfferSetVerdict::kTaken) << "a free offer needs no network";
+
+  const RelayOffer held = RelayOfferFromJson(free_offer).value();
+  EXPECT_EQ(Set(free_offer, {held}), RelayOfferSetVerdict::kAlreadyHeld);
+  EXPECT_EQ(Set(priced, {held}), RelayOfferSetVerdict::kTaken);
+  EXPECT_EQ(Set(SignedOffer(PricedOffer(kReceiptNowMs - kReceiptMinuteMs)), {held}), RelayOfferSetVerdict::kRefused)
+      << "older than the one held";
+  RelayOffer same_time = Offer();
+  same_time.retention_days = 30;
+  EXPECT_EQ(Set(SignedOffer(same_time), {held}), RelayOfferSetVerdict::kRefused) << "not newer";
+}
+
+TEST(NodeRelayRecordsTest, TheRelayRefusesAnyOtherOffer) {
+  RelayOffer ahead = Offer();
+  ahead.issued_at = kReceiptNowMs + 5 * kReceiptMinuteMs + 1;
+  EXPECT_EQ(Set(SignedOffer(ahead)), RelayOfferSetVerdict::kRefused);
+  ahead.issued_at = kReceiptNowMs + 5 * kReceiptMinuteMs;
+  EXPECT_EQ(Set(SignedOffer(ahead)), RelayOfferSetVerdict::kTaken);
+
+  RelayOffer other_relay = Offer();
+  other_relay.relay_id = RelayId::FromRaw(ByteVector(kRelayIdBytes, 0x09)).value();
+  EXPECT_EQ(Set(SignedOffer(other_relay)), RelayOfferSetVerdict::kRefused);
+
+  RelayOffer other_provider = Offer();
+  other_provider.provider = World().other.account_id;
+  EXPECT_EQ(Set(RelayOfferToJson(SignRelayOffer(other_provider, World().other.Signer()).value())),
+            RelayOfferSetVerdict::kRefused);
+
+  RelayOffer no_pay_to = PricedOffer();
+  no_pay_to.ext = {};
+  EXPECT_EQ(Set(HandSigned(no_pay_to)), RelayOfferSetVerdict::kRefused);
+  RelayOffer over_bound = PricedOffer();
+  over_bound.price_minor = kMaxRelayOfferPriceMinor + 1;
+  EXPECT_EQ(Set(HandSigned(over_bound)), RelayOfferSetVerdict::kRefused);
+
+  RelayOffer anyone = Offer();
+  anyone.who = RelayOfferWho::Anyone;
+  EXPECT_EQ(Set(SignedOffer(anyone)), RelayOfferSetVerdict::kRefused) << "not offered to anyone yet";
+
+  Object newer = SignedOffer(Offer());
+  newer.set(kRelayOfferVersionKey, int64_t{2});
+  EXPECT_EQ(Set(newer), RelayOfferSetVerdict::kUpgradeRequired);
+  RelayOffer critical = Offer();
+  critical.ext = ExtArea::FromEntries({{.type = 0x8042, .value = {1}}}).value();
+  EXPECT_EQ(Set(SignedOffer(critical)), RelayOfferSetVerdict::kUpgradeRequired);
+
+  Object tampered = SignedOffer(Offer());
+  tampered.set("issued_at", kReceiptNowMs + 1);
+  EXPECT_EQ(Set(tampered), RelayOfferSetVerdict::kRefused);
 }
 
 } // namespace

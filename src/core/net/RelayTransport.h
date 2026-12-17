@@ -35,6 +35,16 @@ inline constexpr std::string_view kReceiptRevoke = "receipt-revoke";
  */
 inline constexpr std::string_view kClaimRequest = "claim_request";
 inline constexpr std::string_view kClaim = "claim";
+/** A node relay's owner ends an invite (pp-specs NODE_RELAY_RECORDS.md § Revoke), over Amp. */
+inline constexpr std::string_view kInviteRevoke = "invite-revoke";
+/**
+ * A node relay's offer (NODE_RELAY_RECORDS.md § Offer): `offers` (unsigned; `GET /v1/offers` over HTTPS) and the
+ * owner's `offer-set` (unsigned: the offer signs itself; Amp only).
+ */
+inline constexpr std::string_view kOffers = "offers";
+inline constexpr std::string_view kOfferSet = "offer-set";
+/** Paying a relay (pp-specs PAYMENT.md § The quote call): the account's signed quote or status, Amp only. */
+inline constexpr std::string_view kPayQuote = "pay-quote";
 } // namespace relay_op
 
 /**

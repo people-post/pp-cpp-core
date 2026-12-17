@@ -17,6 +17,9 @@ pp_core_add_lib_library(pp_core_payment
     pp_core_error
     pp_core_crypto)
 
+# The reference and payment request codecs, on pp-cpp-common alone (a wallet's target).
+add_subdirectory(codec)
+
 if(PP_BUILD_TESTS)
   pp_core_add_own_test_subdirectory(tests)
 endif()

@@ -7,6 +7,8 @@
 #     fails configure when <target> links any network code: curl, TLS, sockets, the Amp links, the mesh host or a
 #     ledger client (the mesh's value types, pp_mesh_types, are not network code). An offline signer links only such
 #     targets; pp_core_net_cert is one.
+#   pp_assert_links_only(<target> ONLY <dependency>... [REASON <text>])
+#     fails configure when <target> links anything beyond the dependencies and their own closure.
 include_guard(GLOBAL)
 
 function(_pp_link_names value out)
@@ -82,5 +84,34 @@ function(pp_assert_network_free target)
   if(_network)
     list(JOIN _network ", " _list)
     message(FATAL_ERROR "${target} must link no network code (${ARG_REASON}), but links ${_list}")
+  endif()
+endfunction()
+
+# pp_assert_links_only(<target> ONLY <dependency>... [REASON <text>])
+#   fails configure when <target> links anything but the <dependency> targets and what they link: a target a consumer
+#   takes on those dependencies alone (pp_core_payment_codec on pp_common).
+function(pp_assert_links_only target)
+  cmake_parse_arguments(ARG "" "REASON" "ONLY" ${ARGN})
+  pp_link_closure("${target}" _closure)
+  set(_allowed ${ARG_ONLY})
+  foreach(_dep IN LISTS ARG_ONLY)
+    if(TARGET "${_dep}")
+      get_target_property(_real "${_dep}" ALIASED_TARGET)
+      if(_real)
+        list(APPEND _allowed "${_real}")
+      endif()
+    endif()
+    pp_link_closure("${_dep}" _dep_closure)
+    list(APPEND _allowed ${_dep_closure})
+  endforeach()
+  set(_extra "")
+  foreach(_n IN LISTS _closure)
+    if(NOT _n IN_LIST _allowed)
+      list(APPEND _extra "${_n}")
+    endif()
+  endforeach()
+  if(_extra)
+    list(JOIN _extra ", " _list)
+    message(FATAL_ERROR "${target} must link only ${ARG_ONLY} (${ARG_REASON}), but links ${_list}")
   endif()
 endfunction()

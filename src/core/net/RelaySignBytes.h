@@ -59,6 +59,11 @@ inline constexpr char kRelayInviteRevokeDomain[] = "pp-browser:relay-invite-revo
  * relay_link_vectors.json's, not relay_sign_vectors.json's.
  */
 inline constexpr char kRelayClaimDomain[] = "pp-browser:relay-claim";
+/**
+ * An account asks a priced relay for a quote, or its status (pp-specs PAYMENT.md § The quote call): its typed ML-DSA
+ * key, `u64 periods` (0: the status), `timestamp`. Its vectors are node_relay_vectors.json's.
+ */
+inline constexpr char kRelayPayQuoteDomain[] = "pp-browser:relay-pay-quote";
 
 /** Every domain a relay call is signed in (the vector file, relay_sign_vectors.json, covers each). */
 inline constexpr const char* kRelaySignDomains[] = {
