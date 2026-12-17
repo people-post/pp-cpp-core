@@ -59,12 +59,14 @@ inline constexpr const char kRegistrationOther[] = "other";
 inline constexpr const char kRegistrationUpgrade[] = "upgrade";
 inline constexpr const char kRegistrationRelayUpgrade[] = "relay_upgrade";
 inline constexpr const char kRegistrationCard[] = "card";
+inline constexpr const char kRegistrationPayment[] = "payment";
 /**
  * Why a registration failed, as a code the page words: unreachable (no answer: a transport failure, a timeout, a 5xx),
  * refused (the relay answered no), identity (its identity is not in force: changed, taken or not given), upgrade (the
  * relay needs a newer version of this app: 426 `client_upgrade_required`), relay_upgrade (the relay is older than this
  * app and needs an update: 400 `relay_upgrade_required`), card (the relay did not take our account card: a 400 card
- * code at register/finish), other. A reader that does not know a code words it as a plain failure (MyRelays), so codes
+ * code at register/finish), payment (a priced relay and no paid time there for this account: 402 `payment_required` at
+ * register/start, register/finish or a receipt's renewal; RelayAccountPaymentRefusal), other. A reader that does not know a code words it as a plain failure (MyRelays), so codes
  * can be added.
  */
 std::string RelayRegistrationFailureCode(const Error& error);

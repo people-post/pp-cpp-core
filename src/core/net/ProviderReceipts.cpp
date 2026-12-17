@@ -1,6 +1,7 @@
 #include "core/net/ProviderReceipts.h"
 
 #include "core/net/RegistrationSignPayload.h"
+#include "core/net/RelayPayment.h"
 #include "core/base/BoundedRead.h"
 #include "core/types/PlatformLimits.h"
 
@@ -212,6 +213,9 @@ Roe<void> ProviderReceipts::Renew(const std::string& provider) {
   }
   if (auto typed = NoteRelayRefusal(registrar->audience.get(), answer->status, answer->body)) {
     return *typed;
+  }
+  if (auto payment = RelayAccountPaymentRefusal(answer->status, answer->body)) {
+    return *payment; // the paid time ran out: the receipt is renewed once it is paid
   }
   return Error("provider receipt: renewal refused (" + std::to_string(answer->status) + " " + code + ")");
 }

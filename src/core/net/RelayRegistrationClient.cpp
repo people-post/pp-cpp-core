@@ -1,6 +1,7 @@
 #include "core/net/internal/RelayRegistrationClient.h"
 
 #include "core/error/AppError.h"
+#include "core/net/RelayPayment.h"
 
 #include "mesh/types/RelayNames.h"
 
@@ -51,6 +52,9 @@ Error RegistryRefusal(IRelayAudience* audience, const std::string& action, const
   if (auto typed = NoteRelayRefusal(audience, status_code, body)) {
     return *typed;
   }
+  if (auto payment = RelayAccountPaymentRefusal(status_code, body)) {
+    return *payment;
+  }
   const std::string code = RelayRefusalCode(body);
   if (status_code == 409 && (code == "registration_mismatch" || code == "binding_mismatch")) {
     return AppError::Auth(Err::Auth::ScopeMismatch, action + ": " + code);
@@ -81,6 +85,9 @@ Roe<RegistrationStartResult> RelayRegistrationClient::StartRegistration(
     return answer.error();
   }
   if (!Ok(*answer)) {
+    if (auto payment = RelayAccountPaymentRefusal(answer->status, answer->body)) {
+      return *payment; // a priced relay, and no paid time there yet
+    }
     return RegistrationHttpStatusError("start", answer->status);
   }
   auto root = TryParseObject(answer->body);
@@ -128,6 +135,9 @@ Roe<RegistrationResult> RelayRegistrationClient::FinishRegistration(
     // A refusal the relay names (wrong_audience: the pin is checked again) first; else refused or not by status.
     if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
       return *typed;
+    }
+    if (auto payment = RelayAccountPaymentRefusal(answer->status, answer->body)) {
+      return *payment; // a priced relay, and no paid time there yet
     }
     return RegistrationHttpStatusError("finish", answer->status);
   }

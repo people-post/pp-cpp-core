@@ -95,9 +95,11 @@ enum class Network : int32_t {
    */
   RecipientNotRegistered = 8,
   /**
-   * A relay send answered 402 `payment_required`: the recipient charges strangers to open a conversation (its
-   * initiation floor), and this send carried no grant of theirs. Final until paid; the detail ends
-   * `initiation_floor=<minor units>` (RelayPaymentRequiredFloor).
+   * A relay answered 402 `payment_required`. Final until paid. Two calls meet it:
+   * - a send: the recipient charges strangers to open a conversation (its initiation floor), and this send carried no
+   *   grant of theirs; the detail ends `initiation_floor=<minor units>` (RelayPaymentRequiredFloor);
+   * - this account's own registration or receipt renewal at a priced relay: the account has no paid time there
+   *   (RelayAccountPaymentRefusal; RelayRegistrationFailureCode reads it as `payment`).
    */
   PaymentRequired = 9,
   /**

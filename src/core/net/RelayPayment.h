@@ -37,6 +37,14 @@ inline constexpr char kPaymentUnavailableCode[] = "payment_unavailable";
 inline constexpr char kBusyCode[] = "busy";
 inline constexpr char kInvalidRequestCode[] = "invalid_request";
 
+/**
+ * A relay's `402 payment_required` to this account's own call (register/start, register/finish, a provider receipt's
+ * renewal): the account has no paid time at that priced relay. AppError Network::PaymentRequired, final until paid;
+ * RelayRegistrationFailureCode reads it as `payment`, so a page can say "pay" and not "unreachable". Not
+ * NoteRelayRefusal's: a send's 402 is the recipient's initiation floor, which the send's caller reads.
+ */
+std::optional<Error> RelayAccountPaymentRefusal(long status, const std::string& body);
+
 enum class RelayPayState : uint8_t {
   /** The relay is free, or the account is its provider's own: nothing to pay. */
   kFree,
