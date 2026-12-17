@@ -49,7 +49,8 @@ set(PP_CAPABILITY_BELOW_product base)
 set(PP_CAPABILITY_BELOW_people base)
 # Payment promises every paid service uses (over people: the signer, the counterparty's trust).
 set(PP_CAPABILITY_BELOW_payment base people)
-set(PP_CAPABILITY_BELOW_net base people)
+# The backend client, over payment too: a paid relay's offer, quote and payment request (RelayPayment.h).
+set(PP_CAPABILITY_BELOW_net base people payment)
 # The folders in the order a capability's targets need the ones below it defined first (an app's own after these).
 set(_pp_order ${PP_CORE_CAPABILITIES} ${PP_CAPABILITY_ORDER_EXTRA})
 

@@ -74,8 +74,10 @@ std::vector<std::string> RelayRegistrationsWorkflow::Due(const int64_t now_ms) {
     return {};
   }
   auto identity = identity_.Get();
-  if (!identity || !identity->registered || identity->account_id.empty()) {
-    return {}; // registering is the person's act, on the preferred relay first
+  // Our relays are the person's own act (claimed or added): each takes our registration whether or not the preferred
+  // relay holds one, so an account whose own node is its only relay is registered there.
+  if (!identity || identity->account_id.empty()) {
+    return {};
   }
   const int64_t card_issued_at = card_ ? CardIssuedAt(card_()) : 0;
   const int64_t mono_ms = MonoNow();

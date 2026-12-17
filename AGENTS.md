@@ -39,9 +39,9 @@ builds the consumers in `cmake/consumers/`.
 
 ## Rules here
 
-- **The capability order holds:** `product` and `people` build on `base`, `payment` and `net` on `base` and `people`,
-  and `payment` and `net` do not use each other. A module's `internal/` headers are its own. The edge checks enforce
-  both; fix an edge, don't list it.
+- **The capability order holds:** `product` and `people` build on `base`, `payment` on `base` and `people`, and `net`
+  on `base`, `people` and `payment` (a paid relay's quote and payment request); `payment` never uses `net`. A module's
+  `internal/` headers are its own. The edge checks enforce both; fix an edge, don't list it.
 - **TLS keeps certificate and hostname verification.** A change to curl's or TLS settings is checked in the generated
   `curl_config.h` on every platform it touches, iOS included: a build that compiles does not prove HTTPS works.
 - **Vendored patches survive a re-import:** curl's two CMake patches and the cpp-httplib fork are listed in

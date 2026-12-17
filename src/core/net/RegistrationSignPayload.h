@@ -79,4 +79,15 @@ std::vector<uint8_t> BuildRelayClaimSignBytes(const std::string& audience, const
                                               const std::string& certificate_b64, int64_t timestamp,
                                               const pp::ExtArea& ext = {});
 
+/**
+ * Amp `op: "pay-quote"` (`pp-browser:relay-pay-quote`, pp-specs PAYMENT.md § The quote call): the account's typed
+ * signing key (standard base64 of the typed blob the body carries as `public_key`; its hash is the account), `periods`
+ * (1 to 12: a quote; 0: the status), `timestamp`. Empty, too, for a key that is not a typed signing key.
+ *
+ *   "pp-browser:relay-pay-quote" 00 ‖ u8 4 ‖ LenUtf8 audience ‖ LenBytes signing key (typed) ‖ u64 periods
+ *   ‖ i64 timestamp ‖ ext area
+ */
+std::vector<uint8_t> BuildRelayPayQuoteSignBytes(const std::string& audience, const std::string& typed_public_key_b64,
+                                                 uint64_t periods, int64_t timestamp, const pp::ExtArea& ext = {});
+
 } // namespace pp::core

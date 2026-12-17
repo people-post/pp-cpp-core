@@ -21,6 +21,7 @@ pp_core_add_lib_library(pp_core_net
     NodeClaimClient.cpp
     NodeClaimCode.cpp
     RelayLink.cpp
+    RelayPayment.cpp
     RelayRegistrationClient.cpp
     HttpRelayTransport.cpp
     RelayInboxCursor.cpp
@@ -42,6 +43,7 @@ pp_core_add_lib_library(pp_core_net
     pp_core_crypto
     pp_core_tls
     pp_core_people
+    pp_core_payment_codec
     CURL::libcurl)
 
 # Post-DNS SSRF guard socket (OS backend next to HttpClient).

@@ -41,6 +41,10 @@ A build that only needs the card (pp-specs `contracts/sharing`), such as the led
 `cmake/PpCoreCard.cmake` instead, after its own pp-cpp-common and pp-cpp-crypto: it adds `pp_core_people_card` and the
 modules it links, with no pp-cpp-mesh-types, curl or OpenSSL. `cmake/consumers/card` is such a build, run by CI.
 
+A wallet that pays a relay's quote (pp-specs `contracts/relay/PAYMENT.md`) includes `cmake/PpCorePaymentCodec.cmake`
+after its own pp-cpp-common: it adds `pp_core_payment_codec`, the `pp-pay/1:` reference and the `pp-pay-v1:` payment
+request, on pp-cpp-common alone. `cmake/consumers/payment-codec` is such a build, run by CI.
+
 A build that only needs HTTP (a server, WebSockets, a plain client) includes `cmake/PpCoreHttp.cmake`: it adds
 `pp_core_http` (`pp::http`), pp's fork of cpp-httplib 0.32 ([third_party/cpp-httplib](third_party/cpp-httplib/README.md)),
 with nothing else of this repository. Plain HTTP by default; `PP_CORE_HTTP_TLS` (pp-cpp-crypto's BoringSSL) and

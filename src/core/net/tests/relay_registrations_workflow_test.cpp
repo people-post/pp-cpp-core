@@ -23,7 +23,7 @@
 namespace pp::core {
 namespace {
 
-// Our account on our other relays: registered there with our card once registered on the preferred relay, again for a
+// Our account on our other relays: registered there with our card, preferred relay or not, again for a
 // newer card, near its expiry and after a backoff when it failed; the identity keeps the preferred relay's registration
 // only.
 
@@ -150,10 +150,13 @@ protected:
   }
 };
 
-TEST_F(RelayRegistrationsWorkflowTest, NothingIsRegisteredBeforeThePreferredRelayIs) {
-  EXPECT_TRUE(DueAt(kNow).empty());
+TEST_F(RelayRegistrationsWorkflowTest, OurRelaysAreRegisteredWithoutAPreferredRegistration) {
+  // An account whose own node is its only relay: the preferred relay holds no registration, ours still get one.
+  EXPECT_EQ(DueAt(kNow), std::vector<std::string>{kOther});
   RunDueAt(kNow);
-  EXPECT_EQ(client_->finish_calls, 0);
+  EXPECT_EQ(client_->finish_calls, 1);
+  EXPECT_EQ(registered_on_, std::vector<std::string>{kOther});
+  EXPECT_FALSE(identity_->Get()->registered) << "the identity keeps the preferred's, which it has not";
 }
 
 TEST_F(RelayRegistrationsWorkflowTest, EachOtherRelayGetsOurRegistrationWithOurCard) {

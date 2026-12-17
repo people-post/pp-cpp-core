@@ -74,7 +74,7 @@ ALLOWED: dict[str, set[str]] = {
     "product": {"base"},
     "people": {"base"},
     "payment": {"base", "people"},
-    "net": {"base", "people"},
+    "net": {"base", "people", "payment"},
 }
 
 # Paths no capability owns: tools beside the node (probes, linked on their own).

@@ -9,7 +9,13 @@ offer) and how a promise travels (the app's control lane) stay with the service.
 **Paths:** [`payment/`](../src/core/payment/), included as `"core/payment/…"`. Its targets are in
 [`CMakeLists.txt`](../src/core/payment/CMakeLists.txt); its tests carry the CTest label `capability:payment`.
 
-**Targets:** `pp_core_payment`.
+**Targets:** `pp_core_payment`; `pp_core_payment_codec` ([`payment/codec/`](../src/core/payment/codec/)), paying a relay's
+quote as a wallet does (pp-specs [PAYMENT.md](https://github.com/people-post/pp-specs/blob/main/contracts/relay/PAYMENT.md)):
+the `pp-pay/1:` reference (`PayReference.h`) and the `pp-pay-v1:` payment request (`PayRequest.h`: read only with the
+wallet's held networks, the decimal amounts, the transfer's validity end). It links pp-cpp-common alone, checked at
+configure (`pp_assert_links_only`, `cmake/PpLinkClosure.cmake`) and by its tests linking it alone; its base64url is its
+own (`internal/`). A build without the rest of core adds it through `cmake/PpCorePaymentCodec.cmake`, as CI does in
+`cmake/consumers/payment-codec`. The relay's side (the offer's `pay_to`, the quote) is net's (`RelayPayment.h`).
 
 **Below it:** people (the signer, the counterparty's trust) and the base.
 

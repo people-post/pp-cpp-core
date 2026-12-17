@@ -92,4 +92,17 @@ std::vector<uint8_t> BuildRelayClaimSignBytes(const std::string& audience, const
   });
 }
 
+std::vector<uint8_t> BuildRelayPayQuoteSignBytes(const std::string& audience, const std::string& typed_public_key_b64,
+                                                 const uint64_t periods, const int64_t timestamp,
+                                                 const pp::ExtArea& ext) {
+  const TypedRead public_key =
+      ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, typed_public_key_b64, "paying account key");
+  if (!public_key.ok()) {
+    return {};
+  }
+  return BuildRelayCallBytes(kRelayPayQuoteDomain, audience, ext, [&](SignedBytesWriter& out) {
+    out.Typed(TypedBytes(public_key)).U64(periods).I64(timestamp);
+  });
+}
+
 } // namespace pp::core

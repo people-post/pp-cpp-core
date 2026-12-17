@@ -1,0 +1,303 @@
+#include "core/net/RelayPayment.h"
+
+#include "core/net/RegistrationSignPayload.h"
+#include "core/payment/codec/PayReference.h"
+
+#include "core/error/AppError.h"
+
+#include "common/ValueJson.h"
+
+#include <algorithm>
+#include <limits>
+#include <utility>
+
+namespace pp::core {
+
+namespace {
+
+bool IsOk(const RelayAnswer& answer) {
+  return answer.status >= 200 && answer.status < 300;
+}
+
+std::optional<RelayPayState> StateOf(const std::string& name) {
+  for (const RelayPayState state : {RelayPayState::kFree, RelayPayState::kNone, RelayPayState::kPending,
+                                    RelayPayState::kCredited, RelayPayState::kExpired}) {
+    if (RelayPayStateName(state) == name) {
+      return state;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<uint64_t> DecimalField(const Object& json, const std::string& key) {
+  const std::optional<std::string> text = json.getString(key);
+  return text ? ReadPayDecimal(*text) : std::nullopt;
+}
+
+/** A version field: missing or below 1 refused, above `current` NewerFormat. */
+Roe<void> CheckSchemaVersion(const Object& json, const int64_t current, const std::string& what) {
+  const std::optional<int64_t> version = json.getIf<int64_t>("schema_version");
+  if (!version || *version < 1) {
+    return Error(what + ": no schema_version");
+  }
+  if (*version > current) {
+    return AppError::NewerFormat(what + " schema_version " + std::to_string(*version) + ": made by a newer relay");
+  }
+  return {};
+}
+
+Error Refused(const std::string& call, const RelayAnswer& answer) {
+  return Error("relay payment: " + call + " refused (" + std::to_string(answer.status) + " " +
+               RelayRefusalCode(answer.body) + ")");
+}
+
+} // namespace
+
+std::string_view RelayPayStateName(const RelayPayState state) {
+  switch (state) {
+    case RelayPayState::kFree:
+      return "free";
+    case RelayPayState::kNone:
+      return "none";
+    case RelayPayState::kPending:
+      return "pending";
+    case RelayPayState::kCredited:
+      return "credited";
+    case RelayPayState::kExpired:
+      return "expired";
+  }
+  return "none";
+}
+
+Roe<RelayPayQuote> RelayPayQuoteFromJson(const Object& json) {
+  if (auto version = CheckSchemaVersion(json, kRelayPayQuoteSchemaVersion, "pay quote"); !version) {
+    return version.error();
+  }
+  const std::optional<RelayPayState> state = StateOf(json.getString("state").value_or(""));
+  const std::optional<int64_t> paid_until = json.getIf<int64_t>("paid_until");
+  if (!state || !paid_until || *paid_until < 0) {
+    return Error("pay quote: no state or paid_until");
+  }
+  RelayPayQuote quote{.state = *state, .paid_until = *paid_until};
+  if (!quote.HasQuote()) {
+    return quote;
+  }
+  quote.network = json.getString("network").value_or("");
+  const auto pay_to = DecimalField(json, "pay_to");
+  const auto amount = DecimalField(json, "amount");
+  const auto received = DecimalField(json, "received");
+  const auto periods = json.getIf<int64_t>("periods");
+  quote.reference = json.getString("reference").value_or("");
+  const auto expires_at = json.getIf<int64_t>("expires_at");
+  if (!IsPayNetworkId(quote.network) || !pay_to || !amount || !received || !periods || *periods < 1 ||
+      static_cast<uint64_t>(*periods) > kMaxRelayPayPeriods || !IsPayReference(quote.reference) || !expires_at ||
+      *expires_at <= 0) {
+    return Error("pay quote: the quote's fields are malformed");
+  }
+  quote.pay_to = *pay_to;
+  quote.amount = *amount;
+  quote.received = *received;
+  quote.periods = static_cast<uint64_t>(*periods);
+  quote.expires_at = *expires_at;
+  return quote;
+}
+
+Object RelayPayQuoteToJson(const RelayPayQuote& quote) {
+  Object json;
+  json.set("schema_version", kRelayPayQuoteSchemaVersion);
+  json.set("state", std::string(RelayPayStateName(quote.state)));
+  json.set("paid_until", quote.paid_until);
+  if (!quote.HasQuote()) {
+    return json;
+  }
+  json.set("network", quote.network);
+  json.set("pay_to", PayDecimal(quote.pay_to));
+  json.set("amount", PayDecimal(quote.amount));
+  json.set("received", PayDecimal(quote.received));
+  json.set("periods", static_cast<int64_t>(quote.periods));
+  json.set("reference", quote.reference);
+  json.set("expires_at", quote.expires_at);
+  return json;
+}
+
+bool RelayPayQuoteMatchesOffer(const RelayPayQuote& quote, const RelayOffer& offer) {
+  if (!quote.HasQuote()) {
+    return false;
+  }
+  const auto payment = RelayOfferPayment(offer);
+  if (!payment || quote.network != payment->network_id || quote.pay_to != payment->account) {
+    return false;
+  }
+  // The price bound keeps 12 periods inside a u64; checked again, as a quote's periods come from the relay.
+  if (quote.periods == 0 || quote.periods > kMaxRelayPayPeriods ||
+      offer.price_minor > std::numeric_limits<uint64_t>::max() / quote.periods) {
+    return false;
+  }
+  return quote.amount == quote.periods * offer.price_minor;
+}
+
+Roe<PayRequest> PayRequestForQuote(const RelayPayQuote& quote, const RelayOffer& offer) {
+  if (quote.state != RelayPayState::kPending) {
+    return Error("pay quote: not pending (" + std::string(RelayPayStateName(quote.state)) + ")");
+  }
+  if (!RelayPayQuoteMatchesOffer(quote, offer)) {
+    return Error("pay quote: does not match the relay's offer");
+  }
+  if (quote.received >= quote.amount) {
+    return Error("pay quote: already paid in full");
+  }
+  return PayRequest{.network = quote.network,
+                    .pay_to = quote.pay_to,
+                    .amount = quote.amount - quote.received,
+                    .reference = quote.reference,
+                    .expires_at = quote.expires_at};
+}
+
+Roe<std::vector<RelayOffer>> ReadRelayOffers(const Object& json, const RelayId& relay_id, const std::string& owner,
+                                             const std::string& owner_key_b64) {
+  if (auto version = CheckSchemaVersion(json, kRelayOffersSchemaVersion, "offers"); !version) {
+    return version.error();
+  }
+  const Array* items = json.getArray("offers");
+  if (items == nullptr) {
+    return Error("offers: no offers list");
+  }
+  std::vector<RelayOffer> offers;
+  for (const pp::common::Value& item : items->elements) {
+    const Object* object = pp::common::asObject(item);
+    RelayOffer offer;
+    if (object == nullptr || !ReadSignedRelayOffer(*object, owner_key_b64, &offer).accepted() ||
+        offer.relay_id != relay_id || offer.provider != owner) {
+      continue; // reads as no offer
+    }
+    const bool seen =
+        std::any_of(offers.begin(), offers.end(), [&](const RelayOffer& o) { return o.who == offer.who; });
+    if (!seen) {
+      offers.push_back(std::move(offer));
+    }
+  }
+  return offers;
+}
+
+Object RelayOffersToJson(const std::vector<RelayOffer>& offers) {
+  Object json;
+  json.set("schema_version", kRelayOffersSchemaVersion);
+  std::vector<pp::common::Value> items;
+  items.reserve(offers.size());
+  for (const RelayOffer& offer : offers) {
+    items.push_back(pp::common::ObjectValue(RelayOfferToJson(offer)));
+  }
+  json.set("offers", Object::array(std::move(items)));
+  return json;
+}
+
+RelayPaymentClient::RelayPaymentClient(std::shared_ptr<IRelayTransport> transport,
+                                       std::shared_ptr<IRelayAudience> audience)
+    : transport_(std::move(transport)), audience_(std::move(audience)) {}
+
+Roe<std::vector<RelayOffer>> RelayPaymentClient::Offers(const RelayId& relay_id, const std::string& owner,
+                                                        const std::string& owner_key_b64) {
+  if (transport_ == nullptr) {
+    return Error("relay payment: no transport");
+  }
+  const auto answer = transport_->Call(relay_op::kOffers, Object{});
+  if (!answer) {
+    return answer.error();
+  }
+  if (!IsOk(*answer)) {
+    return Refused("offers", *answer);
+  }
+  const auto root = TryParseObject(answer->body);
+  if (!root) {
+    return Error("relay payment: the offers answer is not a JSON object");
+  }
+  return ReadRelayOffers(*root, relay_id, owner, owner_key_b64);
+}
+
+Roe<RelayOfferSetOutcome> RelayPaymentClient::SetOffer(const RelayOffer& offer) {
+  if (transport_ == nullptr) {
+    return Error("relay payment: no transport");
+  }
+  const auto answer = transport_->Call(relay_op::kOfferSet, RelayOfferToJson(offer));
+  if (!answer) {
+    return answer.error();
+  }
+  if (IsOk(*answer)) {
+    return RelayOfferSetOutcome::kTaken;
+  }
+  const std::string code = RelayRefusalCode(answer->body);
+  if (code == kInvalidRequestCode) {
+    return RelayOfferSetOutcome::kRefused;
+  }
+  if (code == kPaymentUnavailableCode) {
+    return RelayOfferSetOutcome::kPaymentUnavailable;
+  }
+  if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
+    return *typed;
+  }
+  return Refused("offer-set", *answer);
+}
+
+Roe<RelayPayQuoteResult> RelayPaymentClient::Quote(const std::string& public_key_b64, const uint64_t periods,
+                                                   const std::optional<Object>& invite, const RelayAuthSigner& sign,
+                                                   const int64_t timestamp, const pp::ExtArea& ext) {
+  if (periods > kMaxRelayPayPeriods) {
+    return Error("relay payment: a quote buys 1 to 12 periods");
+  }
+  if (transport_ == nullptr) {
+    return Error("relay payment: no transport");
+  }
+  auto signed_call = SignRelayCommand(
+      audience_.get(), sign, timestamp,
+      [&](const std::string& audience, const pp::ExtArea& area) {
+        return BuildRelayPayQuoteSignBytes(audience, public_key_b64, periods, timestamp, area);
+      },
+      ext);
+  if (!signed_call) {
+    return signed_call.error();
+  }
+  Object body;
+  body.set("public_key", public_key_b64);
+  body.set("periods", static_cast<int64_t>(periods));
+  if (invite) {
+    body.set("invite", *invite);
+  }
+  PutSignedRelayCommand(body, *signed_call);
+  const auto answer = transport_->Call(relay_op::kPayQuote, body);
+  if (!answer) {
+    return answer.error();
+  }
+  if (IsOk(*answer)) {
+    const auto root = TryParseObject(answer->body);
+    if (!root) {
+      return Error("relay payment: the quote answer is not a JSON object");
+    }
+    auto quote = RelayPayQuoteFromJson(*root);
+    if (!quote) {
+      return quote.error();
+    }
+    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kAnswered, .quote = std::move(quote.value())};
+  }
+  const std::string code = RelayRefusalCode(answer->body);
+  if (code == kInviteRequiredCode) {
+    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kInviteRequired};
+  }
+  if (code == kPaymentUnavailableCode) {
+    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kPaymentUnavailable};
+  }
+  if (code == kBusyCode) {
+    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kBusy};
+  }
+  if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
+    return *typed;
+  }
+  return Refused("pay-quote", *answer);
+}
+
+Roe<RelayPayQuoteResult> RelayPaymentClient::QuoteStatus(const std::string& public_key_b64,
+                                                         const std::optional<Object>& invite,
+                                                         const RelayAuthSigner& sign, const int64_t timestamp) {
+  return Quote(public_key_b64, 0, invite, sign, timestamp);
+}
+
+} // namespace pp::core
