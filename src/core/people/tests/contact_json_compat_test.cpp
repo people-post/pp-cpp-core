@@ -261,7 +261,8 @@ TEST(ContactJsonCompat, DirectoryHitEndpointsNameTheirRelays) {
   const pp::mesh::DirectoryHit again = DirectoryHitFromJson(DirectoryHitToJson(hit));
   ASSERT_EQ(again.endpoints.size(), 2u);
   EXPECT_EQ(again.endpoints[0].relays, kept);
-  const Array* written = DirectoryHitToJson(hit).getArray("endpoints");
+  const Object written_hit = DirectoryHitToJson(hit);
+  const Array* written = written_hit.getArray("endpoints");
   ASSERT_NE(written, nullptr);
   EXPECT_FALSE(asObject(written->elements[1])->contains("relays"));
 }
