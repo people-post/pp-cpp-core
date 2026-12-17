@@ -32,6 +32,13 @@ struct RegistrationPublishOpts {
    * relays and initiation floor from it. Unset: none sent (a serving node).
    */
   std::optional<pp::common::Object> account_card;
+  /**
+   * The relays holding this node's reservations (mesh RelayNames.h), on register/start and register/finish. Set: the
+   * body carries `relays` (through NamedRelays with the registering peer_id; `[]` when none) and `multiaddrs` even
+   * when empty, so the directory drops what the node no longer has (an omitted key keeps the stored value, `[]`
+   * clears it). A publishing node sets it every time. Unset: neither is added (a person's registration).
+   */
+  std::optional<std::vector<std::string>> relays;
 };
 
 /**

@@ -88,6 +88,58 @@ TEST_F(RelayRegistrationClientTest, EachStepGoesAsItsOpWithItsBody) {
   EXPECT_EQ(transport_->sent[3].body.getString("registration_id").value_or(""), "r1");
 }
 
+// A PeerId's written form (`Qm` and 44 base58 characters) made of one letter.
+std::string Peer(const char letter) {
+  return "Qm" + std::string(44, letter);
+}
+
+// A publishing node sends both lists every time, `[]` included, so the directory clears what the node no longer has;
+// its relays go as a reader keeps them (PeerIds only, not itself, no repeats, at most four).
+TEST_F(RelayRegistrationClientTest, ANodeSendsItsAddressesAndRelaysEvenWhenEmpty) {
+  const std::string me = Peer('M');
+  RegistrationPublishOpts publish;
+  publish.entity_kind = "mesh_node";
+  publish.relays = {Peer('A'), "not a peer", me, Peer('A'), Peer('B'), Peer('C'), Peer('D'), Peer('E')};
+  transport_->answers.push_back(RelayAnswer{.status = 200, .body = R"({"challenge":"c1"})"});
+  ASSERT_TRUE(client_.StartRegistration("pk", "Node", "kem", me, {}, publish));
+  transport_->answers.push_back(RelayAnswer{.status = 200, .body = R"({"account_id":"account:n"})"});
+  publish.relays = std::vector<std::string>{};
+  ASSERT_TRUE(client_.FinishRegistration("c1", "pk", "Node", Signed(), "kem", "binding", me, {}, publish));
+
+  ASSERT_EQ(transport_->sent.size(), 2u);
+  const auto strings = [](const Array* array) {
+    std::vector<std::string> out;
+    for (const Value& item : array->elements) {
+      out.push_back(asString(item).value_or(""));
+    }
+    return out;
+  };
+  for (const auto& sent : transport_->sent) {
+    const Array* multiaddrs = sent.body.getArray("multiaddrs");
+    ASSERT_NE(multiaddrs, nullptr) << sent.op << ": no addresses is said, not left out";
+    EXPECT_TRUE(multiaddrs->elements.empty());
+    ASSERT_NE(sent.body.getArray("relays"), nullptr) << sent.op;
+  }
+  EXPECT_EQ(strings(transport_->sent[0].body.getArray("relays")),
+            (std::vector<std::string>{Peer('A'), Peer('B'), Peer('C'), Peer('D')}));
+  EXPECT_TRUE(transport_->sent[1].body.getArray("relays")->elements.empty()) << "no relays now: `[]` clears them";
+}
+
+// Without relays the body is today's, byte for byte: a person's registration leaves out an empty address list and
+// names no relays.
+TEST_F(RelayRegistrationClientTest, WithoutRelaysTheBodyIsUnchanged) {
+  transport_->answers.push_back(RelayAnswer{.status = 200, .body = R"({"challenge":"c1"})"});
+  ASSERT_TRUE(client_.StartRegistration("pk", "Ann", "kem", "QmMe", {}));
+  transport_->answers.push_back(RelayAnswer{.status = 200, .body = R"({"challenge":"c2"})"});
+  ASSERT_TRUE(client_.StartRegistration("pk", "Ann", "kem", "QmMe", {"/ip4/1.2.3.4/tcp/1"}));
+  ASSERT_EQ(transport_->sent.size(), 2u);
+  EXPECT_EQ(DumpJson(transport_->sent[0].body),
+            R"({"public_key":"pk","nickname":"Ann","kem_public_key_b64":"kem","peer_id":"QmMe"})");
+  EXPECT_EQ(DumpJson(transport_->sent[1].body),
+            R"({"public_key":"pk","nickname":"Ann","kem_public_key_b64":"kem","peer_id":"QmMe",)"
+            R"("multiaddrs":["/ip4/1.2.3.4/tcp/1"]})");
+}
+
 TEST_F(RelayRegistrationClientTest, RefusalsAreReadAsOverHttps) {
   transport_->answers.push_back(RelayAnswer{.status = 400, .body = R"({"error":"x"})"});
   const auto start = client_.StartRegistration("pk", "Ann", "kem");

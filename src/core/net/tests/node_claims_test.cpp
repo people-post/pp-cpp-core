@@ -53,5 +53,27 @@ TEST(NodeClaimsTest, DirectoryRowsCarryWhatTheNodeSaysItRuns) {
   EXPECT_EQ((*hits)[2].amp_wire, 0) << "not a wire version (one nibble on the wire): taken as said nothing";
 }
 
+// A row's endpoints name their relays as a reader keeps them: PeerIds only, not the endpoint itself, no repeats, at
+// most four; a row from before the field names none.
+TEST(NodeClaimsTest, DirectoryRowsNameTheirRelaysAsAReaderKeepsThem) {
+  const std::string me = "Qm" + std::string(44, 'M');
+  const auto peer = [](const char letter) { return "Qm" + std::string(44, letter); };
+  const std::string json = R"({"nodes": [
+    {"account_id": "account:new", "endpoints": [{"peer_id": ")" +
+                           me + R"(", "multiaddrs": [], "relays": [")" + peer('A') + R"(", "junk", ")" + me +
+                           R"(", ")" + peer('A') + R"(", ")" + peer('B') + R"(", ")" + peer('C') + R"(", ")" +
+                           peer('D') + R"(", ")" + peer('E') + R"("]}]},
+    {"account_id": "account:old", "endpoints": [{"peer_id": "QmOld", "multiaddrs": ["/ip4/1.2.3.4/tcp/1"]}]}
+  ]})";
+  auto hits = MeshNodeHitsFromDirectoryJson(json);
+  ASSERT_TRUE(hits) << hits.error().message;
+  ASSERT_EQ(hits->size(), 2u);
+  ASSERT_EQ((*hits)[0].endpoints.size(), 1u);
+  EXPECT_EQ((*hits)[0].endpoints[0].relays, (std::vector<std::string>{peer('A'), peer('B'), peer('C'), peer('D')}));
+  ASSERT_EQ((*hits)[1].endpoints.size(), 1u);
+  EXPECT_TRUE((*hits)[1].endpoints[0].relays.empty());
+  EXPECT_EQ((*hits)[1].endpoints[0].multiaddrs, std::vector<std::string>{"/ip4/1.2.3.4/tcp/1"});
+}
+
 } // namespace
 } // namespace pp::core

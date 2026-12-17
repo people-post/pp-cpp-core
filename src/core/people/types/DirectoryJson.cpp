@@ -3,6 +3,7 @@
 #include "common/ExtArea.h"
 #include "crypto/AlgId.h"
 #include "crypto/SodiumUtil.h"
+#include "mesh/types/RelayNames.h"
 
 #include <span>
 
@@ -105,6 +106,9 @@ Value DirectoryEndpointsToJson(const std::vector<mesh::DirectoryEndpoint>& endpo
     row.set("peer_id", endpoint.peer_id);
     row.set("multiaddrs", MultiaddrsToJson(endpoint.multiaddrs));
     row.set("updated_at", endpoint.updated_at);
+    if (!endpoint.relays.empty()) {
+      row.set("relays", MultiaddrsToJson(endpoint.relays));
+    }
     out.push_back(ObjectValue(std::move(row)));
   }
   return ArrayValue(std::move(out));
@@ -125,6 +129,11 @@ void ParseDirectoryEndpointsArray(const Array& arr, std::vector<mesh::DirectoryE
     }
     if (auto updated = item->getIf<int64_t>("updated_at")) {
       endpoint.updated_at = *updated;
+    }
+    if (const Array* relays = item->getArray("relays")) {
+      std::vector<std::string> named;
+      ParseMultiaddrsArray(*relays, named);
+      endpoint.relays = mesh::NamedRelays(named, endpoint.peer_id);
     }
     if (!endpoint.peer_id.empty()) {
       endpoints.push_back(std::move(endpoint));
