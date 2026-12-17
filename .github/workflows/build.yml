@@ -256,6 +256,21 @@ jobs:
             fi
           done
 
+      # The payment codecs alone (cmake/PpCorePaymentCodec.cmake), as a wallet builds them: on pp-cpp-common only, with
+      # no pp-cpp-crypto, pp-cpp-mesh-types or curl (pp-specs contracts/relay/PAYMENT.md).
+      - name: The payment codec alone
+        shell: bash
+        run: |
+          cmake -S cmake/consumers/payment-codec -B build-payment-codec -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON
+          cmake --build build-payment-codec --config Release -j "$(cmake -P cmake/HostCores.cmake)"
+          ctest --test-dir build-payment-codec -C Release --output-on-failure --no-tests=error
+          for dep in pp_cpp_crypto pp_cpp_mesh_types curl; do
+            if [ -d "build-payment-codec/_deps/${dep}-src" ]; then
+              echo "::error::the payment codec alone fetched ${dep}"
+              exit 1
+            fi
+          done
+
 
       # HTTP alone (cmake/PpCoreHttp.cmake): pp_core_http with nothing else of pp-cpp-core, and nothing fetched.
       - name: HTTP alone
