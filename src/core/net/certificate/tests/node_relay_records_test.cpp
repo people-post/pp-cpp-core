@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <string>
@@ -238,7 +239,7 @@ TEST(NodeRelayRecordsTest, ThePayToEntryIsTheNetworkAndTheAccount) {
   for (const char c : std::string("pp-testnet")) {
     expected.push_back(static_cast<uint8_t>(c));
   }
-  for (const uint8_t b : {0, 0, 0, 0, 0, 0, 0x04, 0x12}) {
+  for (const uint8_t b : std::initializer_list<uint8_t>{0, 0, 0, 0, 0, 0, 0x04, 0x12}) {
     expected.push_back(b);
   }
   EXPECT_EQ(entry->value, expected);
