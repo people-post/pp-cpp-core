@@ -38,6 +38,9 @@ if(PP_BUILD_TESTS)
   pp_core_add_own_test_subdirectory(tests)
 endif()
 
+# The blob id, on pp-cpp-common and pp-cpp-crypto alone (blob/: its own folder and target).
+add_subdirectory(blob)
+
 # Local dev builds only: bake a profile PIN in so the unlock prompt is skipped on every launch
 # (also for iOS home-screen launches, which carry no environment). Never set in CI/release.
 set(PP_DEV_PIN "" CACHE STRING "Dev only: profile PIN compiled into PinResolver fallback")
