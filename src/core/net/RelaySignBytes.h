@@ -65,6 +65,18 @@ inline constexpr char kRelayClaimDomain[] = "pp-browser:relay-claim";
  */
 inline constexpr char kRelayPayQuoteDomain[] = "pp-browser:relay-pay-quote";
 
+/**
+ * The store (pp-specs contracts/relay/STORE.md § The calls), at a node relay with the store: `store-hold` (account_id,
+ * 33 bytes blob id, u64 byte_length, i64 until, u8 read, timestamp), `store-release` (account_id, blob id, timestamp),
+ * `store-list` (account_id, LenUtf8 after, u64 limit, timestamp), and the bulk protocol's signed opens `put` and `get`
+ * (account_id, blob id, timestamp). Their vectors are node_relay_vectors.json's.
+ */
+inline constexpr char kRelayStoreHoldDomain[] = "pp-browser:relay-store-hold";
+inline constexpr char kRelayStoreReleaseDomain[] = "pp-browser:relay-store-release";
+inline constexpr char kRelayStoreListDomain[] = "pp-browser:relay-store-list";
+inline constexpr char kRelayStorePutDomain[] = "pp-browser:relay-store-put";
+inline constexpr char kRelayStoreGetDomain[] = "pp-browser:relay-store-get";
+
 /** Every domain a relay call is signed in (the vector file, relay_sign_vectors.json, covers each). */
 inline constexpr const char* kRelaySignDomains[] = {
     kRelayRegisterDomain,   kRelayRevokeDomain,       kRelayProfileDomain,    kRelayProfileIconDomain,

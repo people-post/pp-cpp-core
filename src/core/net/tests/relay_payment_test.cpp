@@ -242,6 +242,121 @@ TEST(RelayPaymentTest, TheClientReadsTheOffers) {
   EXPECT_EQ(f.transport->sent.at(0).op, "offers");
 }
 
+RelayLimits Limits() {
+  return RelayLimits{.grace_s = 2592000,
+                     .mailbox = {.retention_days = 7, .max_records = 1000, .max_bytes = 16777216},
+                     .store = RelayStoreLimits{.quota_bytes = 268435456,
+                                               .max_blob_bytes = 268435456,
+                                               .max_hold_s = 0,
+                                               .max_pending = 4,
+                                               .pending_s = 86400,
+                                               .read_bytes_per_day = 4294967296,
+                                               .anyone_by = "nobody"}};
+}
+
+TEST(RelayPaymentTest, TheRelaysLimitsReadBack) {
+  EXPECT_EQ(RelayLimitsFromJson(RelayLimitsToJson(Limits())).value(), Limits());
+  RelayLimits no_store = Limits();
+  no_store.store.reset();
+  EXPECT_EQ(RelayLimitsFromJson(RelayLimitsToJson(no_store)).value(), no_store);
+  Object bad = RelayLimitsToJson(Limits());
+  Object store = *bad.getObject("store");
+  store.set("anyone_by", "everyone");
+  bad.set("store", store);
+  EXPECT_FALSE(RelayLimitsFromJson(bad));
+  EXPECT_FALSE(RelayLimitsFromJson(Object{}));
+
+  EXPECT_TRUE(RelayOfferWithin(PricedOffer(), Limits().mailbox)) << "the same limits";
+  RelayMailboxLimits lower = Limits().mailbox;
+  lower.max_records = 999;
+  EXPECT_FALSE(RelayOfferWithin(PricedOffer(), lower));
+}
+
+TEST(RelayPaymentTest, TheOffersAnswerCarriesTheRelaysOwnWord) {
+  const RelayEndNotice end = SignRelayEndNotice(RelayEndNotice{.provider = World().provider.account_id,
+                                                               .relay_id = World().relay_id,
+                                                               .issued_at = kReceiptNowMs,
+                                                               .ends_at = kReceiptNowMs + 2592000000},
+                                                World().provider.Signer())
+                                 .value();
+  const RelayOffersAnswer answer{
+      .offers = {PricedOffer()}, .payment_networks = {"pp-testnet", "pp-devnet"}, .limits = Limits(), .end = end};
+  Fixture f;
+  f.Answer(200, pp::common::DumpJson(RelayOffersAnswerToJson(answer)));
+  const auto read =
+      f.client.OffersAnswer(World().relay_id, World().provider.account_id, World().provider.typed_key_b64);
+  ASSERT_TRUE(read) << read.error().message;
+  EXPECT_EQ(*read, answer);
+
+  // A relay from before the keys, and keys that do not read: the offers stand.
+  Object old = RelayOffersToJson({PricedOffer()});
+  const auto plain =
+      ReadRelayOffersAnswer(old, World().relay_id, World().provider.account_id, World().provider.typed_key_b64);
+  ASSERT_TRUE(plain);
+  EXPECT_EQ(plain->offers.size(), 1U);
+  EXPECT_TRUE(plain->payment_networks.empty());
+  EXPECT_FALSE(plain->limits);
+  old.set("payment_networks", Object::array({pp::common::Value(std::string("ok-net")), pp::common::Value(int64_t{3}),
+                                             pp::common::Value(std::string(""))}));
+  old.set("limits", Object{});
+  Object forged = RelayEndNoticeToJson(end);
+  forged.set("ends_at", int64_t{1});
+  old.set("end", forged);
+  const auto odd =
+      ReadRelayOffersAnswer(old, World().relay_id, World().provider.account_id, World().provider.typed_key_b64);
+  EXPECT_EQ(odd->payment_networks, std::vector<std::string>{"ok-net"});
+  EXPECT_FALSE(odd->limits);
+  EXPECT_FALSE(odd->end) << "a notice that does not check reads as none";
+}
+
+TEST(RelayPaymentTest, OfferSetSaysWhyItWasRefused) {
+  Fixture f;
+  Object above;
+  above.set("error", "x");
+  above.set("code", "invalid_request");
+  above.set("limits", RelayLimitsToJson(Limits()));
+  f.Answer(400, pp::common::DumpJson(above));
+  f.Answer(400, R"({"error":"x","code":"invalid_request"})");
+  f.Answer(503, R"({"error":"x","code":"payment_unavailable","reason":"no_account"})");
+  f.Answer(503, R"({"error":"x","code":"payment_unavailable","reason":"ledger_unreachable"})");
+  f.Answer(503, R"({"error":"x","code":"payment_unavailable"})");
+  const auto limits = f.client.OfferSet(PricedOffer());
+  EXPECT_EQ(limits->outcome, RelayOfferSetOutcome::kRefused);
+  EXPECT_EQ(limits->limits, Limits());
+  const auto plain = f.client.OfferSet(PricedOffer());
+  EXPECT_EQ(plain->outcome, RelayOfferSetOutcome::kRefused);
+  EXPECT_FALSE(plain->limits);
+  EXPECT_EQ(f.client.OfferSet(PricedOffer())->payment_reason, RelayPaymentUnavailableReason::kNoAccount);
+  EXPECT_EQ(f.client.OfferSet(PricedOffer())->payment_reason, RelayPaymentUnavailableReason::kLedgerUnreachable);
+  const auto old_relay = f.client.OfferSet(PricedOffer());
+  EXPECT_EQ(old_relay->outcome, RelayOfferSetOutcome::kPaymentUnavailable);
+  EXPECT_EQ(old_relay->payment_reason, RelayPaymentUnavailableReason::kNone);
+
+  f.Answer(503, R"({"error":"x","code":"payment_unavailable","reason":"history_in_doubt"})");
+  const auto quote =
+      f.client.Quote(World().account.typed_key_b64, 1, std::nullopt, World().account.Signer(), kReceiptNowMs);
+  EXPECT_EQ(quote->outcome, RelayPayQuoteOutcome::kPaymentUnavailable);
+  EXPECT_EQ(quote->payment_reason, RelayPaymentUnavailableReason::kHistoryInDoubt);
+}
+
+TEST(RelayPaymentTest, TheClientGivesTheEndNotice) {
+  Fixture f;
+  const RelayEndNotice end = SignRelayEndNotice(RelayEndNotice{.provider = World().provider.account_id,
+                                                               .relay_id = World().relay_id,
+                                                               .issued_at = kReceiptNowMs,
+                                                               .ends_at = 0},
+                                                World().provider.Signer())
+                                 .value();
+  f.Answer(200, "{}");
+  f.Answer(400, R"({"error":"x","code":"invalid_request"})");
+  f.Answer(500, R"({"error":"x","code":"internal"})");
+  EXPECT_EQ(f.client.SetEnd(end).value(), RelayEndSetOutcome::kTaken);
+  EXPECT_EQ(f.client.SetEnd(end).value(), RelayEndSetOutcome::kRefused);
+  EXPECT_FALSE(f.client.SetEnd(end));
+  EXPECT_EQ(f.transport->sent.at(0).op, "end-set");
+  EXPECT_EQ(RelayEndNoticeFromJson(f.transport->sent.at(0).body).value(), end);
+}
+
 TEST(RelayPaymentTest, TheClientSetsTheOfferAndNamesTheRefusals) {
   Fixture f;
   f.Answer(200, "{}");

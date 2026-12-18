@@ -16,6 +16,9 @@ pp_core_add_lib_library(pp_core_net
     RelayApiSignPayload.cpp
     RelayMailboxSignPayload.cpp
     RelayBlobSignPayload.cpp
+    RelayStore.cpp
+    RelayStoreSignPayload.cpp
+    RelayStoreTransfer.cpp
     RelayAudience.cpp
     RelayIdentity.cpp
     NodeClaimClient.cpp
@@ -38,6 +41,7 @@ pp_core_add_lib_library(pp_core_net
     SwitchableDirectoryClient.cpp
   PUBLIC_LIBS
     pp_core_net_cert
+    pp_core_blob_id
     pp_core_error
     pp_core_error_curl
     pp_core_crypto

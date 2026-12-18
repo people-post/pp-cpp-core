@@ -43,6 +43,8 @@ inline constexpr std::string_view kInviteRevoke = "invite-revoke";
  */
 inline constexpr std::string_view kOffers = "offers";
 inline constexpr std::string_view kOfferSet = "offer-set";
+/** A provider's end notice for its relay (NODE_RELAY_RECORDS.md § The end notice): unsigned (it signs itself); Amp only. */
+inline constexpr std::string_view kEndSet = "end-set";
 /** Paying a relay (pp-specs PAYMENT.md § The quote call): the account's signed quote or status, Amp only. */
 inline constexpr std::string_view kPayQuote = "pay-quote";
 } // namespace relay_op

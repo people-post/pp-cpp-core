@@ -6,6 +6,8 @@ The mechanisms every capability uses: `types` (the shared vocabulary and ports, 
 
 **Below it:** the libraries this repo pins only: pp-cpp-common, pp-cpp-crypto and pp-cpp-mesh-types.
 
+**The blob id alone:** `pp_core_blob_id` ([`crypto/blob/`](../src/core/crypto/blob/BlobId.h)), the store's blob id (pp-specs contracts/relay/STORE.md § The blob id): the id and its `blob:` text, the builder that hashes a blob fed in pieces and keeps its leaves, each chunk's audit path and its check. It links pp-cpp-common and pp-cpp-crypto only, checked at configure: a store, and a reader that checks a download, take it without the rest of core.
+
 ## Docs about it
 
 - Architecture: [base/README](../src/core/base/README.md)

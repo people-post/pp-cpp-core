@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -185,6 +186,14 @@ public:
    */
   Roe<bool> SetRelayEntries(RelayEntries entries);
   /**
+   * What device `peer_id` of the account can do (pp-specs CARD_ENTRIES.md § device_features; core/people/
+   * DeviceFeatures.h): this device's own bits at startup, and another device's as it told this one. A card this device
+   * issues carries every listed device's: as told here, else as the newest card says, else 0; no entry while none was
+   * ever set. Any listed device's next Card() re-issues when the entry changed, and SetOnChanged's callback announces
+   * it. True when this changed what was told.
+   */
+  bool SetDeviceFeatures(const std::string& peer_id, uint32_t features);
+  /**
    * Runs when the account's card changed here — this device issued one, or took a sibling's newer one — so its
    * siblings hear of it and its own devices are reached; outside any lock.
    */
@@ -238,6 +247,11 @@ private:
    */
   pp::ExtArea ExtLocked(const std::vector<AccountCardDevice>& devices, const std::string& self,
                         const std::optional<AccountCard>& newest, const std::vector<AccountCardRelay>& relays) const;
+  /** The master's relay entries (relay_entries_) into `ext`; an Amp relay also among `relays` left out. */
+  void RelayEntriesLocked(pp::ExtArea& ext, const std::vector<AccountCardRelay>& relays) const;
+  /** The `device_features` entry for `devices` into `ext` (SetDeviceFeatures). */
+  void DeviceFeaturesLocked(pp::ExtArea& ext, const std::vector<AccountCardDevice>& devices,
+                            const std::optional<AccountCard>& newest) const;
   Roe<AccountCard> ChangeList(const std::string& peer_id, bool make_master, int64_t now_ms);
   /** Our newest card: the newer of the identity's copy and the chat store's, the older brought up to it. */
   Roe<std::optional<AccountCard>> NewestLocked(int64_t now_ms);
@@ -260,12 +274,13 @@ private:
   std::pair<std::string, std::string> keys_of_; // under keys_mutex_: the identity's raw keys keys_ was made of
   std::function<void(const AccountCard&)> on_changed_;
   std::function<void(const AccountCard&)> on_joined_;
-  int64_t join_expected_until_ms_ = 0;        // under mutex_; MonoNowLocked's clock
-  std::function<int64_t()> mono_clock_;       // under mutex_; a test's, else util::MonotonicNowMs
-  std::vector<AccountCardRelay> relays_;      // under mutex_
-  std::optional<RelayEntries> relay_entries_; // under mutex_
-  std::string verified_signature_;            // under mutex_: the kept card last found signed
-  OwnCardLookup lookup_;                      // under mutex_
+  int64_t join_expected_until_ms_ = 0;              // under mutex_; MonoNowLocked's clock
+  std::function<int64_t()> mono_clock_;             // under mutex_; a test's, else util::MonotonicNowMs
+  std::vector<AccountCardRelay> relays_;            // under mutex_
+  std::optional<RelayEntries> relay_entries_;       // under mutex_
+  std::map<std::string, uint32_t> device_features_; // under mutex_: by PeerId, as told (SetDeviceFeatures)
+  std::string verified_signature_;                  // under mutex_: the kept card last found signed
+  OwnCardLookup lookup_;                            // under mutex_
   std::function<void()> on_recovery_changed_;
   OwnCardRecovery recovery_ = OwnCardRecovery::None; // under mutex_: while no card is kept, or a stepped one
   bool recovery_in_flight_ = false;                  // under mutex_

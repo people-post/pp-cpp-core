@@ -10,6 +10,7 @@ pp_core_add_lib_library(pp_core_net_cert
     NodeRelayRecords.cpp
     ProviderReceipt.cpp
     RelayCertificate.cpp
+    RelayLimits.cpp
     RelayOrigins.cpp
     RelayOwnership.cpp
   PUBLIC_LIBS

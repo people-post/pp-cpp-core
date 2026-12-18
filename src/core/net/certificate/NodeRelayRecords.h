@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/net/certificate/RelayLimits.h"
 #include "core/net/certificate/RelayOwnership.h"
 
 #include "core/crypto/CryptoTypes.h"
@@ -178,6 +179,32 @@ inline bool RelayOfferIsPriced(const RelayOffer& offer) {
  */
 Roe<RelayPayTo> RelayOfferPayment(const RelayOffer& offer);
 
+/** `offer` promises no more than `enforced`: its retention, records and bytes each at most the relay's. */
+bool RelayOfferWithin(const RelayOffer& offer, const RelayMailboxLimits& enforced);
+
+/**
+ * Why a relay cannot take payment (`payment_unavailable`'s `body.reason`, pp-specs PAYMENT.md § Refusals), on
+ * `pay-quote` and `offer-set` alike.
+ */
+enum class RelayPaymentUnavailableReason : uint8_t {
+  /** None given (a relay from before the reasons). */
+  kNone,
+  /** The relay has no network card and no setting for the network. */
+  kNoNetwork,
+  /** No ledger node answered. */
+  kLedgerUnreachable,
+  kWrongNetwork,
+  kHistoryInDoubt,
+  /** The ledger does not confirm the `pay_to` account. */
+  kNoAccount,
+  /** A reason this code does not know. */
+  kOther,
+};
+/** "no_network", …; "" for kNone and kOther. */
+std::string_view RelayPaymentUnavailableReasonName(RelayPaymentUnavailableReason reason);
+/** kNone for "", kOther for a name this code does not know. */
+RelayPaymentUnavailableReason RelayPaymentUnavailableReasonOf(std::string_view name);
+
 enum class RelayOfferSetVerdict : uint8_t {
   /** A newer offer for its `who`: the relay serves it in place of the one it held. */
   kTaken,
@@ -198,6 +225,10 @@ struct RelayOfferSet {
   RelayOfferSetVerdict verdict = RelayOfferSetVerdict::kRefused;
   /** kTaken, kAlreadyHeld: the offer. */
   RelayOffer offer;
+  /** kRefused because the offer promises more than the relay enforces: the refusal's `body` holds the relay's limits. */
+  bool above_limits = false;
+  /** kPaymentUnavailable: why (`body.reason`). */
+  RelayPaymentUnavailableReason payment_reason = RelayPaymentUnavailableReason::kNone;
   /** Why it was refused, for a log line. */
   std::string reason;
 };
@@ -207,13 +238,84 @@ struct RelayOfferSet {
  * key (update needed: kUpgradeRequired; the receiver's order finds an unknown critical entry after the signature), then
  * its relay id is `relay_id`, its provider `owner`, its `who` friends, its `issued_at` at most 5 minutes ahead of
  * `now_ms`, a priced one is payable (RelayOfferPayment). Then against `held` (the offers the relay serves, one per `who`): the same
- * offer is kAlreadyHeld, one issued no later than the held one for its `who` is refused. Last, a priced offer's network
- * must be one of `known_networks` (the networkIds of the relay's ledger network cards or settings; a ledger node that is
- * down for now does not matter here), else kPaymentUnavailable.
+ * offer is kAlreadyHeld, one issued no later than the held one for its `who` is refused. Then an offer that promises
+ * more than `enforced` (the relay's mailbox limits, when given) is refused with `above_limits`. Last, a priced offer's
+ * network must be one of `known_networks` (the networkIds of the relay's ledger network cards or settings; a ledger
+ * node that is down for now does not matter here), else kPaymentUnavailable (`no_network`). What follows kTaken is the
+ * relay's: it reads the `pay_to` account on the ledger, and refuses `payment_unavailable` with `no_account` or
+ * `ledger_unreachable`.
  */
 RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, const std::string& owner,
                                    const std::string& owner_key_b64, const std::vector<RelayOffer>& held,
-                                   const std::vector<std::string>& known_networks, int64_t now_ms);
+                                   const std::vector<std::string>& known_networks, int64_t now_ms,
+                                   const std::optional<RelayMailboxLimits>& enforced = std::nullopt);
+
+/**
+ * The end notice (NODE_RELAY_RECORDS.md § The end notice): a provider says when its relay stops, at least a grace
+ * period ahead, so the people on it can move what it keeps for them. It covers the whole relay. `ends_at` 0 withdraws
+ * an earlier notice. Given to the relay by `end-set` (unsigned: the record signs itself), served as `end` in `offers`'
+ * answer and as `usage.ends_at`.
+ *
+ *   end = "pp-browser:relay-end" 00 ‖ u8 1 ‖ LenUtf8 provider ‖ 32 bytes relay id ‖ i64 issued_at ‖ i64 ends_at
+ *         ‖ ext area
+ */
+inline constexpr uint8_t kRelayEndVersion = 1;
+inline constexpr char kRelayEndDomain[] = "pp-browser:relay-end";
+inline constexpr char kRelayEndVersionKey[] = "end_version";
+
+struct RelayEndNotice {
+  std::string provider;
+  RelayId relay_id;
+  /** Unix ms. */
+  int64_t issued_at = 0;
+  /** When the relay stops, Unix ms; 0 withdraws a notice. */
+  int64_t ends_at = 0;
+  pp::ExtArea ext;
+  /** Typed, standard base64. */
+  std::string signature;
+
+  bool operator==(const RelayEndNotice&) const = default;
+};
+
+/** `{end_version: 1, provider, relay_id, issued_at, ends_at, ext_b64 (when not empty), signature}`. */
+Object RelayEndNoticeToJson(const RelayEndNotice& notice);
+/** Steps 1–3, as RelayOfferFromJson. */
+Roe<RelayEndNotice> RelayEndNoticeFromJson(const Object& json);
+ByteVector RelayEndNoticeSignedBytes(const RelayEndNotice& notice);
+/** Refused: a negative `ends_at`. */
+Roe<RelayEndNotice> SignRelayEndNotice(RelayEndNotice notice, const ProviderBytesSigner& sign);
+/** Steps 1–5 for a notice's JSON under the provider's key (typed, base64; it must hash to the notice's provider). */
+SignedReceipt ReadSignedRelayEndNotice(const Object& json, const std::string& provider_key_b64,
+                                       RelayEndNotice* received);
+
+enum class RelayEndSetVerdict : uint8_t {
+  /** A newer notice: the relay serves it in place of the one it held. */
+  kTaken,
+  /** The notice the relay holds, sent again: answered as taken. */
+  kAlreadyHeld,
+  /** `invalid_request`: not the owner's for this relay, issued ahead, not newer, or ending inside a grace period. */
+  kRefused,
+  /** `relay_upgrade_required`: a newer version, an unknown signature algorithm or an unknown critical entry. */
+  kUpgradeRequired,
+};
+
+struct RelayEndSet {
+  RelayEndSetVerdict verdict = RelayEndSetVerdict::kRefused;
+  /** kTaken, kAlreadyHeld: the notice. */
+  RelayEndNotice notice;
+  /** Why it was refused, for a log line. */
+  std::string reason;
+};
+
+/**
+ * The relay's `end-set`, under the checks of `offer-set` that apply (the caller holds `owner_key_b64`, its owner's):
+ * ReadSignedRelayEndNotice, its relay id and owner as provider, `issued_at` at most 5 minutes ahead of `now_ms`; then
+ * against `held`: the same notice is kAlreadyHeld, one issued no later is refused. Last, an `ends_at` that is not 0 and
+ * earlier than `issued_at` plus `grace_s` is refused.
+ */
+RelayEndSet ReceiveRelayEndSet(const Object& json, const RelayId& relay_id, const std::string& owner,
+                               const std::string& owner_key_b64, const std::optional<RelayEndNotice>& held,
+                               uint64_t grace_s, int64_t now_ms);
 
 /** "friends", "anyone"; "none", "month". */
 std::string_view RelayOfferWhoName(RelayOfferWho who);

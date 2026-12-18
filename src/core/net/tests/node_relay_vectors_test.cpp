@@ -10,13 +10,16 @@
 
 #include "core/net/RegistrationSignPayload.h"
 #include "core/net/RelayPayment.h"
+#include "core/net/RelayStoreSignPayload.h"
 #include "core/net/RelaySignBytes.h"
 #include "core/net/certificate/NodeRelayRecords.h"
 #include "core/net/certificate/tests/ReceiptTestKeys.h"
 #include "core/payment/codec/PayReference.h"
 #include "core/payment/codec/PayRequest.h"
+#include "core/people/DeviceFeatures.h"
 
 #include "core/base/testing/VectorFile.h"
+#include "core/crypto/blob/BlobId.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/error/AppError.h"
 
@@ -261,11 +264,28 @@ std::string OfferSetName(const RelayOfferSetVerdict verdict) {
   return "invalid_request";
 }
 
+/** What the relay enforces in the offer-set cases that give it limits (NODE_RELAY_RECORDS.md § What the relay says). */
+RelayLimits TheRelaysLimits() {
+  return RelayLimits{.grace_s = 2592000,
+                     .mailbox = {.retention_days = 7, .max_records = 1000, .max_bytes = 16777216},
+                     .store = RelayStoreLimits{.quota_bytes = 268435456,
+                                               .max_blob_bytes = 268435456,
+                                               .max_hold_s = 0,
+                                               .max_pending = 4,
+                                               .pending_s = 86400,
+                                               .read_bytes_per_day = 4294967296,
+                                               .anyone_by = "nobody"}};
+}
+
 struct OfferSetCase {
   std::string name;
   Object offer;
   std::vector<Object> held;
   std::vector<std::string> known_networks = {kNetwork};
+  /** The relay's limits, when the case gives them (an offer above them is refused with them). */
+  std::optional<RelayLimits> relay_limits;
+  /** What the ledger says of a priced offer's `pay_to` once the relay's own checks pass: "confirms", "no_account", "unreachable". */
+  std::string ledger = "confirms";
 };
 
 std::vector<OfferSetCase> OfferSetCases() {
@@ -323,18 +343,474 @@ std::vector<OfferSetCase> OfferSetCases() {
   RelayOffer non_critical = PricedOffer();
   non_critical.ext = WithRelayPayTo(OneEntry(0x0042), {.network_id = kNetwork, .account = kPayToAccount}).value();
   cases.push_back({.name = "unknown_non_critical_entry", .offer = SignedOffer(non_critical)});
+  // New with the store: the relay's limits, and the ledger's word on `pay_to` (read last).
+  RelayOffer within = PricedOffer();
+  within.retention_days = 7;
+  within.max_records = 1000;
+  within.max_bytes = 16777216;
+  cases.push_back(
+      {.name = "within_the_relays_limits", .offer = SignedOffer(within), .relay_limits = TheRelaysLimits()});
+  RelayOffer above = within;
+  above.max_bytes += 1;
+  cases.push_back({.name = "above_the_relays_limits", .offer = SignedOffer(above), .relay_limits = TheRelaysLimits()});
+  RelayOffer above_unknown = above;
+  above_unknown.ext = WithRelayPayTo({}, {.network_id = "pp-othernet", .account = kPayToAccount}).value();
+  cases.push_back({.name = "above_the_relays_limits_on_an_unknown_network",
+                   .offer = SignedOffer(above_unknown),
+                   .relay_limits = TheRelaysLimits()});
+  cases.push_back({.name = "priced_to_an_account_that_does_not_exist",
+                   .offer = SignedOffer(PricedOffer()),
+                   .ledger = "no_account"});
+  cases.push_back(
+      {.name = "priced_when_no_ledger_node_answers", .offer = SignedOffer(PricedOffer()), .ledger = "unreachable"});
+  cases.push_back(
+      {.name = "free_when_no_ledger_node_answers", .offer = SignedOffer(FreeOffer()), .ledger = "unreachable"});
   return cases;
 }
 
-RelayOfferSetVerdict SetVerdict(const Object& offer, const std::vector<Object>& held_json,
-                                const std::vector<std::string>& known) {
+/** An offer-set's answer: its code (or taken / already_held), `body.reason`, and whether `body` holds the limits. */
+struct SetAnswer {
+  std::string verdict;
+  std::string reason;
+  bool limits = false;
+};
+
+SetAnswer SetVerdict(const Object& offer, const std::vector<Object>& held_json, const std::vector<std::string>& known,
+                     const std::optional<RelayLimits>& relay_limits = std::nullopt,
+                     const std::string& ledger = "confirms") {
   std::vector<RelayOffer> held;
   for (const Object& json : held_json) {
     held.push_back(RelayOfferFromJson(json).value());
   }
-  return ReceiveRelayOfferSet(offer, World().relay_id, World().provider.account_id, World().provider.typed_key_b64,
-                              held, known, kReceiptNowMs)
-      .verdict;
+  std::optional<RelayMailboxLimits> enforced;
+  if (relay_limits) {
+    enforced = relay_limits->mailbox;
+  }
+  const RelayOfferSet set = ReceiveRelayOfferSet(offer, World().relay_id, World().provider.account_id,
+                                                 World().provider.typed_key_b64, held, known, kReceiptNowMs, enforced);
+  SetAnswer answer{.verdict = OfferSetName(set.verdict),
+                   .reason = std::string(RelayPaymentUnavailableReasonName(set.payment_reason)),
+                   .limits = set.above_limits};
+  // The ledger is read last, only for a priced offer the relay's own checks took.
+  if (set.verdict == RelayOfferSetVerdict::kTaken && RelayOfferIsPriced(set.offer) && ledger != "confirms") {
+    answer.verdict = "payment_unavailable";
+    answer.reason = std::string(
+        RelayPaymentUnavailableReasonName(ledger == "no_account" ? RelayPaymentUnavailableReason::kNoAccount
+                                                                 : RelayPaymentUnavailableReason::kLedgerUnreachable));
+  }
+  return answer;
+}
+
+// ---- The store ----
+
+std::vector<uint8_t> BlobBytes(const uint64_t length) {
+  std::vector<uint8_t> out(length);
+  for (uint64_t k = 0; k < length; ++k) {
+    out[k] = static_cast<uint8_t>(k % 251);
+  }
+  return out;
+}
+
+std::string HashHex(const BlobHash& hash) {
+  return BytesToHex(ByteVector(hash.begin(), hash.end()));
+}
+
+std::string IdHex(const BlobId& id) {
+  return BytesToHex(ByteVector(id.raw().begin(), id.raw().end()));
+}
+
+std::string CheckName(const BlobChunkCheck check) {
+  switch (check) {
+    case BlobChunkCheck::kOk:
+      return "ok";
+    case BlobChunkCheck::kUnknownScheme:
+      return "unknown_scheme";
+    case BlobChunkCheck::kIndexOutOfRange:
+      return "index_out_of_range";
+    case BlobChunkCheck::kWrongSize:
+      return "wrong_size";
+    case BlobChunkCheck::kWrongPathLength:
+      return "wrong_path_length";
+    case BlobChunkCheck::kMismatch:
+      return "mismatch";
+  }
+  return "mismatch";
+}
+
+constexpr uint64_t kMiB = kBlobChunkBytes;
+
+/** A refused proof: the chunk is the blob's bytes [from, from + length), with byte `flip` changed when set. */
+struct ProofCase {
+  std::string name;
+  std::string id_hex;
+  uint64_t byte_length = 0;
+  uint64_t index = 0;
+  uint64_t from = 0;
+  uint64_t length = 0;
+  std::vector<BlobHash> path;
+};
+
+std::vector<ProofCase> RefusedProofs() {
+  const uint64_t length = 5 * kMiB;
+  const BlobTree tree = BlobIdBuilder().Update(BlobBytes(length)).Finish();
+  const std::string id = IdHex(tree.id());
+  std::vector<ProofCase> cases;
+  cases.push_back({.name = "chunk_one_byte_short",
+                   .id_hex = id,
+                   .byte_length = length,
+                   .index = 2,
+                   .from = 2 * kMiB,
+                   .length = kMiB - 1,
+                   .path = tree.ProofOf(2)});
+  cases.push_back({.name = "index_past_the_end",
+                   .id_hex = id,
+                   .byte_length = length,
+                   .index = 5,
+                   .from = 4 * kMiB,
+                   .length = kMiB,
+                   .path = tree.ProofOf(4)});
+  std::vector<BlobHash> changed = tree.ProofOf(2);
+  changed[1][0] ^= 0x01;
+  cases.push_back({.name = "one_hash_of_the_path_changed",
+                   .id_hex = id,
+                   .byte_length = length,
+                   .index = 2,
+                   .from = 2 * kMiB,
+                   .length = kMiB,
+                   .path = changed});
+  std::vector<BlobHash> longer = tree.ProofOf(2);
+  longer.push_back(longer.back());
+  cases.push_back({.name = "path_one_hash_too_long",
+                   .id_hex = id,
+                   .byte_length = length,
+                   .index = 2,
+                   .from = 2 * kMiB,
+                   .length = kMiB,
+                   .path = longer});
+  std::vector<BlobHash> shorter = tree.ProofOf(2);
+  shorter.pop_back();
+  cases.push_back({.name = "path_one_hash_too_short",
+                   .id_hex = id,
+                   .byte_length = length,
+                   .index = 2,
+                   .from = 2 * kMiB,
+                   .length = kMiB,
+                   .path = shorter});
+  cases.push_back({.name = "another_chunks_bytes",
+                   .id_hex = id,
+                   .byte_length = length,
+                   .index = 2,
+                   .from = 3 * kMiB,
+                   .length = kMiB,
+                   .path = tree.ProofOf(2)});
+  auto raw = tree.id().raw();
+  raw[0] = 0x02;
+  cases.push_back({.name = "an_unknown_scheme",
+                   .id_hex = IdHex(*BlobId::FromRaw(raw)),
+                   .byte_length = length,
+                   .index = 2,
+                   .from = 2 * kMiB,
+                   .length = kMiB,
+                   .path = tree.ProofOf(2)});
+  return cases;
+}
+
+BlobChunkCheck CheckProofCase(const std::string& id_hex, const uint64_t byte_length, const uint64_t index,
+                              const uint64_t from, const uint64_t length, const std::vector<std::string>& path_text) {
+  const auto raw = pp::crypto::HexToBytes(id_hex);
+  const auto id = raw ? BlobId::FromRaw(raw.value()) : std::nullopt;
+  const auto path = ReadBlobProof(path_text);
+  EXPECT_TRUE(id && path);
+  const std::vector<uint8_t> blob = BlobBytes(from + length);
+  return CheckBlobChunk(id.value_or(BlobId{}), byte_length, index,
+                        std::span<const uint8_t>(blob).subspan(static_cast<size_t>(from), static_cast<size_t>(length)),
+                        path.value_or(std::vector<BlobHash>{}));
+}
+
+Value TextArray(const std::vector<std::string>& items) {
+  std::vector<Value> out;
+  for (const std::string& item : items) {
+    out.emplace_back(item);
+  }
+  return Array(std::move(out));
+}
+
+Object StoreSection() {
+  const ReceiptWorld& w = World();
+  Object section;
+  section.set("chunk_bytes", static_cast<int64_t>(kBlobChunkBytes));
+  section.set("byte_rule", "byte k of a vector blob is k mod 251");
+
+  std::vector<Value> ids;
+  for (const auto& [name, length] : std::vector<std::pair<std::string, uint64_t>>{{"empty", 0},
+                                                                                  {"one_byte", 1},
+                                                                                  {"one_mib", kMiB},
+                                                                                  {"one_mib_and_one_byte", kMiB + 1},
+                                                                                  {"three_mib", 3 * kMiB},
+                                                                                  {"five_mib", 5 * kMiB}}) {
+    const BlobTree tree = BlobIdBuilder().Update(BlobBytes(length)).Finish();
+    std::vector<std::string> leaves;
+    for (const BlobHash& leaf : tree.leaves()) {
+      leaves.push_back(HashHex(leaf));
+    }
+    Object row;
+    row.set("name", name);
+    row.set("byte_length", static_cast<int64_t>(length));
+    row.set("leaves_hex", TextArray(leaves));
+    row.set("root_hex", HashHex(tree.root()));
+    row.set("id_hex", IdHex(tree.id()));
+    row.set("id", tree.id().ToString());
+    ids.push_back(ObjectValue(row));
+  }
+  section.set("blob_ids", Array(std::move(ids)));
+
+  const BlobTree five = BlobIdBuilder().Update(BlobBytes(5 * kMiB)).Finish();
+  std::vector<Value> proofs;
+  for (uint64_t index = 0; index < five.chunk_count(); ++index) {
+    Object row;
+    row.set("index", static_cast<int64_t>(index));
+    row.set("leaf_hex", HashHex(five.leaves()[index]));
+    row.set("path", TextArray(BlobProofText(five.ProofOf(index))));
+    proofs.push_back(ObjectValue(row));
+  }
+  Object proof_section;
+  proof_section.set("blob", "five_mib");
+  proof_section.set("id", five.id().ToString());
+  proof_section.set("cases", Array(std::move(proofs)));
+  section.set("proofs", proof_section);
+
+  std::vector<Value> refused;
+  for (const ProofCase& c : RefusedProofs()) {
+    const std::vector<std::string> path = BlobProofText(c.path);
+    Object row;
+    row.set("name", c.name);
+    row.set("id_hex", c.id_hex);
+    row.set("byte_length", static_cast<int64_t>(c.byte_length));
+    row.set("index", static_cast<int64_t>(c.index));
+    row.set("chunk_from", static_cast<int64_t>(c.from));
+    row.set("chunk_length", static_cast<int64_t>(c.length));
+    row.set("path", TextArray(path));
+    row.set("verdict", CheckName(CheckProofCase(c.id_hex, c.byte_length, c.index, c.from, c.length, path)));
+    refused.push_back(ObjectValue(row));
+  }
+  section.set("refused_proofs", Array(std::move(refused)));
+
+  const std::string audience = w.relay_transport.peer_id;
+  const std::string account = w.account.account_id;
+  const BlobId id = five.id();
+  std::vector<Value> rows;
+  const auto add = [&](const std::string& name, const char* domain, Object fields, const ByteVector& bytes) {
+    fields.set("name", name);
+    fields.set("domain", std::string(domain));
+    fields.set("audience", audience);
+    fields.set("account_id", account);
+    fields.set("timestamp", kReceiptNowMs);
+    fields.set("signed_bytes_hex", BytesToHex(bytes));
+    rows.push_back(ObjectValue(fields));
+  };
+  {
+    Object f;
+    f.set("blob_id", id.ToString());
+    f.set("byte_length", static_cast<int64_t>(5 * kMiB));
+    f.set("until", kReceiptNowMs + 30 * kReceiptDayMs);
+    f.set("read", "accounts");
+    add("hold", kRelayStoreHoldDomain, f,
+        BuildStoreHoldSignBytes(audience, account, id, 5 * kMiB, kReceiptNowMs + 30 * kReceiptDayMs,
+                                StoreRead::kAccounts, kReceiptNowMs));
+    f.set("until", int64_t{0});
+    f.set("read", "anyone");
+    add("hold_with_no_end_for_anyone", kRelayStoreHoldDomain, f,
+        BuildStoreHoldSignBytes(audience, account, id, 5 * kMiB, 0, StoreRead::kAnyone, kReceiptNowMs));
+  }
+  {
+    Object f;
+    f.set("blob_id", id.ToString());
+    add("release", kRelayStoreReleaseDomain, f, BuildStoreReleaseSignBytes(audience, account, id, kReceiptNowMs));
+    add("put", kRelayStorePutDomain, f, BuildStorePutSignBytes(audience, account, id, kReceiptNowMs));
+    add("get", kRelayStoreGetDomain, f, BuildStoreGetSignBytes(audience, account, id, kReceiptNowMs));
+  }
+  {
+    Object f;
+    f.set("after", "");
+    f.set("limit", int64_t{500});
+    add("list_from_the_start", kRelayStoreListDomain, f,
+        BuildStoreListSignBytes(audience, account, "", 500, kReceiptNowMs));
+    f.set("after", id.ToString());
+    f.set("limit", int64_t{20});
+    add("list_after_a_blob", kRelayStoreListDomain, f,
+        BuildStoreListSignBytes(audience, account, id.ToString(), 20, kReceiptNowMs));
+  }
+  section.set("sign_bytes", Array(std::move(rows)));
+  return section;
+}
+
+// ---- The end notice ----
+
+constexpr uint64_t kGraceS = 2592000;
+
+RelayEndNotice EndNotice(const int64_t issued_at = kReceiptNowMs, const std::optional<int64_t> ends_at = std::nullopt) {
+  return RelayEndNotice{.provider = World().provider.account_id,
+                        .relay_id = World().relay_id,
+                        .issued_at = issued_at,
+                        .ends_at = ends_at.value_or(issued_at + static_cast<int64_t>(kGraceS) * 1000)};
+}
+
+Object SignedEnd(const RelayEndNotice& notice, const SeededKey& key = World().provider) {
+  return RelayEndNoticeToJson(SignRelayEndNotice(notice, key.Signer()).value());
+}
+
+std::string EndSetName(const RelayEndSetVerdict verdict) {
+  switch (verdict) {
+    case RelayEndSetVerdict::kTaken:
+      return "taken";
+    case RelayEndSetVerdict::kAlreadyHeld:
+      return "already_held";
+    case RelayEndSetVerdict::kRefused:
+      return "invalid_request";
+    case RelayEndSetVerdict::kUpgradeRequired:
+      return "relay_upgrade_required";
+  }
+  return "invalid_request";
+}
+
+struct EndSetCase {
+  std::string name;
+  Object notice;
+  std::optional<Object> held;
+};
+
+std::vector<EndSetCase> EndSetCases() {
+  const ReceiptWorld& w = World();
+  const Object held = SignedEnd(EndNotice());
+  std::vector<EndSetCase> cases;
+  cases.push_back({.name = "a_grace_period_ahead", .notice = SignedEnd(EndNotice())});
+  cases.push_back(
+      {.name = "one_ms_less_than_a_grace_period_ahead",
+       .notice = SignedEnd(EndNotice(kReceiptNowMs, kReceiptNowMs + static_cast<int64_t>(kGraceS) * 1000 - 1))});
+  cases.push_back({.name = "the_held_notice_again", .notice = held, .held = held});
+  cases.push_back({.name = "the_held_notice_signed_again", .notice = SignedEnd(EndNotice()), .held = held});
+  cases.push_back({.name = "a_later_withdrawal",
+                   .notice = SignedEnd(EndNotice(kReceiptNowMs + kReceiptMinuteMs, 0)),
+                   .held = held});
+  cases.push_back({.name = "an_older_withdrawal",
+                   .notice = SignedEnd(EndNotice(kReceiptNowMs - kReceiptMinuteMs, 0)),
+                   .held = held});
+  cases.push_back({.name = "issued_more_than_5_minutes_ahead",
+                   .notice = SignedEnd(EndNotice(kReceiptNowMs + 5 * kReceiptMinuteMs + 1))});
+  RelayEndNotice elsewhere = EndNotice();
+  elsewhere.relay_id = RelayId::FromRaw(ByteVector(kRelayIdBytes, 0x09)).value();
+  cases.push_back({.name = "another_relay", .notice = SignedEnd(elsewhere)});
+  RelayEndNotice others = EndNotice();
+  others.provider = w.other.account_id;
+  cases.push_back({.name = "not_the_owners", .notice = SignedEnd(others, w.other)});
+  cases.push_back({.name = "signed_by_another_key", .notice = SignedEnd(EndNotice(), w.other)});
+  Object newer = SignedEnd(EndNotice());
+  newer.set(kRelayEndVersionKey, int64_t{2});
+  cases.push_back({.name = "newer_version", .notice = newer});
+  RelayEndNotice critical = EndNotice();
+  critical.ext = OneEntry(0x8042);
+  cases.push_back({.name = "unknown_critical_entry", .notice = SignedEnd(critical)});
+  return cases;
+}
+
+std::string EndSetVerdict(const Object& notice, const std::optional<Object>& held_json) {
+  std::optional<RelayEndNotice> held;
+  if (held_json) {
+    held = RelayEndNoticeFromJson(*held_json).value();
+  }
+  return EndSetName(ReceiveRelayEndSet(notice, World().relay_id, World().provider.account_id,
+                                       World().provider.typed_key_b64, held, kGraceS, kReceiptNowMs)
+                        .verdict);
+}
+
+Object EndSection() {
+  Object section;
+  section.set("domain", std::string(kRelayEndDomain));
+  section.set("grace_s", static_cast<int64_t>(kGraceS));
+  std::vector<Value> sign_bytes;
+  for (const auto& [name, notice] : std::vector<std::pair<std::string, RelayEndNotice>>{
+           {"ends", EndNotice()}, {"withdrawn", EndNotice(kReceiptNowMs, 0)}}) {
+    Object fields = RelayEndNoticeToJson(notice);
+    fields.erase("signature");
+    Object row;
+    row.set("name", name);
+    row.set("notice", fields);
+    row.set("signed_bytes_hex", BytesToHex(RelayEndNoticeSignedBytes(notice)));
+    sign_bytes.push_back(ObjectValue(row));
+  }
+  section.set("sign_bytes", Array(std::move(sign_bytes)));
+  std::vector<Value> sets;
+  for (const EndSetCase& c : EndSetCases()) {
+    Object row;
+    row.set("name", c.name);
+    row.set("notice", c.notice);
+    if (c.held) {
+      row.set("held", *c.held);
+    }
+    row.set("verdict", EndSetVerdict(c.notice, c.held));
+    sets.push_back(ObjectValue(row));
+  }
+  section.set("end_set", Array(std::move(sets)));
+  return section;
+}
+
+// ---- device_features ----
+
+struct FeaturesCase {
+  std::string name;
+  size_t devices = 0;
+  ExtArea ext;
+};
+
+std::vector<FeaturesCase> FeaturesCases() {
+  std::vector<FeaturesCase> cases;
+  cases.push_back({.name = "every_device_has_both", .devices = 2, .ext = WithDeviceFeatures({}, {3, 3}).value()});
+  cases.push_back({.name = "every_device_reads_files", .devices = 2, .ext = WithDeviceFeatures({}, {3, 1}).value()});
+  cases.push_back({.name = "one_device_without", .devices = 2, .ext = WithDeviceFeatures({}, {3, 0}).value()});
+  cases.push_back(
+      {.name = "reserved_bits_ignored", .devices = 1, .ext = WithDeviceFeatures({}, {0xFFFFFFFC | 1}).value()});
+  cases.push_back({.name = "count_not_the_cards_devices", .devices = 3, .ext = WithDeviceFeatures({}, {3, 3}).value()});
+  cases.push_back({.name = "no_entry", .devices = 2, .ext = {}});
+  return cases;
+}
+
+Value FeaturesOf(const size_t devices, const ExtArea& ext) {
+  const auto each = ReadDeviceFeatures(ext, devices);
+  if (!each) {
+    return Value(pp::common::Null{});
+  }
+  std::vector<Value> out;
+  for (const uint32_t f : *each) {
+    out.emplace_back(static_cast<int64_t>(f));
+  }
+  return Array(std::move(out));
+}
+
+Object AccountHas(const size_t devices, const ExtArea& ext) {
+  AccountCard card;
+  card.devices.resize(devices);
+  card.ext = ext;
+  Object has;
+  has.set("bit_0", AccountHasFeatures(card, kDeviceFeatureFileRefV2));
+  has.set("bit_1", AccountHasFeatures(card, kDeviceFeatureFileAsk));
+  return has;
+}
+
+Object FeaturesSection() {
+  Object section;
+  section.set("entry_type", int64_t{kDeviceFeaturesEntryType});
+  std::vector<Value> rows;
+  for (const FeaturesCase& c : FeaturesCases()) {
+    Object row;
+    row.set("name", c.name);
+    row.set("device_count", static_cast<int64_t>(c.devices));
+    row.set("ext_hex", BytesToHex(c.ext.EncodeEntries()));
+    row.set("features", FeaturesOf(c.devices, c.ext));
+    row.set("account_has", AccountHas(c.devices, c.ext));
+    rows.push_back(ObjectValue(row));
+  }
+  section.set("cards", Array(std::move(rows)));
+  return section;
 }
 
 // ---- Payment ----
@@ -507,9 +983,10 @@ Object BuildVectors() {
   Object root;
   root.set("description",
            "The node relay's records (pp-specs contracts/relay/NODE_RELAY_RECORDS.md: invites, invite revokes, "
-           "offers and their pay_to entry, offer-set) and paying a relay (contracts/relay/PAYMENT.md: relay-pay-quote, "
-           "references, payment requests, quotes against an offer). ML-DSA-65 keys from 32 bytes of the seed byte; "
-           "signatures are hedged, so signed records are as written.");
+           "offers and their pay_to entry, offer-set, the end notice), paying a relay (contracts/relay/PAYMENT.md: "
+           "relay-pay-quote, references, payment requests, quotes against an offer) and the store "
+           "(contracts/relay/STORE.md: blob ids, chunk proofs, the store calls' signed bytes, device_features). "
+           "ML-DSA-65 keys from 32 bytes of the seed byte; signatures are hedged, so signed records are as written.");
   root.set("format", int64_t{1});
   root.set("now_ms", kReceiptNowMs);
   Object keys;
@@ -633,7 +1110,20 @@ Object BuildVectors() {
       }
       row.set("held", Array(std::move(held)));
       row.set("known_networks", StringArray(c.known_networks));
-      row.set("verdict", OfferSetName(SetVerdict(c.offer, c.held, c.known_networks)));
+      if (c.relay_limits) {
+        row.set("relay_limits", RelayLimitsToJson(*c.relay_limits));
+      }
+      row.set("ledger", c.ledger);
+      const SetAnswer answer = SetVerdict(c.offer, c.held, c.known_networks, c.relay_limits, c.ledger);
+      row.set("verdict", answer.verdict);
+      if (!answer.reason.empty()) {
+        row.set("reason", answer.reason);
+      }
+      if (answer.limits) {
+        Object body;
+        body.set("limits", RelayLimitsToJson(*c.relay_limits));
+        row.set("body", body);
+      }
       sets.push_back(ObjectValue(row));
     }
     section.set("offer_set", Array(std::move(sets)));
@@ -719,6 +1209,10 @@ Object BuildVectors() {
     }
     root.set("quotes", Array(std::move(rows)));
   }
+
+  root.set("store", StoreSection());
+  root.set("end_notices", EndSection());
+  root.set("device_features", FeaturesSection());
   return root;
 }
 
@@ -779,6 +1273,46 @@ void ExpectTheSignedBytesAreTheFields(const Object& file) {
                   row->getIf<int64_t>("timestamp").value_or(0))),
               row->getString("signed_bytes_hex").value_or(""));
   }
+  const Object ends = ObjectAt(file, "end_notices");
+  const std::string end_signature = [&] {
+    const std::vector<const Object*> all = Rows(ends, "end_set");
+    return all.empty() ? std::string() : ObjectAt(*all.front(), "notice").getString("signature").value_or("");
+  }();
+  for (const Object* row : Rows(ends, "sign_bytes")) {
+    Object json = ObjectAt(*row, "notice");
+    json.set("signature", end_signature);
+    const auto notice = RelayEndNoticeFromJson(json);
+    ASSERT_TRUE(notice) << notice.error().message;
+    EXPECT_EQ(BytesToHex(RelayEndNoticeSignedBytes(*notice)), row->getString("signed_bytes_hex").value_or(""));
+  }
+  for (const Object* row : Rows(ObjectAt(file, "store"), "sign_bytes")) {
+    const std::string audience = row->getString("audience").value_or("");
+    const std::string account = row->getString("account_id").value_or("");
+    const int64_t timestamp = row->getIf<int64_t>("timestamp").value_or(0);
+    const std::string domain = row->getString("domain").value_or("");
+    ByteVector bytes;
+    if (domain == kRelayStoreListDomain) {
+      bytes = BuildStoreListSignBytes(audience, account, row->getString("after").value_or(""),
+                                      static_cast<uint64_t>(row->getIf<int64_t>("limit").value_or(0)), timestamp);
+    } else {
+      const auto id = BlobId::Parse(row->getString("blob_id").value_or(""));
+      ASSERT_TRUE(id.has_value());
+      if (domain == kRelayStoreHoldDomain) {
+        bytes = BuildStoreHoldSignBytes(
+            audience, account, *id, static_cast<uint64_t>(row->getIf<int64_t>("byte_length").value_or(0)),
+            row->getIf<int64_t>("until").value_or(0),
+            row->getString("read").value_or("") == "anyone" ? StoreRead::kAnyone : StoreRead::kAccounts, timestamp);
+      } else if (domain == kRelayStoreReleaseDomain) {
+        bytes = BuildStoreReleaseSignBytes(audience, account, *id, timestamp);
+      } else if (domain == kRelayStorePutDomain) {
+        bytes = BuildStorePutSignBytes(audience, account, *id, timestamp);
+      } else {
+        bytes = BuildStoreGetSignBytes(audience, account, *id, timestamp);
+      }
+    }
+    EXPECT_EQ(BytesToHex(bytes), row->getString("signed_bytes_hex").value_or(""))
+        << row->getString("name").value_or("");
+  }
   for (const Object* row : Rows(ObjectAt(file, "pay_quote"), "cases")) {
     EXPECT_EQ(BytesToHex(BuildRelayPayQuoteSignBytes(row->getString("audience").value_or(""),
                                                      row->getString("public_key").value_or(""),
@@ -811,9 +1345,15 @@ void ExpectEveryCaseReadsAsItSays(const Object& file) {
     for (const Object* h : Rows(*row, "held")) {
       held.push_back(*h);
     }
-    EXPECT_EQ(OfferSetName(SetVerdict(ObjectAt(*row, "offer"), held, Strings(*row, "known_networks"))),
-              row->getString("verdict").value_or(""))
-        << row->getString("name").value_or("");
+    std::optional<RelayLimits> relay_limits;
+    if (const Object* limits = row->getObject("relay_limits")) {
+      relay_limits = RelayLimitsFromJson(*limits).value();
+    }
+    const SetAnswer answer = SetVerdict(ObjectAt(*row, "offer"), held, Strings(*row, "known_networks"), relay_limits,
+                                        row->getString("ledger").value_or("confirms"));
+    EXPECT_EQ(answer.verdict, row->getString("verdict").value_or("")) << row->getString("name").value_or("");
+    EXPECT_EQ(answer.reason, row->getString("reason").value_or("")) << row->getString("name").value_or("");
+    EXPECT_EQ(answer.limits, row->getObject("body") != nullptr) << row->getString("name").value_or("");
   }
   for (const Object* row : Rows(file, "references")) {
     const auto bytes = ReadPayReference(row->getString("text").value_or(""));
@@ -827,6 +1367,58 @@ void ExpectEveryCaseReadsAsItSays(const Object& file) {
     const PayRequestRead read = ReadPayRequest(row->getString("text").value_or(""), Strings(*row, "held_networks"));
     EXPECT_EQ(RequestVerdictName(read.verdict), row->getString("verdict").value_or(""))
         << row->getString("name").value_or("");
+  }
+  const Object store = ObjectAt(file, "store");
+  for (const Object* row : Rows(store, "blob_ids")) {
+    const uint64_t length = static_cast<uint64_t>(row->getIf<int64_t>("byte_length").value_or(-1));
+    const BlobTree tree = BlobIdBuilder().Update(BlobBytes(length)).Finish();
+    std::vector<std::string> leaves;
+    for (const BlobHash& leaf : tree.leaves()) {
+      leaves.push_back(HashHex(leaf));
+    }
+    EXPECT_EQ(leaves, Strings(*row, "leaves_hex"));
+    EXPECT_EQ(HashHex(tree.root()), row->getString("root_hex").value_or(""));
+    EXPECT_EQ(IdHex(tree.id()), row->getString("id_hex").value_or(""));
+    EXPECT_EQ(BlobId::Parse(row->getString("id").value_or("")), tree.id()) << row->getString("name").value_or("");
+  }
+  const Object proofs = ObjectAt(store, "proofs");
+  const auto five = BlobId::Parse(proofs.getString("id").value_or(""));
+  ASSERT_TRUE(five.has_value());
+  const std::vector<uint8_t> five_bytes = BlobBytes(5 * kMiB);
+  for (const Object* row : Rows(proofs, "cases")) {
+    const uint64_t index = static_cast<uint64_t>(row->getIf<int64_t>("index").value_or(-1));
+    const auto chunk = std::span<const uint8_t>(five_bytes).subspan(static_cast<size_t>(index * kMiB), kMiB);
+    EXPECT_EQ(HashHex(BlobLeafHash(chunk)), row->getString("leaf_hex").value_or(""));
+    EXPECT_EQ(CheckBlobChunk(*five, 5 * kMiB, index, chunk, ReadBlobProof(Strings(*row, "path")).value()),
+              BlobChunkCheck::kOk)
+        << index;
+  }
+  for (const Object* row : Rows(store, "refused_proofs")) {
+    const auto u64 = [&](const char* key) { return static_cast<uint64_t>(row->getIf<int64_t>(key).value_or(0)); };
+    EXPECT_EQ(CheckName(CheckProofCase(row->getString("id_hex").value_or(""), u64("byte_length"), u64("index"),
+                                       u64("chunk_from"), u64("chunk_length"), Strings(*row, "path"))),
+              row->getString("verdict").value_or(""))
+        << row->getString("name").value_or("");
+  }
+  for (const Object* row : Rows(ObjectAt(file, "end_notices"), "end_set")) {
+    std::optional<Object> held;
+    if (const Object* h = row->getObject("held")) {
+      held = *h;
+    }
+    EXPECT_EQ(EndSetVerdict(ObjectAt(*row, "notice"), held), row->getString("verdict").value_or(""))
+        << row->getString("name").value_or("");
+  }
+  for (const Object* row : Rows(ObjectAt(file, "device_features"), "cards")) {
+    const auto raw = pp::crypto::HexToBytes(row->getString("ext_hex").value_or(""));
+    ASSERT_TRUE(raw);
+    const ExtArea ext = ExtArea::DecodeEntries(raw.value()).value();
+    const size_t devices = static_cast<size_t>(row->getIf<int64_t>("device_count").value_or(0));
+    EXPECT_EQ(pp::common::DumpJson(FeaturesOf(devices, ext)),
+              pp::common::DumpJson(row->getArray("features") != nullptr
+                                       ? Value(std::make_shared<pp::common::Array>(*row->getArray("features")))
+                                       : Value(pp::common::Null{})))
+        << row->getString("name").value_or("");
+    EXPECT_EQ(AccountHas(devices, ext), ObjectAt(*row, "account_has")) << row->getString("name").value_or("");
   }
   std::vector<std::pair<std::string, RelayOffer>> named;
   for (const Object* row : Rows(offers, "records")) {
@@ -876,6 +1468,25 @@ TEST(NodeRelayVectorsTest, TheCasesTheContractNames) {
   EXPECT_EQ(verdict_of("offers", "offer_set", "the_held_offer_again"), "already_held");
   EXPECT_EQ(verdict_of("offers", "offer_set", "the_held_terms_signed_again"), "invalid_request");
   EXPECT_EQ(verdict_of("offers", "offer_set", "newer_than_the_held_offer"), "taken");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "within_the_relays_limits"), "taken");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "above_the_relays_limits"), "invalid_request");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "above_the_relays_limits_on_an_unknown_network"), "invalid_request");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "priced_to_an_account_that_does_not_exist"), "payment_unavailable");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "priced_when_no_ledger_node_answers"), "payment_unavailable");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "free_when_no_ledger_node_answers"), "taken");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "a_grace_period_ahead"), "taken");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "one_ms_less_than_a_grace_period_ahead"), "invalid_request");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "the_held_notice_again"), "already_held");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "the_held_notice_signed_again"), "invalid_request");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "a_later_withdrawal"), "taken");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "newer_version"), "relay_upgrade_required");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "unknown_critical_entry"), "relay_upgrade_required");
+  EXPECT_EQ(verdict_of("store", "refused_proofs", "chunk_one_byte_short"), "wrong_size");
+  EXPECT_EQ(verdict_of("store", "refused_proofs", "index_past_the_end"), "index_out_of_range");
+  EXPECT_EQ(verdict_of("store", "refused_proofs", "one_hash_of_the_path_changed"), "mismatch");
+  EXPECT_EQ(verdict_of("store", "refused_proofs", "path_one_hash_too_long"), "wrong_path_length");
+  EXPECT_EQ(verdict_of("store", "refused_proofs", "path_one_hash_too_short"), "wrong_path_length");
+  EXPECT_EQ(verdict_of("store", "refused_proofs", "an_unknown_scheme"), "unknown_scheme");
   EXPECT_EQ(verdict_of("", "payment_requests", "unknown_key_ignored"), "accepted");
   EXPECT_EQ(verdict_of("", "payment_requests", "another_network"), "network_not_held");
   for (const Object* row : Rows(fresh, "quotes")) {

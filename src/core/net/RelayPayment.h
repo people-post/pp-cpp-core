@@ -3,6 +3,7 @@
 #include "core/net/RelayAudience.h"
 #include "core/net/RelayTransport.h"
 #include "core/net/certificate/NodeRelayRecords.h"
+#include "core/net/certificate/RelayLimits.h"
 #include "core/payment/codec/PayRequest.h"
 
 #include "common/Error.h"
@@ -126,13 +127,47 @@ Roe<std::vector<RelayOffer>> ReadRelayOffers(const Object& json, const RelayId& 
 /** `offers`' answer for `offers` (tests, a serving node). */
 Object RelayOffersToJson(const std::vector<RelayOffer>& offers);
 
+/**
+ * `offers`' whole answer (NODE_RELAY_RECORDS.md § What the relay says of itself): the offers, and the relay's own word
+ * beside them, unsigned. A reader from before those keys ignores them.
+ */
+struct RelayOffersAnswer {
+  std::vector<RelayOffer> offers;
+  /** The `networkId` of each ledger network the relay can read (where a priced offer's `pay_to` may be). */
+  std::vector<std::string> payment_networks;
+  /** What the relay enforces now; none from a relay that does not say. */
+  std::optional<RelayLimits> limits;
+  /** The provider's end notice, when it gave one that checks (the owner's, for this relay); none otherwise. */
+  std::optional<RelayEndNotice> end;
+
+  bool operator==(const RelayOffersAnswer&) const = default;
+};
+/**
+ * ReadRelayOffers' offers, and the relay's own keys: a network id that is not well-formed is left out, and `limits`
+ * that do not read are none, as is an `end` notice that does not check as an offer does (the offers still stand).
+ */
+Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& relay_id, const std::string& owner,
+                                             const std::string& owner_key_b64);
+/** `offers`' whole answer (a serving node, tests). */
+Object RelayOffersAnswerToJson(const RelayOffersAnswer& answer);
+
 enum class RelayOfferSetOutcome : uint8_t {
   /** Taken, or already held (`{}`). */
   kTaken,
   /** `invalid_request`: not the owner's offer for this relay, not valid now, not newer, or priced and not payable. */
   kRefused,
-  /** `payment_unavailable`: priced on a ledger network the relay has no network card or setting for. */
+  /**
+   * `payment_unavailable`: priced on a ledger network the relay cannot read, or a `pay_to` account the ledger did not
+   * confirm (RelayOfferSetResult::payment_reason).
+   */
   kPaymentUnavailable,
+};
+
+enum class RelayEndSetOutcome : uint8_t {
+  /** Taken, or already held (`{}`). */
+  kTaken,
+  /** `invalid_request`: not the owner's for this relay, not valid now, not newer, or ending inside a grace period. */
+  kRefused,
 };
 
 enum class RelayPayQuoteOutcome : uint8_t {
@@ -149,6 +184,17 @@ enum class RelayPayQuoteOutcome : uint8_t {
 struct RelayPayQuoteResult {
   RelayPayQuoteOutcome outcome = RelayPayQuoteOutcome::kAnswered;
   RelayPayQuote quote;
+  /** kPaymentUnavailable: why, when the relay said (`body.reason`). */
+  RelayPaymentUnavailableReason payment_reason = RelayPaymentUnavailableReason::kNone;
+};
+
+/** `offer-set`'s outcome with what its refusal's body says. */
+struct RelayOfferSetResult {
+  RelayOfferSetOutcome outcome = RelayOfferSetOutcome::kTaken;
+  /** kPaymentUnavailable: why (`no_network`, `no_account`, `ledger_unreachable`, …), when the relay said. */
+  RelayPaymentUnavailableReason payment_reason = RelayPaymentUnavailableReason::kNone;
+  /** kRefused for an offer that promises more than the relay enforces: the relay's limits, to build the offer again. */
+  std::optional<RelayLimits> limits;
 };
 
 /**
@@ -163,9 +209,22 @@ public:
   /** `offers`, read by ReadRelayOffers for the relay `relay_id` its owner `owner` (key `owner_key_b64`) offers. */
   Roe<std::vector<RelayOffer>> Offers(const RelayId& relay_id, const std::string& owner,
                                       const std::string& owner_key_b64);
+  /** `offers`' whole answer, read by ReadRelayOffersAnswer. */
+  Roe<RelayOffersAnswer> OffersAnswer(const RelayId& relay_id, const std::string& owner,
+                                      const std::string& owner_key_b64);
 
-  /** The owner's `offer-set`: `offer`, signed (SignRelayOffer), as the body. An error for no answer or another refusal. */
+  /**
+   * The owner's `offer-set`: `offer`, signed (SignRelayOffer), as the body; the outcome with what the refusal's body
+   * says. An error for no answer or another refusal.
+   */
+  Roe<RelayOfferSetResult> OfferSet(const RelayOffer& offer);
+  /** OfferSet's outcome alone. */
   Roe<RelayOfferSetOutcome> SetOffer(const RelayOffer& offer);
+  /**
+   * The owner's `end-set`: the provider's end notice, signed (SignRelayEndNotice), as the body. An error for no answer
+   * or another refusal (`relay_upgrade_required` typed, NoteRelayRefusal).
+   */
+  Roe<RelayEndSetOutcome> SetEnd(const RelayEndNotice& notice);
 
   /**
    * `pay-quote`, signed by `sign` (the account key, typed `public_key_b64`) at `timestamp`: `periods` 1 to 12 asks for
