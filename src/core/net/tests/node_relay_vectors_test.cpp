@@ -764,6 +764,7 @@ struct FeaturesCase {
 
 std::vector<FeaturesCase> FeaturesCases() {
   std::vector<FeaturesCase> cases;
+  cases.push_back({.name = "every_device_has_both", .devices = 2, .ext = WithDeviceFeatures({}, {3, 3}).value()});
   cases.push_back({.name = "every_device_reads_files", .devices = 2, .ext = WithDeviceFeatures({}, {3, 1}).value()});
   cases.push_back({.name = "one_device_without", .devices = 2, .ext = WithDeviceFeatures({}, {3, 0}).value()});
   cases.push_back(
