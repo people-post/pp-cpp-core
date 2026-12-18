@@ -6,6 +6,7 @@
 #include "core/crypto/HybridKem.h"
 
 #include "core/people/internal/AmpRelays.h"
+#include "core/people/DeviceFeatures.h"
 #include "core/people/OwnedRelays.h"
 #include "core/people/tests/TestAccount.h"
 
@@ -367,6 +368,33 @@ TEST_F(OwnCardsTest, TheMastersRelayEntriesRideTheExtensionArea) {
 
   EXPECT_FALSE(phone.own->SetRelayEntries({.owned_relays = {test::RelayIdOf(0x51), test::RelayIdOf(0x51)}}))
       << "a relay twice";
+}
+
+TEST_F(OwnCardsTest, EachDeviceWritesTheDeviceFeaturesItWasTold) {
+  Device phone(dir_ / "phone");
+  Device laptop(dir_ / "laptop");
+  const AccountCard joined = LinkLaptop(phone, laptop, kNow);
+  EXPECT_EQ(joined.ext.Find(kDeviceFeaturesEntryType), nullptr) << "none told: no entry";
+
+  EXPECT_TRUE(phone.own->SetDeviceFeatures(phone.PeerId(), kDeviceFeatureFileRefV2 | kDeviceFeatureFileAsk));
+  EXPECT_FALSE(phone.own->SetDeviceFeatures(phone.PeerId(), kDeviceFeatureFileRefV2 | kDeviceFeatureFileAsk));
+  const AccountCard first = phone.own->Card(kNow + 40).value();
+  EXPECT_GT(first.issued_at, joined.issued_at);
+  EXPECT_TRUE(VerifyAccountCard(first, kNow + 40));
+  EXPECT_EQ(DeviceFeaturesOf(first), (std::vector<uint32_t>{3, 0})) << "the laptop told nothing: 0";
+  EXPECT_FALSE(AccountHasFeatures(first, kDeviceFeatureFileRefV2));
+
+  // The laptop is not the master: it writes the entry too, keeping what the newest card says of the phone.
+  ASSERT_TRUE(laptop.own->Learn(first, kNow + 50));
+  EXPECT_TRUE(laptop.own->SetDeviceFeatures(laptop.PeerId(), kDeviceFeatureFileRefV2));
+  const AccountCard second = laptop.own->Card(kNow + 60).value();
+  EXPECT_GT(second.issued_at, first.issued_at);
+  EXPECT_EQ(DeviceFeaturesOf(second), (std::vector<uint32_t>{3, 1}));
+  EXPECT_TRUE(AccountHasFeatures(second, kDeviceFeatureFileRefV2));
+  EXPECT_FALSE(AccountHasFeatures(second, kDeviceFeatureFileAsk));
+
+  ASSERT_TRUE(phone.own->Learn(second, kNow + 70));
+  EXPECT_EQ(phone.own->Card(kNow + 80).value(), second) << "the same entry: nothing re-issued";
 }
 
 // profile.db 6 → 7 kept our version 2 card in the version 3 shape, its signature over the old bytes: the first card

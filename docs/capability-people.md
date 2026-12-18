@@ -10,7 +10,7 @@ Identity: keys, account cards, contacts, devices and the account locker's format
 
 ## Docs about it
 
-- Contracts: pp-specs [sharing](https://github.com/people-post/pp-specs/blob/main/contracts/sharing/README.md) (the card, the shared files), pp-specs [CARD_ENTRIES](https://github.com/people-post/pp-specs/blob/main/contracts/relay/CARD_ENTRIES.md) (`owned_relays`: `OwnedRelays.h`)
+- Contracts: pp-specs [sharing](https://github.com/people-post/pp-specs/blob/main/contracts/sharing/README.md) (the card, the shared files), pp-specs [CARD_ENTRIES](https://github.com/people-post/pp-specs/blob/main/contracts/relay/CARD_ENTRIES.md) (`owned_relays`: `OwnedRelays.h`; `device_features`: `DeviceFeatures.h`, written by `OwnCards::SetDeviceFeatures`)
 - Vectors: pp-specs `vectors/`: `account_card_vectors.json`, `account_locker_vectors.json`, `card_vectors.json` (at the tag `cmake/PpPins.cmake` pins; [pp-specs](https://github.com/people-post/pp-specs/blob/main/vectors/README.md))
 
 These are the capability's own docs; the contracts and vectors more than one repository implements are pp-specs'.

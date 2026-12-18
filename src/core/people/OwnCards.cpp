@@ -3,10 +3,12 @@
 #include "common/Utilities.h"
 
 #include "core/people/CardKeys.h"
+#include "core/people/DeviceFeatures.h"
 #include "core/people/DevicePeerId.h"
 #include "core/people/OwnedRelays.h"
 
 #include <algorithm>
+#include <map>
 #include <chrono>
 
 namespace pp::core {
@@ -180,9 +182,14 @@ pp::ExtArea OwnCards::ExtLocked(const std::vector<AccountCardDevice>& devices, c
                                 const std::vector<AccountCardRelay>& relays) const {
   pp::ExtArea ext = newest ? newest->ext : pp::ExtArea{};
   const bool master = !devices.empty() && devices.front().peer_id == self;
-  if (!relay_entries_ || (newest && !master)) {
-    return ext;
+  if (relay_entries_ && (!newest || master)) {
+    RelayEntriesLocked(ext, relays);
   }
+  DeviceFeaturesLocked(ext, devices, newest);
+  return ext;
+}
+
+void OwnCards::RelayEntriesLocked(pp::ExtArea& ext, const std::vector<AccountCardRelay>& relays) const {
   std::vector<AmpRelay> amp_relays;
   for (const AmpRelay& relay : relay_entries_->amp_relays) {
     if (std::none_of(relays.begin(), relays.end(),
@@ -206,7 +213,49 @@ pp::ExtArea OwnCards::ExtLocked(const std::vector<AccountCardDevice>& devices, c
   } else {
     log().warning << "own card: " << with.error().message;
   }
-  return ext;
+}
+
+bool OwnCards::SetDeviceFeatures(const std::string& peer_id, const uint32_t features) {
+  std::lock_guard lock(mutex_);
+  const auto it = device_features_.find(peer_id);
+  if (it != device_features_.end() && it->second == features) {
+    return false;
+  }
+  device_features_[peer_id] = features;
+  return true;
+}
+
+void OwnCards::DeviceFeaturesLocked(pp::ExtArea& ext, const std::vector<AccountCardDevice>& devices,
+                                    const std::optional<AccountCard>& newest) const {
+  // What the newest card says of each device, by PeerId: a device told this one nothing since it started.
+  std::map<std::string, uint32_t> said;
+  if (newest) {
+    if (const auto each = DeviceFeaturesOf(*newest)) {
+      for (size_t i = 0; i < newest->devices.size(); ++i) {
+        said[newest->devices[i].peer_id] = (*each)[i];
+      }
+    }
+  }
+  std::vector<uint32_t> features;
+  bool any = !said.empty();
+  for (const AccountCardDevice& device : devices) {
+    uint32_t f = 0;
+    if (const auto told = device_features_.find(device.peer_id); told != device_features_.end()) {
+      f = told->second;
+    } else if (const auto old = said.find(device.peer_id); old != said.end()) {
+      f = old->second;
+    }
+    any = any || f != 0;
+    features.push_back(f);
+  }
+  if (!any) {
+    return; // nothing was ever said: no entry, as before there was one
+  }
+  if (auto with = WithDeviceFeatures(ext, features)) {
+    ext = std::move(with.value());
+  } else {
+    log().warning << "own card: " << with.error().message;
+  }
 }
 
 bool OwnCards::VerifiedLocked(const AccountCard& base, const int64_t now_ms) {
