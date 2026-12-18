@@ -225,11 +225,58 @@ Object RelayOffersToJson(const std::vector<RelayOffer>& offers) {
   return json;
 }
 
+Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& relay_id, const std::string& owner,
+                                             const std::string& owner_key_b64) {
+  auto offers = ReadRelayOffers(json, relay_id, owner, owner_key_b64);
+  if (!offers) {
+    return offers.error();
+  }
+  RelayOffersAnswer answer{.offers = std::move(offers.value())};
+  if (const Array* networks = json.getArray("payment_networks")) {
+    for (const pp::common::Value& item : networks->elements) {
+      const auto* network = std::get_if<std::string>(&item);
+      if (network != nullptr && IsPayNetworkId(*network) &&
+          std::find(answer.payment_networks.begin(), answer.payment_networks.end(), *network) ==
+              answer.payment_networks.end()) {
+        answer.payment_networks.push_back(*network);
+      }
+    }
+  }
+  if (const Object* limits = json.getObject("limits")) {
+    if (auto read = RelayLimitsFromJson(*limits)) {
+      answer.limits = std::move(read.value());
+    }
+  }
+  return answer;
+}
+
+Object RelayOffersAnswerToJson(const RelayOffersAnswer& answer) {
+  Object json = RelayOffersToJson(answer.offers);
+  std::vector<pp::common::Value> networks;
+  for (const std::string& network : answer.payment_networks) {
+    networks.emplace_back(network);
+  }
+  json.set("payment_networks", Object::array(std::move(networks)));
+  if (answer.limits) {
+    json.set("limits", RelayLimitsToJson(*answer.limits));
+  }
+  return json;
+}
+
 RelayPaymentClient::RelayPaymentClient(std::shared_ptr<IRelayTransport> transport,
                                        std::shared_ptr<IRelayAudience> audience)
     : transport_(std::move(transport)), audience_(std::move(audience)) {}
 
 Roe<std::vector<RelayOffer>> RelayPaymentClient::Offers(const RelayId& relay_id, const std::string& owner,
+                                                        const std::string& owner_key_b64) {
+  auto answer = OffersAnswer(relay_id, owner, owner_key_b64);
+  if (!answer) {
+    return answer.error();
+  }
+  return std::move(answer->offers);
+}
+
+Roe<RelayOffersAnswer> RelayPaymentClient::OffersAnswer(const RelayId& relay_id, const std::string& owner,
                                                         const std::string& owner_key_b64) {
   if (transport_ == nullptr) {
     return Error("relay payment: no transport");
@@ -245,7 +292,7 @@ Roe<std::vector<RelayOffer>> RelayPaymentClient::Offers(const RelayId& relay_id,
   if (!root) {
     return Error("relay payment: the offers answer is not a JSON object");
   }
-  return ReadRelayOffers(*root, relay_id, owner, owner_key_b64);
+  return ReadRelayOffersAnswer(*root, relay_id, owner, owner_key_b64);
 }
 
 Roe<RelayOfferSetOutcome> RelayPaymentClient::SetOffer(const RelayOffer& offer) {

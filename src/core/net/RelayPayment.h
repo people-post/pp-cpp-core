@@ -3,6 +3,7 @@
 #include "core/net/RelayAudience.h"
 #include "core/net/RelayTransport.h"
 #include "core/net/certificate/NodeRelayRecords.h"
+#include "core/net/certificate/RelayLimits.h"
 #include "core/payment/codec/PayRequest.h"
 
 #include "common/Error.h"
@@ -126,6 +127,28 @@ Roe<std::vector<RelayOffer>> ReadRelayOffers(const Object& json, const RelayId& 
 /** `offers`' answer for `offers` (tests, a serving node). */
 Object RelayOffersToJson(const std::vector<RelayOffer>& offers);
 
+/**
+ * `offers`' whole answer (NODE_RELAY_RECORDS.md § What the relay says of itself): the offers, and the relay's own word
+ * beside them, unsigned. A reader from before those keys ignores them.
+ */
+struct RelayOffersAnswer {
+  std::vector<RelayOffer> offers;
+  /** The `networkId` of each ledger network the relay can read (where a priced offer's `pay_to` may be). */
+  std::vector<std::string> payment_networks;
+  /** What the relay enforces now; none from a relay that does not say. */
+  std::optional<RelayLimits> limits;
+
+  bool operator==(const RelayOffersAnswer&) const = default;
+};
+/**
+ * ReadRelayOffers' offers, and the relay's own keys: a network id that is not well-formed is left out, and `limits`
+ * that do not read are none (the offers still stand).
+ */
+Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& relay_id, const std::string& owner,
+                                             const std::string& owner_key_b64);
+/** `offers`' whole answer (a serving node, tests). */
+Object RelayOffersAnswerToJson(const RelayOffersAnswer& answer);
+
 enum class RelayOfferSetOutcome : uint8_t {
   /** Taken, or already held (`{}`). */
   kTaken,
@@ -162,6 +185,9 @@ public:
 
   /** `offers`, read by ReadRelayOffers for the relay `relay_id` its owner `owner` (key `owner_key_b64`) offers. */
   Roe<std::vector<RelayOffer>> Offers(const RelayId& relay_id, const std::string& owner,
+                                      const std::string& owner_key_b64);
+  /** `offers`' whole answer, read by ReadRelayOffersAnswer. */
+  Roe<RelayOffersAnswer> OffersAnswer(const RelayId& relay_id, const std::string& owner,
                                       const std::string& owner_key_b64);
 
   /** The owner's `offer-set`: `offer`, signed (SignRelayOffer), as the body. An error for no answer or another refusal. */

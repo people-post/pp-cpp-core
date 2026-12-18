@@ -242,6 +242,63 @@ TEST(RelayPaymentTest, TheClientReadsTheOffers) {
   EXPECT_EQ(f.transport->sent.at(0).op, "offers");
 }
 
+RelayLimits Limits() {
+  return RelayLimits{.grace_s = 2592000,
+                     .mailbox = {.retention_days = 7, .max_records = 1000, .max_bytes = 16777216},
+                     .store = RelayStoreLimits{.quota_bytes = 268435456,
+                                               .max_blob_bytes = 268435456,
+                                               .max_hold_s = 0,
+                                               .max_pending = 4,
+                                               .pending_s = 86400,
+                                               .read_bytes_per_day = 4294967296,
+                                               .anyone_by = "nobody"}};
+}
+
+TEST(RelayPaymentTest, TheRelaysLimitsReadBack) {
+  EXPECT_EQ(RelayLimitsFromJson(RelayLimitsToJson(Limits())).value(), Limits());
+  RelayLimits no_store = Limits();
+  no_store.store.reset();
+  EXPECT_EQ(RelayLimitsFromJson(RelayLimitsToJson(no_store)).value(), no_store);
+  Object bad = RelayLimitsToJson(Limits());
+  Object store = *bad.getObject("store");
+  store.set("anyone_by", "everyone");
+  bad.set("store", store);
+  EXPECT_FALSE(RelayLimitsFromJson(bad));
+  EXPECT_FALSE(RelayLimitsFromJson(Object{}));
+
+  EXPECT_TRUE(RelayOfferWithin(PricedOffer(), Limits().mailbox)) << "the same limits";
+  RelayMailboxLimits lower = Limits().mailbox;
+  lower.max_records = 999;
+  EXPECT_FALSE(RelayOfferWithin(PricedOffer(), lower));
+}
+
+TEST(RelayPaymentTest, TheOffersAnswerCarriesTheRelaysOwnWord) {
+  const RelayOffersAnswer answer{
+      .offers = {PricedOffer()}, .payment_networks = {"pp-testnet", "pp-devnet"}, .limits = Limits()};
+  Fixture f;
+  f.Answer(200, pp::common::DumpJson(RelayOffersAnswerToJson(answer)));
+  const auto read =
+      f.client.OffersAnswer(World().relay_id, World().provider.account_id, World().provider.typed_key_b64);
+  ASSERT_TRUE(read) << read.error().message;
+  EXPECT_EQ(*read, answer);
+
+  // A relay from before the keys, and keys that do not read: the offers stand.
+  Object old = RelayOffersToJson({PricedOffer()});
+  const auto plain =
+      ReadRelayOffersAnswer(old, World().relay_id, World().provider.account_id, World().provider.typed_key_b64);
+  ASSERT_TRUE(plain);
+  EXPECT_EQ(plain->offers.size(), 1U);
+  EXPECT_TRUE(plain->payment_networks.empty());
+  EXPECT_FALSE(plain->limits);
+  old.set("payment_networks", Object::array({pp::common::Value(std::string("ok-net")), pp::common::Value(int64_t{3}),
+                                             pp::common::Value(std::string(""))}));
+  old.set("limits", Object{});
+  const auto odd =
+      ReadRelayOffersAnswer(old, World().relay_id, World().provider.account_id, World().provider.typed_key_b64);
+  EXPECT_EQ(odd->payment_networks, std::vector<std::string>{"ok-net"});
+  EXPECT_FALSE(odd->limits);
+}
+
 TEST(RelayPaymentTest, TheClientSetsTheOfferAndNamesTheRefusals) {
   Fixture f;
   f.Answer(200, "{}");
