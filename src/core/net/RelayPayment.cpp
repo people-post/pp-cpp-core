@@ -247,6 +247,13 @@ Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& 
       answer.limits = std::move(read.value());
     }
   }
+  if (const Object* end = json.getObject("end")) {
+    RelayEndNotice notice;
+    if (ReadSignedRelayEndNotice(*end, owner_key_b64, &notice).accepted() && notice.relay_id == relay_id &&
+        notice.provider == owner) {
+      answer.end = std::move(notice);
+    }
+  }
   return answer;
 }
 
@@ -259,6 +266,9 @@ Object RelayOffersAnswerToJson(const RelayOffersAnswer& answer) {
   json.set("payment_networks", Object::array(std::move(networks)));
   if (answer.limits) {
     json.set("limits", RelayLimitsToJson(*answer.limits));
+  }
+  if (answer.end) {
+    json.set("end", RelayEndNoticeToJson(*answer.end));
   }
   return json;
 }
@@ -317,6 +327,26 @@ Roe<RelayOfferSetOutcome> RelayPaymentClient::SetOffer(const RelayOffer& offer) 
     return *typed;
   }
   return Refused("offer-set", *answer);
+}
+
+Roe<RelayEndSetOutcome> RelayPaymentClient::SetEnd(const RelayEndNotice& notice) {
+  if (transport_ == nullptr) {
+    return Error("relay payment: no transport");
+  }
+  const auto answer = transport_->Call(relay_op::kEndSet, RelayEndNoticeToJson(notice));
+  if (!answer) {
+    return answer.error();
+  }
+  if (IsOk(*answer)) {
+    return RelayEndSetOutcome::kTaken;
+  }
+  if (RelayRefusalCode(answer->body) == kInvalidRequestCode) {
+    return RelayEndSetOutcome::kRefused;
+  }
+  if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
+    return *typed;
+  }
+  return Refused("end-set", *answer);
 }
 
 Roe<RelayPayQuoteResult> RelayPaymentClient::Quote(const std::string& public_key_b64, const uint64_t periods,

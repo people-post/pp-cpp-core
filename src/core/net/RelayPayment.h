@@ -137,12 +137,14 @@ struct RelayOffersAnswer {
   std::vector<std::string> payment_networks;
   /** What the relay enforces now; none from a relay that does not say. */
   std::optional<RelayLimits> limits;
+  /** The provider's end notice, when it gave one that checks (the owner's, for this relay); none otherwise. */
+  std::optional<RelayEndNotice> end;
 
   bool operator==(const RelayOffersAnswer&) const = default;
 };
 /**
  * ReadRelayOffers' offers, and the relay's own keys: a network id that is not well-formed is left out, and `limits`
- * that do not read are none (the offers still stand).
+ * that do not read are none, as is an `end` notice that does not check as an offer does (the offers still stand).
  */
 Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& relay_id, const std::string& owner,
                                              const std::string& owner_key_b64);
@@ -156,6 +158,13 @@ enum class RelayOfferSetOutcome : uint8_t {
   kRefused,
   /** `payment_unavailable`: priced on a ledger network the relay has no network card or setting for. */
   kPaymentUnavailable,
+};
+
+enum class RelayEndSetOutcome : uint8_t {
+  /** Taken, or already held (`{}`). */
+  kTaken,
+  /** `invalid_request`: not the owner's for this relay, not valid now, not newer, or ending inside a grace period. */
+  kRefused,
 };
 
 enum class RelayPayQuoteOutcome : uint8_t {
@@ -192,6 +201,11 @@ public:
 
   /** The owner's `offer-set`: `offer`, signed (SignRelayOffer), as the body. An error for no answer or another refusal. */
   Roe<RelayOfferSetOutcome> SetOffer(const RelayOffer& offer);
+  /**
+   * The owner's `end-set`: the provider's end notice, signed (SignRelayEndNotice), as the body. An error for no answer
+   * or another refusal (`relay_upgrade_required` typed, NoteRelayRefusal).
+   */
+  Roe<RelayEndSetOutcome> SetEnd(const RelayEndNotice& notice);
 
   /**
    * `pay-quote`, signed by `sign` (the account key, typed `public_key_b64`) at `timestamp`: `periods` 1 to 12 asks for

@@ -19,6 +19,7 @@ using pp::crypto::BlobKind;
 
 constexpr SignedVersions kInviteVersions{.floor = kRelayInviteVersion, .current = kRelayInviteVersion};
 constexpr SignedVersions kOfferVersions{.floor = kRelayOfferVersion, .current = kRelayOfferVersion};
+constexpr SignedVersions kEndVersions{.floor = kRelayEndVersion, .current = kRelayEndVersion};
 
 /** The largest integer the JSON form carries (its integers are i64): offer integers above it are neither signed nor read. */
 constexpr uint64_t kMaxJsonInteger = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
@@ -167,6 +168,31 @@ Roe<void> ParseOffer(const Object& json, RelayOffer& offer) {
   offer.issued_at = *issued;
   offer.ext = std::move(ext.value());
   return {};
+}
+
+Roe<void> ParseEndNotice(const Object& json, RelayEndNotice& notice) {
+  const auto relay = RelayId::Parse(json.getString("relay_id").value_or(""));
+  notice.provider = json.getString("provider").value_or("");
+  const auto issued = json.getIf<int64_t>("issued_at");
+  const auto ends = json.getIf<int64_t>("ends_at");
+  notice.signature = json.getString("signature").value_or("");
+  if (!relay || relay->empty() || !IsProviderRecordId(notice.provider) || !issued || !ends || *ends < 0 ||
+      notice.signature.empty()) {
+    return Error("the end notice's fields are malformed");
+  }
+  auto ext = ReadExtB64(json);
+  if (!ext) {
+    return Error("the end notice's ext_b64: " + ext.error().message);
+  }
+  notice.relay_id = *relay;
+  notice.issued_at = *issued;
+  notice.ends_at = *ends;
+  notice.ext = std::move(ext.value());
+  return {};
+}
+
+RelayEndSet RefusedEnd(std::string reason) {
+  return RelayEndSet{.verdict = RelayEndSetVerdict::kRefused, .reason = std::move(reason)};
 }
 
 } // namespace
@@ -479,6 +505,114 @@ RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, 
 
 std::string RelayOfferServiceRef(const RelayOffer& offer) {
   return "offer:" + offer.relay_id.ToString() + ":" + std::to_string(offer.issued_at);
+}
+
+Object RelayEndNoticeToJson(const RelayEndNotice& notice) {
+  Object json;
+  json.set(kRelayEndVersionKey, int64_t{kRelayEndVersion});
+  json.set("provider", notice.provider);
+  json.set("relay_id", notice.relay_id.ToString());
+  json.set("issued_at", notice.issued_at);
+  json.set("ends_at", notice.ends_at);
+  WriteExtB64(json, notice.ext);
+  json.set("signature", notice.signature);
+  return json;
+}
+
+Roe<RelayEndNotice> RelayEndNoticeFromJson(const Object& json) {
+  if (auto version = CheckVersion(json, kRelayEndVersionKey, "relay end notice"); !version) {
+    return version.error();
+  }
+  RelayEndNotice notice;
+  if (auto parsed = ParseEndNotice(json, notice); !parsed) {
+    return parsed.error();
+  }
+  if (auto algorithm = ReadSignatureAlgorithm(notice.signature, "relay end notice signature"); !algorithm) {
+    return algorithm.error();
+  }
+  return notice;
+}
+
+ByteVector RelayEndNoticeSignedBytes(const RelayEndNotice& notice) {
+  return SignedBytesWriter(kRelayEndDomain, kRelayEndVersion)
+      .Utf8(notice.provider)
+      .Raw(notice.relay_id.raw())
+      .I64(notice.issued_at)
+      .I64(notice.ends_at)
+      .Finish(notice.ext);
+}
+
+Roe<RelayEndNotice> SignRelayEndNotice(RelayEndNotice notice, const ProviderBytesSigner& sign) {
+  if (notice.ends_at < 0) {
+    return Error("an end notice's ends_at is a time, or 0 to withdraw one");
+  }
+  auto signature = SignAsProvider(sign, RelayEndNoticeSignedBytes(notice));
+  if (!signature) {
+    return signature.error();
+  }
+  notice.signature = std::move(signature.value());
+  return notice;
+}
+
+SignedReceipt ReadSignedRelayEndNotice(const Object& json, const std::string& provider_key_b64,
+                                       RelayEndNotice* received) {
+  RelayEndNotice notice;
+  TypedRead key;
+  const SignedReceipt receipt = ReceiveSigned({
+      .what = "relay end notice",
+      .outside_version = OutsideVersionOfJson(json, kRelayEndVersionKey),
+      .versions = kEndVersions,
+      .parse = [&]() { return ParseEndNotice(json, notice); },
+      .algorithms = [&]() -> Roe<void> {
+        if (auto algorithm = ReadSignatureAlgorithm(notice.signature, "relay end notice signature"); !algorithm) {
+          return algorithm;
+        }
+        return ReadProviderKey(provider_key_b64, key);
+      },
+      .verify =
+          [&]() { return VerifyByProvider(key, notice.provider, RelayEndNoticeSignedBytes(notice), notice.signature); },
+      .ext = &notice.ext,
+  });
+  if (receipt.accepted() && received != nullptr) {
+    *received = std::move(notice);
+  }
+  return receipt;
+}
+
+RelayEndSet ReceiveRelayEndSet(const Object& json, const RelayId& relay_id, const std::string& owner,
+                               const std::string& owner_key_b64, const std::optional<RelayEndNotice>& held,
+                               const uint64_t grace_s, const int64_t now_ms) {
+  RelayEndNotice notice;
+  if (const SignedReceipt read = ReadSignedRelayEndNotice(json, owner_key_b64, &notice); !read.accepted()) {
+    if (read.needs_update()) {
+      return RelayEndSet{.verdict = RelayEndSetVerdict::kUpgradeRequired, .reason = read.ToError().message};
+    }
+    return RefusedEnd(read.ToError().message);
+  }
+  if (notice.relay_id != relay_id) {
+    return RefusedEnd("the end notice is for another relay");
+  }
+  if (notice.provider != owner) {
+    return RefusedEnd("the end notice is not from this relay's owner");
+  }
+  if (notice.issued_at > now_ms + kRelayInviteClockSkewMs) {
+    return RefusedEnd("the end notice is issued more than 5 minutes ahead");
+  }
+  if (held) {
+    if (*held == notice) {
+      return RelayEndSet{.verdict = RelayEndSetVerdict::kAlreadyHeld, .notice = std::move(notice)};
+    }
+    if (notice.issued_at <= held->issued_at) {
+      return RefusedEnd("the end notice is not newer than the one held");
+    }
+  }
+  constexpr int64_t kMax = std::numeric_limits<int64_t>::max();
+  const int64_t grace_ms = grace_s > static_cast<uint64_t>(kMax / 1000) ? kMax : static_cast<int64_t>(grace_s) * 1000;
+  const int64_t earliest = notice.issued_at > kMax - grace_ms ? kMax : notice.issued_at + grace_ms;
+  if (notice.ends_at != 0 && notice.ends_at < earliest) {
+    return RefusedEnd("the end notice ends less than a grace period after it is issued");
+  }
+  return RelayEndSet{.verdict = RelayEndSetVerdict::kTaken, .notice = std::move(notice)};
 }
 
 } // namespace pp::core

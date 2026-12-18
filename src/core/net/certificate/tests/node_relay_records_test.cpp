@@ -343,3 +343,82 @@ TEST(NodeRelayRecordsTest, TheRelayRefusesAnyOtherOffer) {
 
 } // namespace
 } // namespace pp::core
+
+namespace pp::core {
+namespace {
+
+constexpr uint64_t kGraceS = 30 * 24 * 60 * 60;
+
+RelayEndNotice EndNotice(const int64_t issued_at = kReceiptNowMs, const int64_t ends_at = kReceiptNowMs) {
+  return RelayEndNotice{
+      .provider = World().provider.account_id,
+      .relay_id = World().relay_id,
+      .issued_at = issued_at,
+      .ends_at = ends_at == kReceiptNowMs ? issued_at + static_cast<int64_t>(kGraceS) * 1000 : ends_at};
+}
+
+Object SignedEnd(const RelayEndNotice& notice, const test::SeededKey& key = World().provider) {
+  return RelayEndNoticeToJson(SignRelayEndNotice(notice, key.Signer()).value());
+}
+
+RelayEndSetVerdict SetEnd(const Object& json, const std::optional<RelayEndNotice>& held = std::nullopt) {
+  return ReceiveRelayEndSet(json, World().relay_id, World().provider.account_id, World().provider.typed_key_b64, held,
+                            kGraceS, kReceiptNowMs)
+      .verdict;
+}
+
+TEST(NodeRelayRecordsTest, TheEndNoticeIsItsSignedBytesAndReadsBack) {
+  const RelayEndNotice notice = SignRelayEndNotice(EndNotice(), World().provider.Signer()).value();
+  const ByteVector expected = SignedBytesWriter(kRelayEndDomain, 1)
+                                  .Utf8(notice.provider)
+                                  .Raw(notice.relay_id.raw())
+                                  .I64(notice.issued_at)
+                                  .I64(notice.ends_at)
+                                  .Finish({});
+  EXPECT_EQ(RelayEndNoticeSignedBytes(notice), expected);
+  const Object json = RelayEndNoticeToJson(notice);
+  EXPECT_EQ(json.getIf<int64_t>("end_version"), 1);
+  EXPECT_FALSE(json.contains("ext_b64"));
+  EXPECT_EQ(RelayEndNoticeFromJson(json).value(), notice);
+  RelayEndNotice read;
+  EXPECT_TRUE(ReadSignedRelayEndNotice(json, World().provider.typed_key_b64, &read).accepted());
+  EXPECT_EQ(read, notice);
+
+  Object newer = json;
+  newer.set("end_version", int64_t{2});
+  EXPECT_TRUE(ReadSignedRelayEndNotice(newer, World().provider.typed_key_b64, nullptr).needs_update());
+  Object tampered = json;
+  tampered.set("ends_at", notice.ends_at + 1);
+  EXPECT_FALSE(ReadSignedRelayEndNotice(tampered, World().provider.typed_key_b64, nullptr).accepted());
+  RelayEndNotice negative = EndNotice();
+  negative.ends_at = -1;
+  EXPECT_FALSE(SignRelayEndNotice(negative, World().provider.Signer()));
+}
+
+TEST(NodeRelayRecordsTest, TheRelayTakesItsOwnersNewerEndNoticeAtLeastAGracePeriodAhead) {
+  const Object notice = SignedEnd(EndNotice());
+  EXPECT_EQ(SetEnd(notice), RelayEndSetVerdict::kTaken);
+  const RelayEndNotice held = RelayEndNoticeFromJson(notice).value();
+  EXPECT_EQ(SetEnd(notice, held), RelayEndSetVerdict::kAlreadyHeld);
+  EXPECT_EQ(SetEnd(SignedEnd(EndNotice()), held), RelayEndSetVerdict::kRefused) << "signed again, not later";
+  EXPECT_EQ(SetEnd(SignedEnd(EndNotice(kReceiptNowMs + kReceiptMinuteMs, 0)), held), RelayEndSetVerdict::kTaken)
+      << "a later withdrawal";
+
+  RelayEndNotice short_notice = EndNotice();
+  short_notice.ends_at -= 1;
+  EXPECT_EQ(SetEnd(SignedEnd(short_notice)), RelayEndSetVerdict::kRefused) << "less than a grace period ahead";
+  EXPECT_EQ(SetEnd(SignedEnd(EndNotice(kReceiptNowMs + 6 * kReceiptMinuteMs))), RelayEndSetVerdict::kRefused)
+      << "issued ahead";
+  RelayEndNotice other_relay = EndNotice();
+  other_relay.relay_id = RelayId::FromRaw(std::vector<uint8_t>(32, 0x77)).value();
+  EXPECT_EQ(SetEnd(SignedEnd(other_relay)), RelayEndSetVerdict::kRefused);
+  RelayEndNotice not_owner = EndNotice();
+  not_owner.provider = World().account.account_id;
+  EXPECT_EQ(SetEnd(SignedEnd(not_owner, World().account)), RelayEndSetVerdict::kRefused);
+  Object newer = notice;
+  newer.set("end_version", int64_t{2});
+  EXPECT_EQ(SetEnd(newer), RelayEndSetVerdict::kUpgradeRequired);
+}
+
+} // namespace
+} // namespace pp::core

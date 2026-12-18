@@ -215,6 +215,73 @@ RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, 
                                    const std::string& owner_key_b64, const std::vector<RelayOffer>& held,
                                    const std::vector<std::string>& known_networks, int64_t now_ms);
 
+/**
+ * The end notice (NODE_RELAY_RECORDS.md § The end notice): a provider says when its relay stops, at least a grace
+ * period ahead, so the people on it can move what it keeps for them. It covers the whole relay. `ends_at` 0 withdraws
+ * an earlier notice. Given to the relay by `end-set` (unsigned: the record signs itself), served as `end` in `offers`'
+ * answer and as `usage.ends_at`.
+ *
+ *   end = "pp-browser:relay-end" 00 ‖ u8 1 ‖ LenUtf8 provider ‖ 32 bytes relay id ‖ i64 issued_at ‖ i64 ends_at
+ *         ‖ ext area
+ */
+inline constexpr uint8_t kRelayEndVersion = 1;
+inline constexpr char kRelayEndDomain[] = "pp-browser:relay-end";
+inline constexpr char kRelayEndVersionKey[] = "end_version";
+
+struct RelayEndNotice {
+  std::string provider;
+  RelayId relay_id;
+  /** Unix ms. */
+  int64_t issued_at = 0;
+  /** When the relay stops, Unix ms; 0 withdraws a notice. */
+  int64_t ends_at = 0;
+  pp::ExtArea ext;
+  /** Typed, standard base64. */
+  std::string signature;
+
+  bool operator==(const RelayEndNotice&) const = default;
+};
+
+/** `{end_version: 1, provider, relay_id, issued_at, ends_at, ext_b64 (when not empty), signature}`. */
+Object RelayEndNoticeToJson(const RelayEndNotice& notice);
+/** Steps 1–3, as RelayOfferFromJson. */
+Roe<RelayEndNotice> RelayEndNoticeFromJson(const Object& json);
+ByteVector RelayEndNoticeSignedBytes(const RelayEndNotice& notice);
+/** Refused: a negative `ends_at`. */
+Roe<RelayEndNotice> SignRelayEndNotice(RelayEndNotice notice, const ProviderBytesSigner& sign);
+/** Steps 1–5 for a notice's JSON under the provider's key (typed, base64; it must hash to the notice's provider). */
+SignedReceipt ReadSignedRelayEndNotice(const Object& json, const std::string& provider_key_b64,
+                                       RelayEndNotice* received);
+
+enum class RelayEndSetVerdict : uint8_t {
+  /** A newer notice: the relay serves it in place of the one it held. */
+  kTaken,
+  /** The notice the relay holds, sent again: answered as taken. */
+  kAlreadyHeld,
+  /** `invalid_request`: not the owner's for this relay, issued ahead, not newer, or ending inside a grace period. */
+  kRefused,
+  /** `relay_upgrade_required`: a newer version, an unknown signature algorithm or an unknown critical entry. */
+  kUpgradeRequired,
+};
+
+struct RelayEndSet {
+  RelayEndSetVerdict verdict = RelayEndSetVerdict::kRefused;
+  /** kTaken, kAlreadyHeld: the notice. */
+  RelayEndNotice notice;
+  /** Why it was refused, for a log line. */
+  std::string reason;
+};
+
+/**
+ * The relay's `end-set`, under the checks of `offer-set` that apply (the caller holds `owner_key_b64`, its owner's):
+ * ReadSignedRelayEndNotice, its relay id and owner as provider, `issued_at` at most 5 minutes ahead of `now_ms`; then
+ * against `held`: the same notice is kAlreadyHeld, one issued no later is refused. Last, an `ends_at` that is not 0 and
+ * earlier than `issued_at` plus `grace_s` is refused.
+ */
+RelayEndSet ReceiveRelayEndSet(const Object& json, const RelayId& relay_id, const std::string& owner,
+                               const std::string& owner_key_b64, const std::optional<RelayEndNotice>& held,
+                               uint64_t grace_s, int64_t now_ms);
+
 /** "friends", "anyone"; "none", "month". */
 std::string_view RelayOfferWhoName(RelayOfferWho who);
 std::string_view RelayOfferPeriodName(RelayOfferPeriod period);
