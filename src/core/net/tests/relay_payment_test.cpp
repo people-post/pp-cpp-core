@@ -309,6 +309,36 @@ TEST(RelayPaymentTest, TheOffersAnswerCarriesTheRelaysOwnWord) {
   EXPECT_FALSE(odd->end) << "a notice that does not check reads as none";
 }
 
+TEST(RelayPaymentTest, OfferSetSaysWhyItWasRefused) {
+  Fixture f;
+  Object above;
+  above.set("error", "x");
+  above.set("code", "invalid_request");
+  above.set("limits", RelayLimitsToJson(Limits()));
+  f.Answer(400, pp::common::DumpJson(above));
+  f.Answer(400, R"({"error":"x","code":"invalid_request"})");
+  f.Answer(503, R"({"error":"x","code":"payment_unavailable","reason":"no_account"})");
+  f.Answer(503, R"({"error":"x","code":"payment_unavailable","reason":"ledger_unreachable"})");
+  f.Answer(503, R"({"error":"x","code":"payment_unavailable"})");
+  const auto limits = f.client.OfferSet(PricedOffer());
+  EXPECT_EQ(limits->outcome, RelayOfferSetOutcome::kRefused);
+  EXPECT_EQ(limits->limits, Limits());
+  const auto plain = f.client.OfferSet(PricedOffer());
+  EXPECT_EQ(plain->outcome, RelayOfferSetOutcome::kRefused);
+  EXPECT_FALSE(plain->limits);
+  EXPECT_EQ(f.client.OfferSet(PricedOffer())->payment_reason, RelayPaymentUnavailableReason::kNoAccount);
+  EXPECT_EQ(f.client.OfferSet(PricedOffer())->payment_reason, RelayPaymentUnavailableReason::kLedgerUnreachable);
+  const auto old_relay = f.client.OfferSet(PricedOffer());
+  EXPECT_EQ(old_relay->outcome, RelayOfferSetOutcome::kPaymentUnavailable);
+  EXPECT_EQ(old_relay->payment_reason, RelayPaymentUnavailableReason::kNone);
+
+  f.Answer(503, R"({"error":"x","code":"payment_unavailable","reason":"history_in_doubt"})");
+  const auto quote =
+      f.client.Quote(World().account.typed_key_b64, 1, std::nullopt, World().account.Signer(), kReceiptNowMs);
+  EXPECT_EQ(quote->outcome, RelayPayQuoteOutcome::kPaymentUnavailable);
+  EXPECT_EQ(quote->payment_reason, RelayPaymentUnavailableReason::kHistoryInDoubt);
+}
+
 TEST(RelayPaymentTest, TheClientGivesTheEndNotice) {
   Fixture f;
   const RelayEndNotice end = SignRelayEndNotice(RelayEndNotice{.provider = World().provider.account_id,

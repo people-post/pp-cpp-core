@@ -1,7 +1,5 @@
 #pragma once
 
-#include "core/net/certificate/NodeRelayRecords.h"
-
 #include "common/Error.h"
 #include "common/Value.h"
 
@@ -53,8 +51,5 @@ struct RelayLimits {
 Object RelayLimitsToJson(const RelayLimits& limits);
 /** Refused: a field missing or not a non-negative integer, a `retention_days` past u32, an unknown `anyone_by`. */
 Roe<RelayLimits> RelayLimitsFromJson(const Object& json);
-
-/** `offer` promises no more than `enforced`: its retention, records and bytes each at most the relay's. */
-bool RelayOfferWithin(const RelayOffer& offer, const RelayMailboxLimits& enforced);
 
 } // namespace pp::core

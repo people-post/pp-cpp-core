@@ -456,9 +456,49 @@ Roe<RelayPayTo> RelayOfferPayment(const RelayOffer& offer) {
   return std::move(*pay_to);
 }
 
+bool RelayOfferWithin(const RelayOffer& offer, const RelayMailboxLimits& enforced) {
+  return offer.retention_days <= enforced.retention_days && offer.max_records <= enforced.max_records &&
+         offer.max_bytes <= enforced.max_bytes;
+}
+
+std::string_view RelayPaymentUnavailableReasonName(const RelayPaymentUnavailableReason reason) {
+  switch (reason) {
+    case RelayPaymentUnavailableReason::kNoNetwork:
+      return "no_network";
+    case RelayPaymentUnavailableReason::kLedgerUnreachable:
+      return "ledger_unreachable";
+    case RelayPaymentUnavailableReason::kWrongNetwork:
+      return "wrong_network";
+    case RelayPaymentUnavailableReason::kHistoryInDoubt:
+      return "history_in_doubt";
+    case RelayPaymentUnavailableReason::kNoAccount:
+      return "no_account";
+    case RelayPaymentUnavailableReason::kNone:
+    case RelayPaymentUnavailableReason::kOther:
+      break;
+  }
+  return "";
+}
+
+RelayPaymentUnavailableReason RelayPaymentUnavailableReasonOf(const std::string_view name) {
+  if (name.empty()) {
+    return RelayPaymentUnavailableReason::kNone;
+  }
+  for (const RelayPaymentUnavailableReason reason :
+       {RelayPaymentUnavailableReason::kNoNetwork, RelayPaymentUnavailableReason::kLedgerUnreachable,
+        RelayPaymentUnavailableReason::kWrongNetwork, RelayPaymentUnavailableReason::kHistoryInDoubt,
+        RelayPaymentUnavailableReason::kNoAccount}) {
+    if (RelayPaymentUnavailableReasonName(reason) == name) {
+      return reason;
+    }
+  }
+  return RelayPaymentUnavailableReason::kOther;
+}
+
 RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, const std::string& owner,
                                    const std::string& owner_key_b64, const std::vector<RelayOffer>& held,
-                                   const std::vector<std::string>& known_networks, const int64_t now_ms) {
+                                   const std::vector<std::string>& known_networks, const int64_t now_ms,
+                                   const std::optional<RelayMailboxLimits>& enforced) {
   RelayOffer offer;
   if (const SignedReceipt read = ReadSignedRelayOffer(json, owner_key_b64, &offer); !read.accepted()) {
     if (read.needs_update()) {
@@ -495,9 +535,15 @@ RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, 
       return RefusedOffer("the offer is not newer than the one held");
     }
   }
+  if (enforced && !RelayOfferWithin(offer, *enforced)) {
+    return RelayOfferSet{.verdict = RelayOfferSetVerdict::kRefused,
+                         .above_limits = true,
+                         .reason = "the offer promises more than the relay enforces"};
+  }
   if (pay_to && std::find(known_networks.begin(), known_networks.end(), pay_to->network_id) == known_networks.end()) {
     return RelayOfferSet{.verdict = RelayOfferSetVerdict::kPaymentUnavailable,
                          .offer = std::move(offer),
+                         .payment_reason = RelayPaymentUnavailableReason::kNoNetwork,
                          .reason = "no ledger network card or setting for the offer's network"};
   }
   return RelayOfferSet{.verdict = RelayOfferSetVerdict::kTaken, .offer = std::move(offer)};

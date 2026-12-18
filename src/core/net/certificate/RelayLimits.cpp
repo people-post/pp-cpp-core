@@ -74,9 +74,4 @@ Roe<RelayLimits> RelayLimitsFromJson(const Object& json) {
   return limits;
 }
 
-bool RelayOfferWithin(const RelayOffer& offer, const RelayMailboxLimits& enforced) {
-  return offer.retention_days <= enforced.retention_days && offer.max_records <= enforced.max_records &&
-         offer.max_bytes <= enforced.max_bytes;
-}
-
 } // namespace pp::core

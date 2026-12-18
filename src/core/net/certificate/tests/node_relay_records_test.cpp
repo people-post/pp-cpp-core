@@ -422,3 +422,55 @@ TEST(NodeRelayRecordsTest, TheRelayTakesItsOwnersNewerEndNoticeAtLeastAGracePeri
 
 } // namespace
 } // namespace pp::core
+
+namespace pp::core {
+namespace {
+
+TEST(NodeRelayRecordsTest, AnOfferAboveTheRelaysLimitsIsRefusedWithThem) {
+  const RelayMailboxLimits enforced{.retention_days = 7, .max_records = 1000, .max_bytes = 16777216};
+  RelayOffer offer = Offer();
+  offer.retention_days = 7;
+  offer.max_records = 1000;
+  offer.max_bytes = 16777216;
+  const auto set = [&](const RelayOffer& o) {
+    return ReceiveRelayOfferSet(SignedOffer(o), World().relay_id, World().provider.account_id,
+                                World().provider.typed_key_b64, {}, {"pp-testnet"}, kReceiptNowMs, enforced);
+  };
+  EXPECT_EQ(set(offer).verdict, RelayOfferSetVerdict::kTaken) << "the relay's own limits";
+  RelayOffer less = offer;
+  less.retention_days = 3;
+  EXPECT_EQ(set(less).verdict, RelayOfferSetVerdict::kTaken) << "promising less is allowed";
+  RelayOffer more = offer;
+  more.max_bytes += 1;
+  const RelayOfferSet refused = set(more);
+  EXPECT_EQ(refused.verdict, RelayOfferSetVerdict::kRefused);
+  EXPECT_TRUE(refused.above_limits);
+
+  // The limits come after the newer check and before the network.
+  RelayOffer priced = PricedOffer();
+  priced.max_bytes = enforced.max_bytes + 1;
+  EXPECT_TRUE(set(priced).above_limits);
+  priced.max_bytes = enforced.max_bytes;
+  priced.max_records = enforced.max_records;
+  priced.retention_days = enforced.retention_days;
+  const RelayOfferSet unknown_network =
+      ReceiveRelayOfferSet(SignedOffer(priced), World().relay_id, World().provider.account_id,
+                           World().provider.typed_key_b64, {}, {"pp-mainnet"}, kReceiptNowMs, enforced);
+  EXPECT_EQ(unknown_network.verdict, RelayOfferSetVerdict::kPaymentUnavailable);
+  EXPECT_EQ(unknown_network.payment_reason, RelayPaymentUnavailableReason::kNoNetwork);
+}
+
+TEST(NodeRelayRecordsTest, PaymentUnavailableReasonsReadBothWays) {
+  for (const RelayPaymentUnavailableReason reason :
+       {RelayPaymentUnavailableReason::kNoNetwork, RelayPaymentUnavailableReason::kLedgerUnreachable,
+        RelayPaymentUnavailableReason::kWrongNetwork, RelayPaymentUnavailableReason::kHistoryInDoubt,
+        RelayPaymentUnavailableReason::kNoAccount}) {
+    EXPECT_EQ(RelayPaymentUnavailableReasonOf(RelayPaymentUnavailableReasonName(reason)), reason);
+  }
+  EXPECT_EQ(RelayPaymentUnavailableReasonName(RelayPaymentUnavailableReason::kNoAccount), "no_account");
+  EXPECT_EQ(RelayPaymentUnavailableReasonOf(""), RelayPaymentUnavailableReason::kNone);
+  EXPECT_EQ(RelayPaymentUnavailableReasonOf("melted"), RelayPaymentUnavailableReason::kOther);
+}
+
+} // namespace
+} // namespace pp::core

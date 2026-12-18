@@ -305,7 +305,7 @@ Roe<RelayOffersAnswer> RelayPaymentClient::OffersAnswer(const RelayId& relay_id,
   return ReadRelayOffersAnswer(*root, relay_id, owner, owner_key_b64);
 }
 
-Roe<RelayOfferSetOutcome> RelayPaymentClient::SetOffer(const RelayOffer& offer) {
+Roe<RelayOfferSetResult> RelayPaymentClient::OfferSet(const RelayOffer& offer) {
   if (transport_ == nullptr) {
     return Error("relay payment: no transport");
   }
@@ -314,19 +314,36 @@ Roe<RelayOfferSetOutcome> RelayPaymentClient::SetOffer(const RelayOffer& offer) 
     return answer.error();
   }
   if (IsOk(*answer)) {
-    return RelayOfferSetOutcome::kTaken;
+    return RelayOfferSetResult{.outcome = RelayOfferSetOutcome::kTaken};
   }
   const std::string code = RelayRefusalCode(answer->body);
+  const Object body = TryParseObject(answer->body).value_or(Object{});
   if (code == kInvalidRequestCode) {
-    return RelayOfferSetOutcome::kRefused;
+    RelayOfferSetResult result{.outcome = RelayOfferSetOutcome::kRefused};
+    if (const Object* limits = body.getObject("limits")) {
+      if (auto read = RelayLimitsFromJson(*limits)) {
+        result.limits = std::move(read.value());
+      }
+    }
+    return result;
   }
   if (code == kPaymentUnavailableCode) {
-    return RelayOfferSetOutcome::kPaymentUnavailable;
+    return RelayOfferSetResult{
+        .outcome = RelayOfferSetOutcome::kPaymentUnavailable,
+        .payment_reason = RelayPaymentUnavailableReasonOf(body.getString("reason").value_or(""))};
   }
   if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
     return *typed;
   }
   return Refused("offer-set", *answer);
+}
+
+Roe<RelayOfferSetOutcome> RelayPaymentClient::SetOffer(const RelayOffer& offer) {
+  auto result = OfferSet(offer);
+  if (!result) {
+    return result.error();
+  }
+  return result->outcome;
 }
 
 Roe<RelayEndSetOutcome> RelayPaymentClient::SetEnd(const RelayEndNotice& notice) {
@@ -394,7 +411,10 @@ Roe<RelayPayQuoteResult> RelayPaymentClient::Quote(const std::string& public_key
     return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kInviteRequired};
   }
   if (code == kPaymentUnavailableCode) {
-    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kPaymentUnavailable};
+    const Object body = TryParseObject(answer->body).value_or(Object{});
+    return RelayPayQuoteResult{
+        .outcome = RelayPayQuoteOutcome::kPaymentUnavailable,
+        .payment_reason = RelayPaymentUnavailableReasonOf(body.getString("reason").value_or(""))};
   }
   if (code == kBusyCode) {
     return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kBusy};

@@ -156,7 +156,10 @@ enum class RelayOfferSetOutcome : uint8_t {
   kTaken,
   /** `invalid_request`: not the owner's offer for this relay, not valid now, not newer, or priced and not payable. */
   kRefused,
-  /** `payment_unavailable`: priced on a ledger network the relay has no network card or setting for. */
+  /**
+   * `payment_unavailable`: priced on a ledger network the relay cannot read, or a `pay_to` account the ledger did not
+   * confirm (RelayOfferSetResult::payment_reason).
+   */
   kPaymentUnavailable,
 };
 
@@ -181,6 +184,17 @@ enum class RelayPayQuoteOutcome : uint8_t {
 struct RelayPayQuoteResult {
   RelayPayQuoteOutcome outcome = RelayPayQuoteOutcome::kAnswered;
   RelayPayQuote quote;
+  /** kPaymentUnavailable: why, when the relay said (`body.reason`). */
+  RelayPaymentUnavailableReason payment_reason = RelayPaymentUnavailableReason::kNone;
+};
+
+/** `offer-set`'s outcome with what its refusal's body says. */
+struct RelayOfferSetResult {
+  RelayOfferSetOutcome outcome = RelayOfferSetOutcome::kTaken;
+  /** kPaymentUnavailable: why (`no_network`, `no_account`, `ledger_unreachable`, …), when the relay said. */
+  RelayPaymentUnavailableReason payment_reason = RelayPaymentUnavailableReason::kNone;
+  /** kRefused for an offer that promises more than the relay enforces: the relay's limits, to build the offer again. */
+  std::optional<RelayLimits> limits;
 };
 
 /**
@@ -199,7 +213,12 @@ public:
   Roe<RelayOffersAnswer> OffersAnswer(const RelayId& relay_id, const std::string& owner,
                                       const std::string& owner_key_b64);
 
-  /** The owner's `offer-set`: `offer`, signed (SignRelayOffer), as the body. An error for no answer or another refusal. */
+  /**
+   * The owner's `offer-set`: `offer`, signed (SignRelayOffer), as the body; the outcome with what the refusal's body
+   * says. An error for no answer or another refusal.
+   */
+  Roe<RelayOfferSetResult> OfferSet(const RelayOffer& offer);
+  /** OfferSet's outcome alone. */
   Roe<RelayOfferSetOutcome> SetOffer(const RelayOffer& offer);
   /**
    * The owner's `end-set`: the provider's end notice, signed (SignRelayEndNotice), as the body. An error for no answer
