@@ -411,10 +411,10 @@ Roe<RelayPayQuoteResult> RelayPaymentClient::Quote(const std::string& public_key
     return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kInviteRequired};
   }
   if (code == kPaymentUnavailableCode) {
-    const Object body = TryParseObject(answer->body).value_or(Object{});
+    const Object refusal = TryParseObject(answer->body).value_or(Object{});
     return RelayPayQuoteResult{
         .outcome = RelayPayQuoteOutcome::kPaymentUnavailable,
-        .payment_reason = RelayPaymentUnavailableReasonOf(body.getString("reason").value_or(""))};
+        .payment_reason = RelayPaymentUnavailableReasonOf(refusal.getString("reason").value_or(""))};
   }
   if (code == kBusyCode) {
     return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kBusy};
