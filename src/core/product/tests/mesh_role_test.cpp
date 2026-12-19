@@ -70,6 +70,41 @@ TEST(MeshRoleTest, NormalizeReplacesOnlyPausedSeedsWithTheDefaults) {
   }
 }
 
+TEST(MeshRoleTest, TheCompiledSeedsServeTheProductionNetworkOnly) {
+  using pp::core::BackendEnv;
+  using pp::core::BuildKind;
+  EXPECT_TRUE(pp::core::CompiledMeshSeedsServe(BackendEnv::Prod, BuildKind::Store));
+  EXPECT_TRUE(pp::core::CompiledMeshSeedsServe(BackendEnv::Custom, BuildKind::Store));
+  EXPECT_FALSE(pp::core::CompiledMeshSeedsServe(BackendEnv::Custom, BuildKind::Tester));
+  EXPECT_FALSE(pp::core::CompiledMeshSeedsServe(BackendEnv::Dev, BuildKind::Store));
+  EXPECT_FALSE(pp::core::CompiledMeshSeedsServe(BackendEnv::Staging, BuildKind::Tester));
+}
+
+// A dev backend has no compiled seeds: its own mesh node list gives them.
+TEST(MeshRoleTest, NormalizeLeavesADevBackendWithoutCompiledSeeds) {
+  pp::core::MeshConfig config;
+  config.bootstrap_peers.clear();
+  pp::core::NormalizeMeshConfig(config, pp::core::BackendEnv::Dev, pp::core::BuildKind::Tester);
+  EXPECT_TRUE(config.bootstrap_peers.empty());
+}
+
+// A config.json written on prod, then run on dev: the compiled seeds go, a seed the user added stays.
+TEST(MeshRoleTest, NormalizeDropsTheCompiledSeedsOnADevBackend) {
+  pp::core::MeshConfig config;
+  config.bootstrap_peers = {pp::core::kDefaultMeshBootstrapPeers[0], pp::core::kPausedMeshBootstrapPeers[0],
+                            "/ip4/1.2.3.4/udp/443/adp/2/p2p/12D3KooWConfigOnly"};
+  pp::core::NormalizeMeshConfig(config, pp::core::BackendEnv::Dev, pp::core::BuildKind::Store);
+  ASSERT_EQ(config.bootstrap_peers.size(), 1u);
+  EXPECT_EQ(config.bootstrap_peers[0], "/ip4/1.2.3.4/udp/443/adp/2/p2p/12D3KooWConfigOnly");
+}
+
+TEST(MeshRoleTest, NormalizeFillsTheCompiledSeedsForAStoreBuildsCustomBackend) {
+  pp::core::MeshConfig config;
+  config.bootstrap_peers.clear();
+  pp::core::NormalizeMeshConfig(config, pp::core::BackendEnv::Custom, pp::core::BuildKind::Store);
+  EXPECT_EQ(config.bootstrap_peers.size(), pp::core::kDefaultMeshBootstrapPeerCount);
+}
+
 TEST(MeshRoleTest, PeerIdFromMultiaddr) {
   EXPECT_EQ(pp::core::PeerIdFromMultiaddr(pp::core::kDefaultMeshBootstrapPeer),
             "QmZyhSEd95N31Az5Fvr9ZJ9Ugarzy5B1pbFfuUXtxEC9Cv");

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/product/DeploymentProfile.h"
 #include "core/types/MeshConfig.h"
 #include "core/types/MultiaddrPeerId.h"
 
@@ -57,7 +58,21 @@ inline constexpr std::size_t kRetiredMeshBootstrapPeerIdCount =
 /** Mobile → Client; desktop → Node iff node_enabled. */
 MeshRole ResolveMeshRole(const MeshConfig& config);
 
-/** Strip retired seeds; fill empty bootstrap_peers with project defaults. */
+/**
+ * Whether the compiled seeds (kDefaultMeshBootstrapPeers) belong to backend `env`'s network in a build of `kind`: the
+ * production network's, that is `Prod`, and a store build's `Custom` (on the same network). Staging, dev and a tester
+ * build's custom backend take their seeds from their own mesh node list (BackendTable::mesh_nodes_url) instead.
+ */
+bool CompiledMeshSeedsServe(BackendEnv env, BuildKind kind);
+
+/**
+ * Strip retired and paused seeds from bootstrap_peers. Where the compiled seeds serve the backend
+ * (CompiledMeshSeedsServe), fill an empty list with them; elsewhere strip them too, so a config.json written against
+ * another backend does not dial its seeds, and leave the list empty when nothing else is configured.
+ */
+void NormalizeMeshConfig(MeshConfig& config, BackendEnv env, BuildKind kind = ThisBuildKind());
+
+/** NormalizeMeshConfig for a backend the compiled seeds serve (a production node, or a caller with no backend). */
 void NormalizeMeshConfig(MeshConfig& config);
 
 } // namespace pp::core
