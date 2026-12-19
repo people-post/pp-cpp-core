@@ -15,9 +15,12 @@ MeshRole ResolveMeshRole(const MeshConfig& config) {
 void NormalizeMeshConfig(MeshConfig& config) {
   if (!config.bootstrap_peers.empty()) {
     std::unordered_set<std::string> retired;
-    retired.reserve(kRetiredMeshBootstrapPeerIdCount);
+    retired.reserve(kRetiredMeshBootstrapPeerIdCount + kPausedMeshBootstrapPeerCount);
     for (std::size_t i = 0; i < kRetiredMeshBootstrapPeerIdCount; ++i) {
       retired.insert(kRetiredMeshBootstrapPeerIds[i]);
+    }
+    for (std::size_t i = 0; i < kPausedMeshBootstrapPeerCount; ++i) {
+      retired.insert(PeerIdFromMultiaddr(kPausedMeshBootstrapPeers[i]));
     }
     config.bootstrap_peers.erase(std::remove_if(config.bootstrap_peers.begin(), config.bootstrap_peers.end(),
                                                 [&retired](const std::string& ma) {

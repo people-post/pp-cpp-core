@@ -43,6 +43,33 @@ TEST(MeshRoleTest, NormalizeDropsTheSeedsOfTheOldFleet) {
   }
 }
 
+// A config.json written while every seed was a default keeps the live ones and drops the paused ones.
+TEST(MeshRoleTest, NormalizeDropsThePausedSeeds) {
+  pp::core::MeshConfig config;
+  config.bootstrap_peers = {pp::core::kDefaultMeshBootstrapPeers[0]};
+  for (std::size_t i = 0; i < pp::core::kPausedMeshBootstrapPeerCount; ++i) {
+    config.bootstrap_peers.emplace_back(pp::core::kPausedMeshBootstrapPeers[i]);
+  }
+  pp::core::NormalizeMeshConfig(config);
+  ASSERT_EQ(config.bootstrap_peers.size(), 1u);
+  EXPECT_EQ(config.bootstrap_peers[0], pp::core::kDefaultMeshBootstrapPeers[0]);
+}
+
+// Only paused: the defaults fill in, and none of them is paused.
+TEST(MeshRoleTest, NormalizeReplacesOnlyPausedSeedsWithTheDefaults) {
+  pp::core::MeshConfig config;
+  for (std::size_t i = 0; i < pp::core::kPausedMeshBootstrapPeerCount; ++i) {
+    config.bootstrap_peers.emplace_back(pp::core::kPausedMeshBootstrapPeers[i]);
+  }
+  pp::core::NormalizeMeshConfig(config);
+  ASSERT_EQ(config.bootstrap_peers.size(), pp::core::kDefaultMeshBootstrapPeerCount);
+  for (const std::string& peer : config.bootstrap_peers) {
+    for (std::size_t i = 0; i < pp::core::kPausedMeshBootstrapPeerCount; ++i) {
+      EXPECT_NE(peer, pp::core::kPausedMeshBootstrapPeers[i]);
+    }
+  }
+}
+
 TEST(MeshRoleTest, PeerIdFromMultiaddr) {
   EXPECT_EQ(pp::core::PeerIdFromMultiaddr(pp::core::kDefaultMeshBootstrapPeer),
             "QmZyhSEd95N31Az5Fvr9ZJ9Ugarzy5B1pbFfuUXtxEC9Cv");

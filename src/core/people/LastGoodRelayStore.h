@@ -8,8 +8,8 @@
 namespace pp::core {
 
 /**
- * The relays that last carried this device's circuits — what the mesh's circuit reach reported choosing
- * (`MeshConnectivity::SetOnRelayChosen`) — most recent first, at most kMaxRelays PeerIds. Kept across restarts so a
+ * The relays that last carried this device's circuits or held its reservation — what the mesh's circuit reach
+ * reported choosing (`MeshConnectivity::SetOnRelayChosen`) or parking on (`SetOnRelayParked`) — most recent first, at most kMaxRelays PeerIds. Kept across restarts so a
  * device that just started parks first where it worked last (`MeshHopPolicy::last_good_relays`): the mesh itself
  * remembers nothing past one run.
  *
