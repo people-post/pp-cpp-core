@@ -87,7 +87,10 @@ Roe<void> ProviderReceipts::Keep(const Object& json, const std::string& registra
     if (it->receipt.issued_at > receipt->issued_at) {
       return {}; // a later one is held
     }
-    *it = HeldReceipt{.receipt = std::move(*receipt), .registrar = registrar};
+    // A receipt whose end did not move (the registration's paid time or its 90 days cap it) is final: renewing it
+    // before it ends gets the same end again, so it is not due before then.
+    const int64_t retry_at_ms = receipt->expires_at > it->receipt.expires_at ? 0 : receipt->expires_at;
+    *it = HeldReceipt{.receipt = std::move(*receipt), .registrar = registrar, .retry_at_ms = retry_at_ms};
   } else {
     if (held_.size() >= kMaxProviders) {
       return Error("provider receipt: too many providers");
@@ -152,7 +155,6 @@ void ProviderReceipts::Sweep() {
 
 Roe<void> ProviderReceipts::Renew(const std::string& provider) {
   std::string registrar_name;
-  int64_t held_end = 0;
   {
     std::lock_guard lock(mu_);
     const auto it = std::find_if(held_.begin(), held_.end(),
@@ -161,7 +163,6 @@ Roe<void> ProviderReceipts::Renew(const std::string& provider) {
       return Error("provider receipt: none held for this provider");
     }
     registrar_name = it->registrar;
-    held_end = it->receipt.expires_at;
   }
   const std::string account = ports_.account_id ? ports_.account_id() : std::string();
   const auto registrar = ports_.registrar ? ports_.registrar(registrar_name) : std::nullopt;
@@ -189,20 +190,7 @@ Roe<void> ProviderReceipts::Renew(const std::string& provider) {
     if (receipt == nullptr) {
       return Error("provider receipt: the registrar answered none");
     }
-    if (auto kept = Keep(*receipt, registrar_name); !kept) {
-      return kept;
-    }
-    // A renewal whose end did not move (the registration's paid time or its 90 days cap it) is final: asking again
-    // before it ends gets the same end, so the receipt is not due again until then. A new registration (Keep from
-    // register/finish) clears this, as it replaces the receipt.
-    std::lock_guard lock(mu_);
-    for (HeldReceipt& held : held_) {
-      if (held.receipt.provider == provider && held.receipt.expires_at <= held_end) {
-        held.retry_at_ms = held.receipt.expires_at;
-        return SaveLocked();
-      }
-    }
-    return {};
+    return Keep(*receipt, registrar_name);
   }
   const std::string code = RelayRefusalCode(answer->body);
   if (code == kReceiptRevokedCode) {

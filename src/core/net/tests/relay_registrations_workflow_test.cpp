@@ -193,6 +193,34 @@ TEST_F(RelayRegistrationsWorkflowTest, ARegistrationNearItsEndIsRenewed) {
   EXPECT_EQ(client_->finish_calls, 2);
 }
 
+// The relay's paid time (or its 90 days) caps the registration: a renewal answers the same end. Nearing that end is
+// not a reason to register again every run, only reaching it; a newer card still goes, and a renewal that moves the
+// end puts it back on the usual rule.
+TEST_F(RelayRegistrationsWorkflowTest, ARegistrationWhoseEndDidNotMoveIsNotRenewedUntilItEnds) {
+  RegisterOnPreferred();
+  client_->expires_at = "2024-01-10T00:00:00.000Z"; // within 14 days of kNow
+  RunDueAt(kNow);
+  RunDueAt(kNow + 1000);
+  ASSERT_EQ(client_->finish_calls, 2) << "the renewal that finds the end capped";
+  for (int minute = 1; minute <= 60; ++minute) {
+    RunDueAt(kNow + 1000 + minute * 60'000);
+  }
+  EXPECT_EQ(client_->finish_calls, 2) << "not renewed every run against a capped end";
+
+  card_ = CardIssuedAt(2000);
+  RunDueAt(kNow + 2 * 60 * 60'000);
+  EXPECT_EQ(client_->finish_calls, 3) << "a newer card still goes";
+  RunDueAt(kNow + 3 * 60 * 60'000);
+  EXPECT_EQ(client_->finish_calls, 3) << "still capped";
+
+  constexpr int64_t kEnd = 1'704'844'800'000;       // 2024-01-10T00:00:00Z
+  client_->expires_at = "2024-03-01T00:00:00.000Z"; // paid on meanwhile
+  RunDueAt(kEnd);
+  EXPECT_EQ(client_->finish_calls, 4) << "registered again once it ended";
+  RunDueAt(kEnd + 1000);
+  EXPECT_EQ(client_->finish_calls, 4) << "the end moved: far from it now";
+}
+
 TEST_F(RelayRegistrationsWorkflowTest, AFailureIsTriedAgainAfterABackoffThatDoubles) {
   RegisterOnPreferred();
   client_->fail = true;

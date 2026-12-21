@@ -160,7 +160,26 @@ TEST_F(ProviderReceiptsTest, ARenewalWhoseEndDidNotMoveIsFinal) {
   EXPECT_EQ(again.Held().at(0).retry_at_ms, end) << "kept across a restart";
 
   ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
-  EXPECT_EQ(receipts.Held()[0].retry_at_ms, 0) << "a new registration's receipt is renewed as usual";
+  EXPECT_EQ(receipts.Held()[0].retry_at_ms, 0) << "a receipt that moves the end is renewed as usual";
+}
+
+// register/finish answering a receipt with the same end (the registration is capped too) is final as well.
+TEST_F(ProviderReceiptsTest, ARegistrationsReceiptWithTheSameEndIsFinal) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
+  const int64_t end = receipts.Held().at(0).receipt.expires_at;
+  now_ += 6 * kReceiptDayMs;
+  const Object same_end =
+      ProviderReceiptToJson(IssueProviderReceipt(ProviderReceiptTerms{.provider = provider_.account_id,
+                                                                      .account_id = me_.account_id,
+                                                                      .issued_at = now_,
+                                                                      .lifetime_ms = end - now_},
+                                                 provider_.Signer())
+                                .value());
+  ASSERT_TRUE(receipts.Keep(same_end, "node-relay:ab"));
+  EXPECT_EQ(receipts.Held().at(0).retry_at_ms, end);
+  receipts.Sweep();
+  EXPECT_TRUE(registrar_->calls.empty()) << "not renewed before it ends";
 }
 
 // A renewal that moves the end leaves the receipt to the usual rule.

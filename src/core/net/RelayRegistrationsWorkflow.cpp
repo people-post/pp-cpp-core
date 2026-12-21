@@ -3,6 +3,7 @@
 #include "common/Utilities.h"
 
 #include "core/net/RegistrationClient.h"
+#include "core/base/Iso8601.h"
 #include "core/net/RelayAudience.h"
 #include "core/net/certificate/RelayOrigins.h"
 #include "core/people/RegistrationStatus.h"
@@ -24,6 +25,19 @@ bool NearsItsEnd(const std::string& expires_at, const int64_t now_ms) {
   probe.registered = true;
   probe.registration_expires_at = expires_at;
   return ShouldRenewRegistration(probe, now_ms);
+}
+
+/** The registration ended at `now_ms` (or its end does not read). */
+bool HasEnded(const std::string& expires_at, const int64_t now_ms) {
+  const auto end = ParseIso8601UnixMs(expires_at);
+  return !end || now_ms >= *end;
+}
+
+/** `after` is not a later end than `before` (both read). */
+bool EndDidNotMove(const std::string& before, const std::string& after) {
+  const auto from = ParseIso8601UnixMs(before);
+  const auto to = ParseIso8601UnixMs(after);
+  return from && to && *to <= *from;
 }
 
 } // namespace
@@ -65,8 +79,8 @@ bool RelayRegistrationsWorkflow::DueLocked(const State& state, const int64_t now
   if (state.leaving || mono_ms < state.next_try_ms) {
     return false;
   }
-  return !state.registered || NearsItsEnd(state.expires_at, now_ms) ||
-         (card_issued_at > 0 && card_issued_at != state.card_issued_at);
+  const bool end_due = NearsItsEnd(state.expires_at, now_ms) && (!state.capped || HasEnded(state.expires_at, now_ms));
+  return !state.registered || end_due || (card_issued_at > 0 && card_issued_at != state.card_issued_at);
 }
 
 std::vector<std::string> RelayRegistrationsWorkflow::Due(const int64_t now_ms) {
@@ -137,6 +151,7 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
       return; // no longer ours: revoked there after this answer (Revoke waits for this run)
     }
     if (ok) {
+      state->capped = state->registered && EndDidNotMove(state->expires_at, result->expires_at);
       state->registered = true;
       state->expires_at = result->expires_at;
       state->card_issued_at = CardIssuedAt(publish);

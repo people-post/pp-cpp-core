@@ -26,7 +26,7 @@ struct HeldReceipt {
   std::string registrar;
   /**
    * Not asked again before this (Unix ms; 0: ask when due): the registrar could not sign (`registrar_unavailable`), or
-   * a renewal's end did not move (capped by the registration), so it is final until it ends.
+   * the receipt replaced one with the same end (capped by the registration), so it is final until it ends.
    */
   int64_t retry_at_ms = 0;
 
@@ -45,8 +45,9 @@ struct ProviderRegistrar {
  * by. This keeps the newest receipt per provider (from register/finish, or a renewal), renews one with two days left at
  * the registrar it came from (`receipt`), and drops one that ended: expired, or refused by its provider
  * (`receipt_revoked`: the provider's services go, Ports::revoked). A registrar that cannot sign now
- * (`registrar_unavailable`) keeps the current receipt and is asked again after its `retry_after_s`. A renewal that
- * answers the same end (the registration caps it) is final: it is not renewed again before it ends.
+ * (`registrar_unavailable`) keeps the current receipt and is asked again after its `retry_after_s`. A receipt kept
+ * with the same end as the one it replaces (a renewal or a registration the registration's paid time or 90 days cap)
+ * is final: it is not renewed again before it ends.
  *
  * The receipt is not verified here: its provider's services check it (they hold the provider's keys); this checks that
  * it names this account and is in force. A registrar that answers none (PROVIDER_RECEIPT.md § The transition) leaves

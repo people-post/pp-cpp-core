@@ -141,6 +141,11 @@ private:
     std::string registration_id;
     int64_t next_try_ms = 0;
     int64_t backoff_ms = 0;
+    /**
+     * The last registration did not move the end (the relay's paid time or its 90 days cap it): nearing that end is
+     * not a reason to register again, only reaching it. Not kept across a restart (one registration then finds it).
+     */
+    bool capped = false;
     /** When a lost registration is made again (Lost). */
     RegistrationLossBackoff loss;
     /** Revoked (it leaves our list): nothing more is asked or kept there. */
