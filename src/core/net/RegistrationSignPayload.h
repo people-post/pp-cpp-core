@@ -66,6 +66,26 @@ std::vector<uint8_t> BuildRelayInviteRevokeSignBytes(const std::string& audience
                                                      int64_t timestamp, const pp::ExtArea& ext = {});
 
 /**
+ * Amp `op: "owner-status"` (`pp-browser:relay-owner-status`, pp-specs OWNER_STATUS.md): the owner's `account_id`,
+ * `timestamp`.
+ *
+ *   "pp-browser:relay-owner-status" 00 ‖ u8 4 ‖ LenUtf8 audience ‖ LenUtf8 account_id ‖ i64 timestamp ‖ ext area
+ */
+std::vector<uint8_t> BuildRelayOwnerStatusSignBytes(const std::string& audience, const std::string& account_id,
+                                                    int64_t timestamp, const pp::ExtArea& ext = {});
+
+/**
+ * Amp `op: "owner-members"` (`pp-browser:relay-owner-members`, pp-specs OWNER_STATUS.md): the owner's `account_id`,
+ * `after` ("" for the first page, else the page before's `next_after`), `timestamp`.
+ *
+ *   "pp-browser:relay-owner-members" 00 ‖ u8 4 ‖ LenUtf8 audience ‖ LenUtf8 account_id ‖ LenUtf8 after ‖ i64 timestamp
+ *   ‖ ext area
+ */
+std::vector<uint8_t> BuildRelayOwnerMembersSignBytes(const std::string& audience, const std::string& account_id,
+                                                     const std::string& after, int64_t timestamp,
+                                                     const pp::ExtArea& ext = {});
+
+/**
  * Amp `op: "claim"` (`pp-browser:relay-claim`, pp-specs CLAIM.md): the claiming `account_id`, its typed signing key
  * (standard base64 of the typed blob the body carries as `public_key_b64`), the claim code's `secret` as written, the
  * relay certificate (standard base64, the body's `certificate_b64`), `timestamp`. Empty, too, for a key that is not a

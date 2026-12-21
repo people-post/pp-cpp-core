@@ -981,12 +981,14 @@ Object SignBytesRow(const std::string& name, const std::string& key, Object fiel
 Object BuildVectors() {
   const ReceiptWorld& w = World();
   Object root;
-  root.set("description",
-           "The node relay's records (pp-specs contracts/relay/NODE_RELAY_RECORDS.md: invites, invite revokes, "
-           "offers and their pay_to entry, offer-set, the end notice), paying a relay (contracts/relay/PAYMENT.md: "
-           "relay-pay-quote, references, payment requests, quotes against an offer) and the store "
-           "(contracts/relay/STORE.md: blob ids, chunk proofs, the store calls' signed bytes, device_features). "
-           "ML-DSA-65 keys from 32 bytes of the seed byte; signatures are hedged, so signed records are as written.");
+  root.set(
+      "description",
+      "The node relay's records (pp-specs contracts/relay/NODE_RELAY_RECORDS.md: invites, invite revokes, "
+      "offers and their pay_to entry, offer-set, the end notice), the owner's calls (contracts/relay/OWNER_STATUS.md: "
+      "owner-status, owner-members), paying a relay (contracts/relay/PAYMENT.md: "
+      "relay-pay-quote, references, payment requests, quotes against an offer) and the store "
+      "(contracts/relay/STORE.md: blob ids, chunk proofs, the store calls' signed bytes, device_features). "
+      "ML-DSA-65 keys from 32 bytes of the seed byte; signatures are hedged, so signed records are as written.");
   root.set("format", int64_t{1});
   root.set("now_ms", kReceiptNowMs);
   Object keys;
@@ -1050,6 +1052,40 @@ Object BuildVectors() {
     }
     section.set("cases", Array(std::move(rows)));
     root.set("invite_revokes", section);
+  }
+
+  // The owner's status and members calls (signed calls at sign version 4, answered to the owner only).
+  {
+    Object section;
+    section.set("domain", std::string(kRelayOwnerStatusDomain));
+    Object row;
+    row.set("name", "status");
+    row.set("audience", w.relay_transport.peer_id);
+    row.set("account_id", w.provider.account_id);
+    row.set("timestamp", kReceiptNowMs);
+    row.set("signed_bytes_hex", BytesToHex(BuildRelayOwnerStatusSignBytes(w.relay_transport.peer_id,
+                                                                          w.provider.account_id, kReceiptNowMs)));
+    section.set("cases", Array({ObjectValue(row)}));
+    root.set("owner_status", section);
+  }
+  {
+    Object section;
+    section.set("domain", std::string(kRelayOwnerMembersDomain));
+    std::vector<Value> rows;
+    for (const auto& [name, after] :
+         std::vector<std::pair<std::string, std::string>>{{"first_page", ""}, {"later_page", w.account.account_id}}) {
+      Object row;
+      row.set("name", name);
+      row.set("audience", w.relay_transport.peer_id);
+      row.set("account_id", w.provider.account_id);
+      row.set("after", after);
+      row.set("timestamp", kReceiptNowMs);
+      row.set("signed_bytes_hex", BytesToHex(BuildRelayOwnerMembersSignBytes(
+                                      w.relay_transport.peer_id, w.provider.account_id, after, kReceiptNowMs)));
+      rows.push_back(ObjectValue(row));
+    }
+    section.set("cases", Array(std::move(rows)));
+    root.set("owner_members", section);
   }
 
   // Offers: the records, which are payable, which a reader refuses, and offer-set.
@@ -1273,6 +1309,18 @@ void ExpectTheSignedBytesAreTheFields(const Object& file) {
                   row->getIf<int64_t>("timestamp").value_or(0))),
               row->getString("signed_bytes_hex").value_or(""));
   }
+  for (const Object* row : Rows(ObjectAt(file, "owner_status"), "cases")) {
+    EXPECT_EQ(BytesToHex(BuildRelayOwnerStatusSignBytes(row->getString("audience").value_or(""),
+                                                        row->getString("account_id").value_or(""),
+                                                        row->getIf<int64_t>("timestamp").value_or(0))),
+              row->getString("signed_bytes_hex").value_or(""));
+  }
+  for (const Object* row : Rows(ObjectAt(file, "owner_members"), "cases")) {
+    EXPECT_EQ(BytesToHex(BuildRelayOwnerMembersSignBytes(
+                  row->getString("audience").value_or(""), row->getString("account_id").value_or(""),
+                  row->getString("after").value_or(""), row->getIf<int64_t>("timestamp").value_or(0))),
+              row->getString("signed_bytes_hex").value_or(""));
+  }
   const Object ends = ObjectAt(file, "end_notices");
   const std::string end_signature = [&] {
     const std::vector<const Object*> all = Rows(ends, "end_set");
@@ -1465,6 +1513,8 @@ TEST(NodeRelayVectorsTest, TheCasesTheContractNames) {
   EXPECT_EQ(verdict_of("offers", "offer_set", "unknown_critical_entry"), "relay_upgrade_required");
   EXPECT_EQ(verdict_of("offers", "offer_set", "unknown_critical_entry_signature_fails"), "invalid_request");
   EXPECT_EQ(verdict_of("offers", "offer_set", "to_anyone"), "invalid_request");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "not_the_owners"), "invalid_request") << "a published verdict stays";
+  EXPECT_EQ(verdict_of("offers", "offer_set", "signed_by_another_key"), "invalid_request");
   EXPECT_EQ(verdict_of("offers", "offer_set", "the_held_offer_again"), "already_held");
   EXPECT_EQ(verdict_of("offers", "offer_set", "the_held_terms_signed_again"), "invalid_request");
   EXPECT_EQ(verdict_of("offers", "offer_set", "newer_than_the_held_offer"), "taken");
@@ -1480,6 +1530,7 @@ TEST(NodeRelayVectorsTest, TheCasesTheContractNames) {
   EXPECT_EQ(verdict_of("end_notices", "end_set", "the_held_notice_signed_again"), "invalid_request");
   EXPECT_EQ(verdict_of("end_notices", "end_set", "a_later_withdrawal"), "taken");
   EXPECT_EQ(verdict_of("end_notices", "end_set", "newer_version"), "relay_upgrade_required");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "not_the_owners"), "invalid_request") << "a published verdict stays";
   EXPECT_EQ(verdict_of("end_notices", "end_set", "unknown_critical_entry"), "relay_upgrade_required");
   EXPECT_EQ(verdict_of("store", "refused_proofs", "chunk_one_byte_short"), "wrong_size");
   EXPECT_EQ(verdict_of("store", "refused_proofs", "index_past_the_end"), "index_out_of_range");

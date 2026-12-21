@@ -67,6 +67,11 @@ inline constexpr const char kNotRegisteredCode[] = "not_registered";
 inline constexpr const char kRegistrationExpiredCode[] = "registration_expired";
 /** HTTP 403 at a node relay: no usable invite from its owner (registration, a quote). */
 inline constexpr char kInviteRequiredCode[] = "invite_required";
+/**
+ * HTTP 403 at a node relay: the call is one its owner signs (`owner-status`, `owner-members`, `invite-revoke`) and the
+ * caller is not the owner, or the relay names no owner (pp-specs OWNER_STATUS.md § Refusals).
+ */
+inline constexpr char kOwnerOnlyCode[] = "owner_only";
 /** HTTP 426: this app is older than the relay speaks. */
 inline constexpr const char kClientUpgradeRequiredCode[] = "client_upgrade_required";
 /**
@@ -132,6 +137,11 @@ std::optional<Error> NoteRelayRefusal(IRelayAudience* audience, long status, con
 std::optional<Error> RelayInviteRefusal(long status, const std::string& body);
 /** `error` is a node relay's `invite_required` (RelayInviteRefusal). */
 bool IsInviteRequired(const Error& error);
+
+/** A node relay's `403 owner_only` on one of its owner's calls: Err::Auth::OwnerOnly; nullopt for any other answer. */
+std::optional<Error> RelayOwnerOnlyRefusal(long status, const std::string& body);
+/** `error` is a node relay's `owner_only` (RelayOwnerOnlyRefusal). */
+bool IsOwnerOnly(const Error& error);
 
 /** `error` is a relay's `426 client_upgrade_required` (NoteRelayRefusal). */
 bool IsClientUpgradeRequired(const Error& error);

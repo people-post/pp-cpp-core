@@ -77,6 +77,19 @@ std::vector<uint8_t> BuildRelayInviteRevokeSignBytes(const std::string& audience
   });
 }
 
+std::vector<uint8_t> BuildRelayOwnerStatusSignBytes(const std::string& audience, const std::string& account_id,
+                                                    const int64_t timestamp, const pp::ExtArea& ext) {
+  return BuildRelayCallBytes(kRelayOwnerStatusDomain, audience, ext,
+                             [&](SignedBytesWriter& out) { out.Utf8(account_id).I64(timestamp); });
+}
+
+std::vector<uint8_t> BuildRelayOwnerMembersSignBytes(const std::string& audience, const std::string& account_id,
+                                                     const std::string& after, const int64_t timestamp,
+                                                     const pp::ExtArea& ext) {
+  return BuildRelayCallBytes(kRelayOwnerMembersDomain, audience, ext,
+                             [&](SignedBytesWriter& out) { out.Utf8(account_id).Utf8(after).I64(timestamp); });
+}
+
 std::vector<uint8_t> BuildRelayClaimSignBytes(const std::string& audience, const std::string& account_id,
                                               const std::string& typed_public_key_b64, const std::string& secret,
                                               const std::string& certificate_b64, const int64_t timestamp,

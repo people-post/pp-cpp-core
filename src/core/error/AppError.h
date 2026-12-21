@@ -83,6 +83,11 @@ enum class Auth : int32_t {
    * invite arrives; a held registration never meets it.
    */
   InviteRequired = 15,
+  /**
+   * HTTP 403 with code "owner_only" at a node relay (pp-specs OWNER_STATUS.md § Refusals): the call is its owner's and
+   * this account is not the owner, or the relay names no owner. Final until the relay's ownership changes.
+   */
+  OwnerOnly = 16,
 };
 
 enum class Network : int32_t {
