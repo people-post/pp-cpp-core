@@ -248,11 +248,8 @@ std::vector<std::pair<std::string, Object>> UnreadableOffers() {
   return {{"unknown_who", who}, {"price_as_a_string", price_string}, {"unknown_period", period}};
 }
 
-std::string OfferSetName(const RelayOfferSet& set) {
-  if (set.owner_only) {
-    return "owner_only";
-  }
-  switch (set.verdict) {
+std::string OfferSetName(const RelayOfferSetVerdict verdict) {
+  switch (verdict) {
     case RelayOfferSetVerdict::kTaken:
       return "taken";
     case RelayOfferSetVerdict::kAlreadyHeld:
@@ -391,7 +388,7 @@ SetAnswer SetVerdict(const Object& offer, const std::vector<Object>& held_json, 
   }
   const RelayOfferSet set = ReceiveRelayOfferSet(offer, World().relay_id, World().provider.account_id,
                                                  World().provider.typed_key_b64, held, known, kReceiptNowMs, enforced);
-  SetAnswer answer{.verdict = OfferSetName(set),
+  SetAnswer answer{.verdict = OfferSetName(set.verdict),
                    .reason = std::string(RelayPaymentUnavailableReasonName(set.payment_reason)),
                    .limits = set.above_limits};
   // The ledger is read last, only for a priced offer the relay's own checks took.
@@ -662,11 +659,8 @@ Object SignedEnd(const RelayEndNotice& notice, const SeededKey& key = World().pr
   return RelayEndNoticeToJson(SignRelayEndNotice(notice, key.Signer()).value());
 }
 
-std::string EndSetName(const RelayEndSet& set) {
-  if (set.owner_only) {
-    return "owner_only";
-  }
-  switch (set.verdict) {
+std::string EndSetName(const RelayEndSetVerdict verdict) {
+  switch (verdict) {
     case RelayEndSetVerdict::kTaken:
       return "taken";
     case RelayEndSetVerdict::kAlreadyHeld:
@@ -725,7 +719,8 @@ std::string EndSetVerdict(const Object& notice, const std::optional<Object>& hel
     held = RelayEndNoticeFromJson(*held_json).value();
   }
   return EndSetName(ReceiveRelayEndSet(notice, World().relay_id, World().provider.account_id,
-                                       World().provider.typed_key_b64, held, kGraceS, kReceiptNowMs));
+                                       World().provider.typed_key_b64, held, kGraceS, kReceiptNowMs)
+                        .verdict);
 }
 
 Object EndSection() {
@@ -1098,7 +1093,7 @@ Object BuildVectors() {
     Object section;
     section.set("domain", std::string(kRelayOfferDomain));
     section.set("offer_set_answers",
-                "taken and already_held are one answer on the wire, 200 {}; invalid_request (400), owner_only (403), "
+                "taken and already_held are one answer on the wire, 200 {}; invalid_request (400), "
                 "payment_unavailable (503) and relay_upgrade_required (400) are refusals with that code");
     section.set("pay_to_entry_type", int64_t{kRelayPayToEntryType});
     section.set("max_price_minor", PayDecimal(kMaxRelayOfferPriceMinor));
@@ -1518,7 +1513,7 @@ TEST(NodeRelayVectorsTest, TheCasesTheContractNames) {
   EXPECT_EQ(verdict_of("offers", "offer_set", "unknown_critical_entry"), "relay_upgrade_required");
   EXPECT_EQ(verdict_of("offers", "offer_set", "unknown_critical_entry_signature_fails"), "invalid_request");
   EXPECT_EQ(verdict_of("offers", "offer_set", "to_anyone"), "invalid_request");
-  EXPECT_EQ(verdict_of("offers", "offer_set", "not_the_owners"), "owner_only");
+  EXPECT_EQ(verdict_of("offers", "offer_set", "not_the_owners"), "invalid_request") << "a published verdict stays";
   EXPECT_EQ(verdict_of("offers", "offer_set", "signed_by_another_key"), "invalid_request");
   EXPECT_EQ(verdict_of("offers", "offer_set", "the_held_offer_again"), "already_held");
   EXPECT_EQ(verdict_of("offers", "offer_set", "the_held_terms_signed_again"), "invalid_request");
@@ -1535,7 +1530,7 @@ TEST(NodeRelayVectorsTest, TheCasesTheContractNames) {
   EXPECT_EQ(verdict_of("end_notices", "end_set", "the_held_notice_signed_again"), "invalid_request");
   EXPECT_EQ(verdict_of("end_notices", "end_set", "a_later_withdrawal"), "taken");
   EXPECT_EQ(verdict_of("end_notices", "end_set", "newer_version"), "relay_upgrade_required");
-  EXPECT_EQ(verdict_of("end_notices", "end_set", "not_the_owners"), "owner_only");
+  EXPECT_EQ(verdict_of("end_notices", "end_set", "not_the_owners"), "invalid_request") << "a published verdict stays";
   EXPECT_EQ(verdict_of("end_notices", "end_set", "unknown_critical_entry"), "relay_upgrade_required");
   EXPECT_EQ(verdict_of("store", "refused_proofs", "chunk_one_byte_short"), "wrong_size");
   EXPECT_EQ(verdict_of("store", "refused_proofs", "index_past_the_end"), "index_out_of_range");

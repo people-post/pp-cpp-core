@@ -220,15 +220,14 @@ public:
 
   /**
    * The owner's `offer-set`: `offer`, signed (SignRelayOffer), as the body; the outcome with what the refusal's body
-   * says. An error for no answer or another refusal: `owner_only` typed (IsOwnerOnly), for a relay that names no owner
-   * or another owner than the offer's provider.
+   * says. An error for no answer or another refusal.
    */
   Roe<RelayOfferSetResult> OfferSet(const RelayOffer& offer);
   /** OfferSet's outcome alone. */
   Roe<RelayOfferSetOutcome> SetOffer(const RelayOffer& offer);
   /**
    * The owner's `end-set`: the provider's end notice, signed (SignRelayEndNotice), as the body. An error for no answer
-   * or another refusal (`owner_only` typed as OfferSet's; `relay_upgrade_required` typed, NoteRelayRefusal).
+   * or another refusal (`relay_upgrade_required` typed, NoteRelayRefusal).
    */
   Roe<RelayEndSetOutcome> SetEnd(const RelayEndNotice& notice);
 

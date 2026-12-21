@@ -372,30 +372,6 @@ TEST(RelayPaymentTest, TheClientSetsTheOfferAndNamesTheRefusals) {
   EXPECT_EQ(f.transport->sent.at(0).body, RelayOfferToJson(offer)) << "the body is the offer";
 }
 
-TEST(RelayPaymentTest, AnOwnerOnlyRefusalIsTyped) {
-  Fixture f;
-  f.Answer(403, R"({"error":"x","code":"owner_only"})");
-  f.Answer(403, R"({"error":"x","code":"owner_only"})");
-  const auto offer_set = f.client.OfferSet(PricedOffer());
-  ASSERT_FALSE(offer_set);
-  EXPECT_TRUE(IsOwnerOnly(offer_set.error()));
-  EXPECT_FALSE(IsPermanentRelayRefusal(offer_set.error())) << "the owner can change; the relay stays usable";
-  const RelayEndNotice end = SignRelayEndNotice(RelayEndNotice{.provider = World().provider.account_id,
-                                                               .relay_id = World().relay_id,
-                                                               .issued_at = kReceiptNowMs,
-                                                               .ends_at = 0},
-                                                World().provider.Signer())
-                                 .value();
-  const auto end_set = f.client.SetEnd(end);
-  ASSERT_FALSE(end_set);
-  EXPECT_TRUE(IsOwnerOnly(end_set.error()));
-
-  f.Answer(403, R"({"error":"x","code":"invite_required"})");
-  const auto other_403 = f.client.OfferSet(PricedOffer());
-  ASSERT_FALSE(other_403);
-  EXPECT_FALSE(IsOwnerOnly(other_403.error()));
-}
-
 TEST(RelayPaymentTest, TheQuoteIsSignedForTheRelay) {
   Fixture f;
   f.Answer(200, pp::common::DumpJson(RelayPayQuoteToJson(Pending())));

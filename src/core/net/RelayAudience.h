@@ -68,8 +68,8 @@ inline constexpr const char kRegistrationExpiredCode[] = "registration_expired";
 /** HTTP 403 at a node relay: no usable invite from its owner (registration, a quote). */
 inline constexpr char kInviteRequiredCode[] = "invite_required";
 /**
- * HTTP 403 at a node relay: the call is its owner's (`owner-status`, `owner-members`, `invite-revoke`, `offer-set`,
- * `end-set`) and the caller is not the owner, or the relay names no owner (pp-specs OWNER_STATUS.md § Refusals).
+ * HTTP 403 at a node relay: the call is one its owner signs (`owner-status`, `owner-members`, `invite-revoke`) and the
+ * caller is not the owner, or the relay names no owner (pp-specs OWNER_STATUS.md § Refusals).
  */
 inline constexpr char kOwnerOnlyCode[] = "owner_only";
 /** HTTP 426: this app is older than the relay speaks. */

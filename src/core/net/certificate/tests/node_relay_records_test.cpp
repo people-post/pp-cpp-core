@@ -341,36 +341,6 @@ TEST(NodeRelayRecordsTest, TheRelayRefusesAnyOtherOffer) {
   EXPECT_EQ(Set(tampered), RelayOfferSetVerdict::kRefused);
 }
 
-TEST(NodeRelayRecordsTest, AnOfferFromAnyoneButTheOwnerIsOwnerOnly) {
-  const auto receive = [](const Object& json, const std::string& owner, const std::string& key) {
-    return ReceiveRelayOfferSet(json, World().relay_id, owner, key, {}, {"pp-testnet"}, kReceiptNowMs);
-  };
-  const Object own = SignedOffer(Offer());
-  const RelayOfferSet taken = receive(own, World().provider.account_id, World().provider.typed_key_b64);
-  EXPECT_EQ(taken.verdict, RelayOfferSetVerdict::kTaken);
-  EXPECT_FALSE(taken.owner_only);
-
-  RelayOffer other_provider = Offer();
-  other_provider.provider = World().other.account_id;
-  const Object others = RelayOfferToJson(SignRelayOffer(other_provider, World().other.Signer()).value());
-  const RelayOfferSet not_the_owners = receive(others, World().provider.account_id, World().provider.typed_key_b64);
-  EXPECT_EQ(not_the_owners.verdict, RelayOfferSetVerdict::kRefused);
-  EXPECT_TRUE(not_the_owners.owner_only);
-
-  const RelayOfferSet no_owner = receive(own, "", "");
-  EXPECT_EQ(no_owner.verdict, RelayOfferSetVerdict::kRefused);
-  EXPECT_TRUE(no_owner.owner_only) << "a relay that names no owner refuses everyone the same way";
-
-  const RelayOfferSet no_key = receive(others, World().provider.account_id, "");
-  EXPECT_EQ(no_key.verdict, RelayOfferSetVerdict::kRefused);
-  EXPECT_FALSE(no_key.owner_only) << "no key of its owner yet: still invalid_request";
-
-  const RelayOfferSet bad_signature = receive(RelayOfferToJson(SignRelayOffer(Offer(), World().other.Signer()).value()),
-                                              World().provider.account_id, World().provider.typed_key_b64);
-  EXPECT_EQ(bad_signature.verdict, RelayOfferSetVerdict::kRefused);
-  EXPECT_FALSE(bad_signature.owner_only) << "a record whose signature fails: still invalid_request";
-}
-
 } // namespace
 } // namespace pp::core
 
@@ -448,32 +418,6 @@ TEST(NodeRelayRecordsTest, TheRelayTakesItsOwnersNewerEndNoticeAtLeastAGracePeri
   Object newer = notice;
   newer.set("end_version", int64_t{2});
   EXPECT_EQ(SetEnd(newer), RelayEndSetVerdict::kUpgradeRequired);
-}
-
-TEST(NodeRelayRecordsTest, AnEndNoticeFromAnyoneButTheOwnerIsOwnerOnly) {
-  const auto receive = [](const Object& json, const std::string& owner, const std::string& key) {
-    return ReceiveRelayEndSet(json, World().relay_id, owner, key, std::nullopt, kGraceS, kReceiptNowMs);
-  };
-  const Object own = SignedEnd(EndNotice());
-  EXPECT_FALSE(receive(own, World().provider.account_id, World().provider.typed_key_b64).owner_only);
-
-  RelayEndNotice not_owner = EndNotice();
-  not_owner.provider = World().account.account_id;
-  const RelayEndSet others =
-      receive(SignedEnd(not_owner, World().account), World().provider.account_id, World().provider.typed_key_b64);
-  EXPECT_EQ(others.verdict, RelayEndSetVerdict::kRefused);
-  EXPECT_TRUE(others.owner_only);
-
-  const RelayEndSet no_owner = receive(own, "", "");
-  EXPECT_EQ(no_owner.verdict, RelayEndSetVerdict::kRefused);
-  EXPECT_TRUE(no_owner.owner_only);
-
-  EXPECT_FALSE(receive(SignedEnd(not_owner, World().account), World().provider.account_id, "").owner_only)
-      << "no key of its owner yet: still invalid_request";
-  const RelayEndSet bad_signature =
-      receive(SignedEnd(EndNotice(), World().account), World().provider.account_id, World().provider.typed_key_b64);
-  EXPECT_EQ(bad_signature.verdict, RelayEndSetVerdict::kRefused);
-  EXPECT_FALSE(bad_signature.owner_only);
 }
 
 } // namespace

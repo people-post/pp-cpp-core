@@ -243,11 +243,6 @@ struct RelayOfferSet {
   RelayOffer offer;
   /** kRefused because the offer promises more than the relay enforces: the refusal's `body` holds the relay's limits. */
   bool above_limits = false;
-  /**
-   * kRefused because the relay names no owner or the offer's `provider` is not its owner: answered `owner_only` (403,
-   * pp-specs OWNER_STATUS.md § Refusals), not `invalid_request`.
-   */
-  bool owner_only = false;
   /** kPaymentUnavailable: why (`body.reason`). */
   RelayPaymentUnavailableReason payment_reason = RelayPaymentUnavailableReason::kNone;
   /** Why it was refused, for a log line. */
@@ -255,9 +250,7 @@ struct RelayOfferSet {
 };
 
 /**
- * The relay's `offer-set` (NODE_RELAY_RECORDS.md § Giving a relay its offer). First, a relay that names no owner
- * (`owner` empty), or an offer whose `provider` is not `owner` (read before the signature, when the relay holds its
- * owner's key), is refused with `owner_only`. Then ReadSignedRelayOffer under the owner's
+ * The relay's `offer-set` (NODE_RELAY_RECORDS.md § Giving a relay its offer): ReadSignedRelayOffer under the owner's
  * key (update needed: kUpgradeRequired; the receiver's order finds an unknown critical entry after the signature), then
  * its relay id is `relay_id`, its provider `owner`, its `who` friends, its `issued_at` at most 5 minutes ahead of
  * `now_ms`, a priced one is payable (RelayOfferPayment). Then against `held` (the offers the relay serves, one per `who`): the same
@@ -326,18 +319,13 @@ struct RelayEndSet {
   RelayEndSetVerdict verdict = RelayEndSetVerdict::kRefused;
   /** kTaken, kAlreadyHeld: the notice. */
   RelayEndNotice notice;
-  /**
-   * kRefused because the relay names no owner or the notice's `provider` is not its owner: answered `owner_only` (403,
-   * pp-specs OWNER_STATUS.md § Refusals), not `invalid_request`.
-   */
-  bool owner_only = false;
   /** Why it was refused, for a log line. */
   std::string reason;
 };
 
 /**
  * The relay's `end-set`, under the checks of `offer-set` that apply (the caller holds `owner_key_b64`, its owner's):
- * `owner_only` first, as there; then ReadSignedRelayEndNotice, its relay id and owner as provider, `issued_at` at most 5 minutes ahead of `now_ms`; then
+ * ReadSignedRelayEndNotice, its relay id and owner as provider, `issued_at` at most 5 minutes ahead of `now_ms`; then
  * against `held`: the same notice is kAlreadyHeld, one issued no later is refused. Last, an `ends_at` that is not 0 and
  * earlier than `issued_at` plus `grace_s` is refused.
  */

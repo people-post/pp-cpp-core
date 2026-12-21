@@ -90,29 +90,6 @@ RelayOfferSet RefusedOffer(std::string reason) {
   return RelayOfferSet{.verdict = RelayOfferSetVerdict::kRefused, .reason = std::move(reason)};
 }
 
-RelayOfferSet OwnerOnlyOffer(std::string reason) {
-  return RelayOfferSet{.verdict = RelayOfferSetVerdict::kRefused, .owner_only = true, .reason = std::move(reason)};
-}
-
-/**
- * The owner's calls' first check (pp-specs OWNER_STATUS.md § Refusals): a relay that names no owner, or a record whose
- * `provider` is another account, is `owner_only`. A relay that holds no key of its owner yet goes on to the signature
- * check, which refuses (`invalid_request`), as does a record whose signature fails.
- */
-std::optional<std::string> NotTheOwners(const Object& json, const std::string& owner,
-                                        const std::string& owner_key_b64) {
-  if (owner.empty()) {
-    return "the relay names no owner";
-  }
-  if (owner_key_b64.empty()) {
-    return std::nullopt;
-  }
-  if (const auto provider = json.getString("provider"); provider && *provider != owner) {
-    return "the record is not from this relay's owner";
-  }
-  return std::nullopt;
-}
-
 Roe<void> ParseInvite(const Object& json, RelayInvite& invite) {
   const auto relay = RelayId::Parse(json.getString("relay_id").value_or(""));
   invite.provider = json.getString("provider").value_or("");
@@ -216,10 +193,6 @@ Roe<void> ParseEndNotice(const Object& json, RelayEndNotice& notice) {
 
 RelayEndSet RefusedEnd(std::string reason) {
   return RelayEndSet{.verdict = RelayEndSetVerdict::kRefused, .reason = std::move(reason)};
-}
-
-RelayEndSet OwnerOnlyEnd(std::string reason) {
-  return RelayEndSet{.verdict = RelayEndSetVerdict::kRefused, .owner_only = true, .reason = std::move(reason)};
 }
 
 } // namespace
@@ -526,9 +499,6 @@ RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, 
                                    const std::string& owner_key_b64, const std::vector<RelayOffer>& held,
                                    const std::vector<std::string>& known_networks, const int64_t now_ms,
                                    const std::optional<RelayMailboxLimits>& enforced) {
-  if (auto not_the_owners = NotTheOwners(json, owner, owner_key_b64)) {
-    return OwnerOnlyOffer(std::move(*not_the_owners));
-  }
   RelayOffer offer;
   if (const SignedReceipt read = ReadSignedRelayOffer(json, owner_key_b64, &offer); !read.accepted()) {
     if (read.needs_update()) {
@@ -540,7 +510,7 @@ RelayOfferSet ReceiveRelayOfferSet(const Object& json, const RelayId& relay_id, 
     return RefusedOffer("the offer is for another relay");
   }
   if (offer.provider != owner) {
-    return OwnerOnlyOffer("the offer is not from this relay's owner");
+    return RefusedOffer("the offer is not from this relay's owner");
   }
   if (offer.who != RelayOfferWho::Friends) {
     return RefusedOffer("offers are to friends only for now");
@@ -658,9 +628,6 @@ SignedReceipt ReadSignedRelayEndNotice(const Object& json, const std::string& pr
 RelayEndSet ReceiveRelayEndSet(const Object& json, const RelayId& relay_id, const std::string& owner,
                                const std::string& owner_key_b64, const std::optional<RelayEndNotice>& held,
                                const uint64_t grace_s, const int64_t now_ms) {
-  if (auto not_the_owners = NotTheOwners(json, owner, owner_key_b64)) {
-    return OwnerOnlyEnd(std::move(*not_the_owners));
-  }
   RelayEndNotice notice;
   if (const SignedReceipt read = ReadSignedRelayEndNotice(json, owner_key_b64, &notice); !read.accepted()) {
     if (read.needs_update()) {
@@ -672,7 +639,7 @@ RelayEndSet ReceiveRelayEndSet(const Object& json, const RelayId& relay_id, cons
     return RefusedEnd("the end notice is for another relay");
   }
   if (notice.provider != owner) {
-    return OwnerOnlyEnd("the end notice is not from this relay's owner");
+    return RefusedEnd("the end notice is not from this relay's owner");
   }
   if (notice.issued_at > now_ms + kRelayInviteClockSkewMs) {
     return RefusedEnd("the end notice is issued more than 5 minutes ahead");
