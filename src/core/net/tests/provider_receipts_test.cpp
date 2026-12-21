@@ -125,6 +125,55 @@ TEST_F(ProviderReceiptsTest, ASweepRenewsAtItsRegistrarWithTwoDaysLeftAndDropsAn
   EXPECT_TRUE(registrar_->calls.empty());
 }
 
+// The registration's paid time (or its 90 days) caps the receipt: a renewal answers the same end. It is final, not
+// renewed again on every sweep until it ends.
+TEST_F(ProviderReceiptsTest, ARenewalWhoseEndDidNotMoveIsFinal) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
+  const int64_t end = receipts.Held().at(0).receipt.expires_at;
+
+  now_ += 5 * kReceiptDayMs;
+  const int64_t left = end - now_;
+  registrar_->answer = RelayAnswer{
+      .status = 200,
+      .body = Answer(ProviderReceiptToJson(IssueProviderReceipt(ProviderReceiptTerms{.provider = provider_.account_id,
+                                                                                     .account_id = me_.account_id,
+                                                                                     .issued_at = now_,
+                                                                                     .lifetime_ms = left},
+                                                                provider_.Signer())
+                                               .value()))};
+  receipts.Sweep();
+  ASSERT_EQ(registrar_->calls.size(), 1u);
+  ASSERT_EQ(receipts.Held().size(), 1u);
+  EXPECT_EQ(receipts.Held()[0].receipt.issued_at, now_) << "the renewed receipt is kept";
+  EXPECT_EQ(receipts.Held()[0].receipt.expires_at, end);
+  EXPECT_EQ(receipts.Held()[0].retry_at_ms, end) << "final until it ends";
+
+  for (int i = 0; i < 10; ++i) {
+    now_ += 60 * 60 * 1000;
+    receipts.Sweep();
+  }
+  EXPECT_EQ(registrar_->calls.size(), 1u) << "not renewed again";
+
+  ProviderReceipts again(dir_.string(), Ports());
+  again.Load();
+  EXPECT_EQ(again.Held().at(0).retry_at_ms, end) << "kept across a restart";
+
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
+  EXPECT_EQ(receipts.Held()[0].retry_at_ms, 0) << "a new registration's receipt is renewed as usual";
+}
+
+// A renewal that moves the end leaves the receipt to the usual rule.
+TEST_F(ProviderReceiptsTest, ARenewalThatMovesTheEndIsRenewedAgainWhenDue) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
+  now_ += 5 * kReceiptDayMs;
+  registrar_->answer = RelayAnswer{.status = 200, .body = Answer(Receipt(me_.account_id, now_))};
+  receipts.Sweep();
+  ASSERT_EQ(receipts.Held().size(), 1u);
+  EXPECT_EQ(receipts.Held()[0].retry_at_ms, 0);
+}
+
 TEST_F(ProviderReceiptsTest, ARevokeDropsItAndTellsTheAppAnUnavailableRegistrarIsAskedLater) {
   ProviderReceipts receipts(dir_.string(), Ports());
   ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://relay.example"));
