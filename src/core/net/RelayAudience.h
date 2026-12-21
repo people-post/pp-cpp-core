@@ -65,6 +65,8 @@ private:
 inline constexpr const char kWrongAudienceCode[] = "wrong_audience";
 inline constexpr const char kNotRegisteredCode[] = "not_registered";
 inline constexpr const char kRegistrationExpiredCode[] = "registration_expired";
+/** HTTP 403 at a node relay: no usable invite from its owner (registration, a quote). */
+inline constexpr char kInviteRequiredCode[] = "invite_required";
 /** HTTP 426: this app is older than the relay speaks. */
 inline constexpr const char kClientUpgradeRequiredCode[] = "client_upgrade_required";
 /**
@@ -123,14 +125,22 @@ std::string RelayRefusalCode(const std::string& body);
  */
 std::optional<Error> NoteRelayRefusal(IRelayAudience* audience, long status, const std::string& body);
 
+/**
+ * A node relay's `403 invite_required` at registration (start or finish): Err::Auth::InviteRequired; nullopt for any
+ * other answer.
+ */
+std::optional<Error> RelayInviteRefusal(long status, const std::string& body);
+/** `error` is a node relay's `invite_required` (RelayInviteRefusal). */
+bool IsInviteRequired(const Error& error);
+
 /** `error` is a relay's `426 client_upgrade_required` (NoteRelayRefusal). */
 bool IsClientUpgradeRequired(const Error& error);
 /** `error` is a relay's `400 relay_upgrade_required` / `unsupported_sign_version` (NoteRelayRefusal). */
 bool IsRelayUpgradeRequired(const Error& error);
 /**
- * A refusal that asking again will not change until one side is updated or the relay's identity is fixed:
- * ClientUpgradeRequired, RelayUpgradeRequired, WrongAudience. Callers that repeat a call (the inbox poll, a node's
- * heartbeat and registration, other-relay registration) slow down after one.
+ * A refusal that asking again will not change until one side is updated, the relay's identity is fixed or a new
+ * invite arrives: ClientUpgradeRequired, RelayUpgradeRequired, WrongAudience, InviteRequired. Callers that repeat a
+ * call (the inbox poll, a node's heartbeat and registration, other-relay registration) slow down after one.
  */
 bool IsPermanentRelayRefusal(const Error& error);
 

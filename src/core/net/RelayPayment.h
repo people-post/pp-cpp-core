@@ -32,7 +32,7 @@ inline constexpr int64_t kRelayPayQuoteSchemaVersion = 1;
 inline constexpr int64_t kRelayOffersSchemaVersion = 1;
 
 /** The refusal codes of these calls (PAYMENT.md § Refusals). */
-inline constexpr char kInviteRequiredCode[] = "invite_required";
+// kInviteRequiredCode: RelayAudience.h (registration reads it too).
 inline constexpr char kPaymentRequiredCode[] = "payment_required";
 inline constexpr char kPaymentUnavailableCode[] = "payment_unavailable";
 inline constexpr char kBusyCode[] = "busy";

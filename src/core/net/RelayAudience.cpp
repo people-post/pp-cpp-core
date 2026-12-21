@@ -125,8 +125,21 @@ bool IsRelayUpgradeRequired(const Error& error) {
   return IsAuth(error, Err::Auth::RelayUpgradeRequired);
 }
 
+std::optional<Error> RelayInviteRefusal(const long status, const std::string& body) {
+  if (status == 403 && RelayRefusalCode(body) == kInviteRequiredCode) {
+    return AppError::Auth(Err::Auth::InviteRequired,
+                          "Relay refused the registration: no usable invite (invite_required)");
+  }
+  return std::nullopt;
+}
+
+bool IsInviteRequired(const Error& error) {
+  return IsAuth(error, Err::Auth::InviteRequired);
+}
+
 bool IsPermanentRelayRefusal(const Error& error) {
-  return IsClientUpgradeRequired(error) || IsRelayUpgradeRequired(error) || IsAuth(error, Err::Auth::WrongAudience);
+  return IsClientUpgradeRequired(error) || IsRelayUpgradeRequired(error) || IsAuth(error, Err::Auth::WrongAudience) ||
+         IsInviteRequired(error);
 }
 
 } // namespace pp::core

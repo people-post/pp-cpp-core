@@ -77,6 +77,12 @@ enum class Auth : int32_t {
    * (`errors.auth.device_signed_out`: link it again).
    */
   DeviceSignedOut = 14,
+  /**
+   * HTTP 403 with code "invite_required" at a node relay's registration (pp-specs NODE_RELAY_RECORDS.md § Membership):
+   * this account holds no registration there and sent no usable invite from the relay's owner. Final until a new
+   * invite arrives; a held registration never meets it.
+   */
+  InviteRequired = 15,
 };
 
 enum class Network : int32_t {

@@ -252,6 +252,9 @@ std::string RelayRegistrationFailureCode(const Error& error) {
     if (code == Err::Auth::AccountCardRefused) {
       return kRegistrationCard;
     }
+    if (code == Err::Auth::InviteRequired) {
+      return kRegistrationInvite;
+    }
     if (code == Err::Auth::RelayIdentityMismatch || code == Err::Auth::RelayIdentityTaken ||
         code == Err::Auth::WrongAudience) {
       return kRegistrationIdentity;
