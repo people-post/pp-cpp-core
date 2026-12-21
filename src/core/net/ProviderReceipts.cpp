@@ -87,7 +87,10 @@ Roe<void> ProviderReceipts::Keep(const Object& json, const std::string& registra
     if (it->receipt.issued_at > receipt->issued_at) {
       return {}; // a later one is held
     }
-    *it = HeldReceipt{.receipt = std::move(*receipt), .registrar = registrar};
+    // A receipt whose end did not move (the registration's paid time caps it) is asked again after a pause, not at
+    // every sweep: a payment meanwhile moves it, and asking at once gets the same end.
+    const int64_t retry_at_ms = receipt->expires_at > it->receipt.expires_at ? 0 : Now() + kUnmovedRetryMs;
+    *it = HeldReceipt{.receipt = std::move(*receipt), .registrar = registrar, .retry_at_ms = retry_at_ms};
   } else {
     if (held_.size() >= kMaxProviders) {
       return Error("provider receipt: too many providers");

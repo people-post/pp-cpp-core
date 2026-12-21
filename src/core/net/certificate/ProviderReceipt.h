@@ -56,6 +56,12 @@ inline constexpr char kProviderReceiptRevokeVersionKey[] = "revoke_version";
 /** A registrar issues receipts for this long by default (NS016); the app renews one with kProviderReceiptRenewBeforeMs left. */
 inline constexpr int64_t kProviderReceiptLifetimeMs = 7LL * 24 * 60 * 60 * 1000;
 inline constexpr int64_t kProviderReceiptRenewBeforeMs = 2LL * 24 * 60 * 60 * 1000;
+/**
+ * A registration or receipt renewed with its end unmoved (the paid time caps it) is asked again no sooner than this,
+ * not at once (pp-specs NODE_RELAY_RECORDS.md § Membership): one cadence with the receipt sweep. A payment, or a change
+ * of the account's providers, asks at once.
+ */
+inline constexpr int64_t kUnmovedEndRetryMs = 6LL * 60 * 60 * 1000;
 /** A verifier refuses a longer receipt; a service keeps a revoke this long after its `revoked_at`. */
 inline constexpr int64_t kProviderReceiptMaxLifetimeMs = 30LL * 24 * 60 * 60 * 1000;
 /** How far ahead of the service's clock `issued_at` (and a revoke's `revoked_at`) may be. */

@@ -193,6 +193,35 @@ TEST_F(RelayRegistrationsWorkflowTest, ARegistrationNearItsEndIsRenewed) {
   EXPECT_EQ(client_->finish_calls, 2);
 }
 
+// The relay's paid time caps the registration: a renewal answers the same end. It is due for its end again only after
+// a pause, not at every run; a newer card still goes at once, and an end that moves puts it back on the usual rule.
+TEST_F(RelayRegistrationsWorkflowTest, ARegistrationWhoseEndDidNotMoveIsAskedAgainAfterAPause) {
+  RegisterOnPreferred();
+  client_->expires_at = "2024-01-10T00:00:00.000Z"; // within 14 days of kNow
+  RunDueAt(kNow);
+  RunDueAt(kNow + 1000);
+  ASSERT_EQ(client_->finish_calls, 2) << "the renewal that finds the end unmoved";
+  const int64_t paused_from = kNow + 1000;
+  for (int minute = 1; minute < 6 * 60; ++minute) {
+    RunDueAt(paused_from + minute * 60'000);
+  }
+  EXPECT_EQ(client_->finish_calls, 2) << "not renewed at every run";
+
+  card_ = CardIssuedAt(2000);
+  RunDueAt(paused_from + 6 * 60 * 60'000 - 1);
+  EXPECT_EQ(client_->finish_calls, 3) << "a newer card still goes";
+
+  const int64_t again_from = paused_from + 6 * 60 * 60'000 - 1;
+  RunDueAt(again_from + RelayRegistrationsWorkflow::kUnmovedRetryMs - 1);
+  EXPECT_EQ(client_->finish_calls, 3) << "that answer was unmoved too: paused again";
+
+  client_->expires_at = "2024-03-01T00:00:00.000Z"; // paid meanwhile
+  RunDueAt(again_from + RelayRegistrationsWorkflow::kUnmovedRetryMs);
+  EXPECT_EQ(client_->finish_calls, 4) << "asked again after the pause";
+  RunDueAt(again_from + RelayRegistrationsWorkflow::kUnmovedRetryMs + 1000);
+  EXPECT_EQ(client_->finish_calls, 4) << "the end moved: far from it now";
+}
+
 TEST_F(RelayRegistrationsWorkflowTest, AFailureIsTriedAgainAfterABackoffThatDoubles) {
   RegisterOnPreferred();
   client_->fail = true;
