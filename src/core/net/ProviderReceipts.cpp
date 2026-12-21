@@ -87,9 +87,9 @@ Roe<void> ProviderReceipts::Keep(const Object& json, const std::string& registra
     if (it->receipt.issued_at > receipt->issued_at) {
       return {}; // a later one is held
     }
-    // A receipt whose end did not move (the registration's paid time or its 90 days cap it) is final: renewing it
-    // before it ends gets the same end again, so it is not due before then.
-    const int64_t retry_at_ms = receipt->expires_at > it->receipt.expires_at ? 0 : receipt->expires_at;
+    // A receipt whose end did not move (the registration's paid time caps it) is asked again after a pause, not at
+    // every sweep: a payment meanwhile moves it, and asking at once gets the same end.
+    const int64_t retry_at_ms = receipt->expires_at > it->receipt.expires_at ? 0 : Now() + kUnmovedRetryMs;
     *it = HeldReceipt{.receipt = std::move(*receipt), .registrar = registrar, .retry_at_ms = retry_at_ms};
   } else {
     if (held_.size() >= kMaxProviders) {

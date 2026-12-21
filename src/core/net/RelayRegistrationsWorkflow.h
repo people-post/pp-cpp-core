@@ -2,6 +2,7 @@
 
 #include "core/net/OrgBackendClients.h"
 #include "core/net/OurRelaysStore.h"
+#include "core/net/certificate/ProviderReceipt.h"
 #include "core/people/IdentityStore.h"
 #include "common/Module.h"
 
@@ -58,6 +59,11 @@ public:
    * answers to another identity): asked again once a day, not on the backoff.
    */
   static constexpr int64_t kRefusedRetryMs = 24 * 60 * 60 * 1000;
+  /**
+   * A registration whose end did not move (the relay's paid time caps it) is due again for its end only this long
+   * after, not at every run (pp-specs NODE_RELAY_RECORDS.md § Membership). A newer card still goes at once.
+   */
+  static constexpr int64_t kUnmovedRetryMs = kUnmovedEndRetryMs;
 
   struct Relay {
     std::string origin;
@@ -104,7 +110,7 @@ public:
    * kMaxRetryMs). Nothing for a relay not ours, not registered here, or leaving. True when it was marked lost.
    */
   bool Lost(const std::string& origin, int64_t now_ms);
-  /** Due now, its backoff forgotten (the person accepted its new identity). */
+  /** Due now, its backoff and any unmoved-end pause forgotten (the person accepted its new identity, or paid). */
   void MakeDue(const std::string& origin);
   /** That relay holds our registration (this run). */
   bool Registered(const std::string& origin) const;
@@ -142,10 +148,11 @@ private:
     int64_t next_try_ms = 0;
     int64_t backoff_ms = 0;
     /**
-     * The last registration did not move the end (the relay's paid time or its 90 days cap it): nearing that end is
-     * not a reason to register again, only reaching it. Not kept across a restart (one registration then finds it).
+     * The last registration did not move the end (the relay's paid time caps it): nearing that end makes it due again
+     * only from this time on (MonoNow, kUnmovedRetryMs later), not at every run. 0: not capped. Not kept across a
+     * restart (one registration then finds it again).
      */
-    bool capped = false;
+    int64_t unmoved_retry_ms = 0;
     /** When a lost registration is made again (Lost). */
     RegistrationLossBackoff loss;
     /** Revoked (it leaves our list): nothing more is asked or kept there. */

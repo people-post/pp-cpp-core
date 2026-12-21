@@ -125,72 +125,61 @@ TEST_F(ProviderReceiptsTest, ASweepRenewsAtItsRegistrarWithTwoDaysLeftAndDropsAn
   EXPECT_TRUE(registrar_->calls.empty());
 }
 
-// The registration's paid time (or its 90 days) caps the receipt: a renewal answers the same end. It is final, not
-// renewed again on every sweep until it ends.
-TEST_F(ProviderReceiptsTest, ARenewalWhoseEndDidNotMoveIsFinal) {
+/** A receipt the provider signs for us at `now`, ending at `end`. */
+Object ReceiptEndingAt(const SeededKey& provider, const std::string& account, const int64_t now, const int64_t end) {
+  return ProviderReceiptToJson(
+      IssueProviderReceipt(
+          ProviderReceiptTerms{
+              .provider = provider.account_id, .account_id = account, .issued_at = now, .lifetime_ms = end - now},
+          provider.Signer())
+          .value());
+}
+
+// The registration's paid time caps the receipt: a renewal answers the same end. It is asked again after a pause, not
+// at every sweep, so a payment meanwhile is still found before the end.
+TEST_F(ProviderReceiptsTest, ARenewalWhoseEndDidNotMoveIsAskedAgainAfterAPause) {
   ProviderReceipts receipts(dir_.string(), Ports());
   ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
   const int64_t end = receipts.Held().at(0).receipt.expires_at;
 
   now_ += 5 * kReceiptDayMs;
-  const int64_t left = end - now_;
-  registrar_->answer = RelayAnswer{
-      .status = 200,
-      .body = Answer(ProviderReceiptToJson(IssueProviderReceipt(ProviderReceiptTerms{.provider = provider_.account_id,
-                                                                                     .account_id = me_.account_id,
-                                                                                     .issued_at = now_,
-                                                                                     .lifetime_ms = left},
-                                                                provider_.Signer())
-                                               .value()))};
+  registrar_->answer =
+      RelayAnswer{.status = 200, .body = Answer(ReceiptEndingAt(provider_, me_.account_id, now_, end))};
   receipts.Sweep();
   ASSERT_EQ(registrar_->calls.size(), 1u);
   ASSERT_EQ(receipts.Held().size(), 1u);
   EXPECT_EQ(receipts.Held()[0].receipt.issued_at, now_) << "the renewed receipt is kept";
-  EXPECT_EQ(receipts.Held()[0].receipt.expires_at, end);
-  EXPECT_EQ(receipts.Held()[0].retry_at_ms, end) << "final until it ends";
+  EXPECT_EQ(receipts.Held()[0].retry_at_ms, now_ + ProviderReceipts::kUnmovedRetryMs);
 
-  for (int i = 0; i < 10; ++i) {
-    now_ += 60 * 60 * 1000;
+  const int64_t paused_from = now_;
+  for (int minute = 1; minute < 6 * 60; ++minute) {
+    now_ = paused_from + minute * 60'000;
     receipts.Sweep();
   }
-  EXPECT_EQ(registrar_->calls.size(), 1u) << "not renewed again";
+  EXPECT_EQ(registrar_->calls.size(), 1u) << "not asked at every sweep";
 
   ProviderReceipts again(dir_.string(), Ports());
   again.Load();
-  EXPECT_EQ(again.Held().at(0).retry_at_ms, end) << "kept across a restart";
+  EXPECT_EQ(again.Held().at(0).retry_at_ms, paused_from + ProviderReceipts::kUnmovedRetryMs) << "kept across a restart";
 
-  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
-  EXPECT_EQ(receipts.Held()[0].retry_at_ms, 0) << "a receipt that moves the end is renewed as usual";
+  now_ = paused_from + ProviderReceipts::kUnmovedRetryMs;
+  registrar_->answer = RelayAnswer{.status = 200, .body = Answer(Receipt(me_.account_id, now_))}; // paid meanwhile
+  receipts.Sweep();
+  EXPECT_EQ(registrar_->calls.size(), 2u) << "asked again after the pause";
+  EXPECT_GT(receipts.Held()[0].receipt.expires_at, end);
+  EXPECT_EQ(receipts.Held()[0].retry_at_ms, 0) << "the end moved: the usual rule";
 }
 
-// register/finish answering a receipt with the same end (the registration is capped too) is final as well.
-TEST_F(ProviderReceiptsTest, ARegistrationsReceiptWithTheSameEndIsFinal) {
+// register/finish answering a receipt with the same end pauses it as well.
+TEST_F(ProviderReceiptsTest, ARegistrationsReceiptWithTheSameEndIsPausedToo) {
   ProviderReceipts receipts(dir_.string(), Ports());
   ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
   const int64_t end = receipts.Held().at(0).receipt.expires_at;
   now_ += 6 * kReceiptDayMs;
-  const Object same_end =
-      ProviderReceiptToJson(IssueProviderReceipt(ProviderReceiptTerms{.provider = provider_.account_id,
-                                                                      .account_id = me_.account_id,
-                                                                      .issued_at = now_,
-                                                                      .lifetime_ms = end - now_},
-                                                 provider_.Signer())
-                                .value());
-  ASSERT_TRUE(receipts.Keep(same_end, "node-relay:ab"));
-  EXPECT_EQ(receipts.Held().at(0).retry_at_ms, end);
+  ASSERT_TRUE(receipts.Keep(ReceiptEndingAt(provider_, me_.account_id, now_, end), "node-relay:ab"));
+  EXPECT_EQ(receipts.Held().at(0).retry_at_ms, now_ + ProviderReceipts::kUnmovedRetryMs);
   receipts.Sweep();
-  EXPECT_TRUE(registrar_->calls.empty()) << "not renewed before it ends";
-}
-
-// A renewal that moves the end leaves the receipt to the usual rule.
-TEST_F(ProviderReceiptsTest, ARenewalThatMovesTheEndIsRenewedAgainWhenDue) {
-  ProviderReceipts receipts(dir_.string(), Ports());
-  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ab"));
-  now_ += 5 * kReceiptDayMs;
-  registrar_->answer = RelayAnswer{.status = 200, .body = Answer(Receipt(me_.account_id, now_))};
-  receipts.Sweep();
-  ASSERT_EQ(receipts.Held().size(), 1u);
-  EXPECT_EQ(receipts.Held()[0].retry_at_ms, 0);
+  EXPECT_TRUE(registrar_->calls.empty());
 }
 
 TEST_F(ProviderReceiptsTest, ARevokeDropsItAndTellsTheAppAnUnavailableRegistrarIsAskedLater) {

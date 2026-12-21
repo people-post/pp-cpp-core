@@ -26,7 +26,7 @@ struct HeldReceipt {
   std::string registrar;
   /**
    * Not asked again before this (Unix ms; 0: ask when due): the registrar could not sign (`registrar_unavailable`), or
-   * the receipt replaced one with the same end (capped by the registration), so it is final until it ends.
+   * the receipt replaced one with the same end (capped by the registration's paid time): kUnmovedRetryMs later.
    */
   int64_t retry_at_ms = 0;
 
@@ -46,8 +46,8 @@ struct ProviderRegistrar {
  * the registrar it came from (`receipt`), and drops one that ended: expired, or refused by its provider
  * (`receipt_revoked`: the provider's services go, Ports::revoked). A registrar that cannot sign now
  * (`registrar_unavailable`) keeps the current receipt and is asked again after its `retry_after_s`. A receipt kept
- * with the same end as the one it replaces (a renewal or a registration the registration's paid time or 90 days cap)
- * is final: it is not renewed again before it ends.
+ * with the same end as the one it replaces (a renewal or a registration its paid time caps) is asked again after
+ * kUnmovedRetryMs, not at every sweep (pp-specs NODE_RELAY_RECORDS.md § Membership).
  *
  * The receipt is not verified here: its provider's services check it (they hold the provider's keys); this checks that
  * it names this account and is in force. A registrar that answers none (PROVIDER_RECEIPT.md § The transition) leaves
@@ -97,6 +97,8 @@ public:
 
   /** A registrar that answers `registrar_unavailable` with no `retry_after_s` is asked again after this. */
   static constexpr int64_t kDefaultRetryMs = 60LL * 60 * 1000;
+  /** A receipt whose end did not move is asked again after this, not at every sweep. */
+  static constexpr int64_t kUnmovedRetryMs = kUnmovedEndRetryMs;
   /** The most receipts kept (one per provider). */
   static constexpr size_t kMaxProviders = 64;
 
