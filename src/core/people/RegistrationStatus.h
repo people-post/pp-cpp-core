@@ -24,7 +24,10 @@ bool RegisteredAtBackend(const LocalIdentity& identity, const std::string& backe
 /** `backend_url`: the registration base URL in use; empty skips the backend check. */
 RegistrationStatus ClassifyRegistration(const LocalIdentity& identity, int64_t now_ms = 0,
                                         const std::string& backend_url = {});
-/** True if expires within 14 days, already expired/empty, or registered at another backend while registered. */
+/**
+ * True if expires within 14 days, already expired/empty, or registered at another backend while registered. Expiring
+ * soon is not a reason while the last renewal's unmoved end pauses it (LocalIdentity::registration_unmoved_retry_at).
+ */
 bool ShouldRenewRegistration(const LocalIdentity& identity, int64_t now_ms = 0, const std::string& backend_url = {});
 /** Registered, but the directory entry does not carry the account's KEM key binding yet. */
 bool ShouldPublishKemBinding(const LocalIdentity& identity);

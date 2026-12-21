@@ -128,6 +128,7 @@ TEST_F(IdentityStoreTest, KeepsTheRegistration) {
   identity.registered = true;
   identity.registration_expires_at = "2099-06-01T00:00:00.000Z";
   identity.registered_backend_url = "https://relay.example.test";
+  identity.registration_unmoved_retry_at = 1'800'000'000'000;
   auto updated = store.Update(identity);
   ASSERT_TRUE(static_cast<bool>(updated)) << updated.error().message;
 
@@ -141,6 +142,7 @@ TEST_F(IdentityStoreTest, KeepsTheRegistration) {
   EXPECT_TRUE(loaded->registered);
   EXPECT_EQ(loaded->registration_expires_at, "2099-06-01T00:00:00.000Z");
   EXPECT_EQ(loaded->registered_backend_url, "https://relay.example.test");
+  EXPECT_EQ(loaded->registration_unmoved_retry_at, 1'800'000'000'000) << "the unmoved-end pause is kept";
   EXPECT_FALSE(loaded->peer_id.empty());
 }
 

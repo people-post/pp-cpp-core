@@ -423,5 +423,41 @@ TEST(RelayPaymentTest, TheQuoteNamesItsRefusals) {
   EXPECT_EQ(f.transport->sent.size(), calls);
 }
 
+// The owner revoked the account: every pay-quote answer to it carries `"membership": "revoked"` beside its own fields
+// (NODE_RELAY_RECORDS.md § Membership), whatever the outcome; a relay from before the key says nothing.
+TEST(RelayPaymentTest, AQuoteAnswerSaysWhenTheAccountWasRevoked) {
+  Fixture f;
+  Object revoked_quote = RelayPayQuoteToJson(Pending());
+  SetRelayMembership(revoked_quote, RelayMembership::kRevoked);
+  f.Answer(200, pp::common::DumpJson(revoked_quote));
+  f.Answer(503, R"({"error":"x","code":"busy","membership":"revoked"})");
+  f.Answer(200, pp::common::DumpJson(RelayPayQuoteToJson(Pending())));
+  f.Answer(200, R"({"schema_version":1,"state":"none","paid_until":0,"membership":"something_newer"})");
+  const auto ask = [&] {
+    return f.client.Quote(World().account.typed_key_b64, 1, std::nullopt, World().account.Signer(), kReceiptNowMs);
+  };
+  const auto answered = ask();
+  ASSERT_TRUE(answered);
+  EXPECT_EQ(answered->outcome, RelayPayQuoteOutcome::kAnswered);
+  EXPECT_EQ(answered->quote, Pending()) << "the quote reads as before";
+  EXPECT_EQ(answered->membership, RelayMembership::kRevoked);
+  const auto busy = ask();
+  ASSERT_TRUE(busy);
+  EXPECT_EQ(busy->outcome, RelayPayQuoteOutcome::kBusy);
+  EXPECT_EQ(busy->membership, RelayMembership::kRevoked);
+  EXPECT_EQ(ask()->membership, RelayMembership::kUnstated) << "a member";
+  EXPECT_EQ(ask()->membership, RelayMembership::kUnstated) << "a value this app does not know";
+}
+
+TEST(RelayPaymentTest, TheMembershipKeyReadsAndWrites) {
+  Object answer;
+  EXPECT_EQ(RelayMembershipOf(answer), RelayMembership::kUnstated);
+  SetRelayMembership(answer, RelayMembership::kRevoked);
+  EXPECT_EQ(answer.getString("membership").value_or(""), "revoked");
+  EXPECT_EQ(RelayMembershipOf(answer), RelayMembership::kRevoked);
+  SetRelayMembership(answer, RelayMembership::kUnstated);
+  EXPECT_FALSE(answer.contains("membership"));
+}
+
 } // namespace
 } // namespace pp::core

@@ -32,7 +32,7 @@ inline constexpr int64_t kRelayPayQuoteSchemaVersion = 1;
 inline constexpr int64_t kRelayOffersSchemaVersion = 1;
 
 /** The refusal codes of these calls (PAYMENT.md § Refusals). */
-inline constexpr char kInviteRequiredCode[] = "invite_required";
+// kInviteRequiredCode: RelayAudience.h (registration reads it too).
 inline constexpr char kPaymentRequiredCode[] = "payment_required";
 inline constexpr char kPaymentUnavailableCode[] = "payment_unavailable";
 inline constexpr char kBusyCode[] = "busy";
@@ -186,6 +186,11 @@ struct RelayPayQuoteResult {
   RelayPayQuote quote;
   /** kPaymentUnavailable: why, when the relay said (`body.reason`). */
   RelayPaymentUnavailableReason payment_reason = RelayPaymentUnavailableReason::kNone;
+  /**
+   * kRevoked: the relay's owner revoked this account (`"membership": "revoked"` on the answer, any outcome). The app
+   * stops using the relay at once, as for `receipt_revoked`.
+   */
+  RelayMembership membership = RelayMembership::kUnstated;
 };
 
 /** `offer-set`'s outcome with what its refusal's body says. */

@@ -88,6 +88,9 @@ Roe<RegistrationStartResult> RelayRegistrationClient::StartRegistration(
     if (auto payment = RelayAccountPaymentRefusal(answer->status, answer->body)) {
       return *payment; // a priced relay, and no paid time there yet
     }
+    if (auto invite = RelayInviteRefusal(answer->status, answer->body)) {
+      return *invite; // a node relay that holds no registration of ours, and no usable invite went
+    }
     return RegistrationHttpStatusError("start", answer->status);
   }
   auto root = TryParseObject(answer->body);
@@ -138,6 +141,9 @@ Roe<RegistrationResult> RelayRegistrationClient::FinishRegistration(
     }
     if (auto payment = RelayAccountPaymentRefusal(answer->status, answer->body)) {
       return *payment; // a priced relay, and no paid time there yet
+    }
+    if (auto invite = RelayInviteRefusal(answer->status, answer->body)) {
+      return *invite;
     }
     return RegistrationHttpStatusError("finish", answer->status);
   }

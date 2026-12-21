@@ -21,7 +21,10 @@ RegistrationPublishOpts WithAccountCard(RegistrationPublishOpts publish, const R
 /** Registered, and `publish` carries a card other than the one the relay last answered for: it goes again. */
 bool ShouldPublishAccountCard(const LocalIdentity& identity, const RegistrationPublishOpts& publish);
 
-/** Apply finish/rotate-style result onto identity fields (does not Update store). */
+/**
+ * Apply finish/rotate-style result onto identity fields (does not Update store). A result at the same relay whose end
+ * did not move sets registration_unmoved_retry_at kUnmovedEndRetryMs ahead; any other clears it.
+ */
 void ApplyRegistrationResult(LocalIdentity& identity, const RegistrationResult& result);
 
 Roe<RegistrationResult> FinishRegistrationWithIdentity(IRegistrationClient& registration, IdentityStore& identity,

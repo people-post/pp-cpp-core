@@ -239,6 +239,9 @@ LocalIdentity IdentityFromJson(const Object& root) {
   if (auto v = root.getIf<int64_t>("registered_card_issued_at")) {
     identity.registered_card_issued_at = *v;
   }
+  if (auto v = root.getIf<int64_t>("registration_unmoved_retry_at")) {
+    identity.registration_unmoved_retry_at = *v;
+  }
   if (auto v = root.getString("registration_id")) {
     identity.registration_id = *v;
   }
@@ -280,14 +283,17 @@ Object IdentityToJson(const LocalIdentity& identity) {
   if (!identity.registration_id.empty()) {
     root.set("registration_id", identity.registration_id);
   }
+  if (identity.registration_unmoved_retry_at > 0) {
+    root.set("registration_unmoved_retry_at", identity.registration_unmoved_retry_at);
+  }
   return root;
 }
 
 /** The fields a backend's registration.enc keeps: what this device holds of one backend. */
 constexpr const char* kRegistrationKeys[] = {
-    "brief_llm_api_key",       "brief_llm_token_expires_at", "brief_llm_guest_api_key",   "registered",
-    "registration_expires_at", "registered_backend_url",     "registered_card_issued_at", "registration_id",
-    "kem_binding_published",
+    "brief_llm_api_key",       "brief_llm_token_expires_at",    "brief_llm_guest_api_key",   "registered",
+    "registration_expires_at", "registered_backend_url",        "registered_card_issued_at", "registration_id",
+    "kem_binding_published",   "registration_unmoved_retry_at",
 };
 
 bool HasRegistrationKeys(const Object& root) {
@@ -324,6 +330,7 @@ void ApplyRegistrationJson(const Object& root, LocalIdentity& identity) {
   identity.registered_card_issued_at = from.registered_card_issued_at;
   identity.registration_id = from.registration_id;
   identity.kem_binding_published = from.kem_binding_published;
+  identity.registration_unmoved_retry_at = from.registration_unmoved_retry_at;
 }
 
 } // namespace
@@ -492,6 +499,7 @@ Roe<void> IdentityStore::EnsureLoaded() const {
     identity_.registered_backend_url.clear();
     identity_.registered_card_issued_at = 0;
     identity_.registration_id.clear();
+    identity_.registration_unmoved_retry_at = 0;
     // A new account: its first card starts the device list, this device its master. Only on purpose — a device that has
     // an account but holds no card of it gets the card back instead (OwnCards).
     identity_.card_intent = kCardIntentFresh;

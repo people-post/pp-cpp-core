@@ -117,6 +117,29 @@ TEST_F(RelayRegistrationClientTest, APricedRelayAsksForPaymentAtEitherStep) {
   EXPECT_EQ(RelayRegistrationFailureCode(unreachable.error()), kRegistrationUnreachable);
 }
 
+// A node relay that holds no registration of ours and took no usable invite answers 403 invite_required, at either step
+// (NODE_RELAY_RECORDS.md § Membership): typed, `invite` for the page, and permanent until a new invite arrives.
+TEST_F(RelayRegistrationClientTest, ANodeRelayWithoutAUsableInviteSaysSoAtEitherStep) {
+  const std::string invite = R"({"error":"no invite","code":"invite_required"})";
+  transport_->answers.push_back(RelayAnswer{.status = 403, .body = invite});
+  const auto started = client_.StartRegistration("pk", "Ann", "kem", "QmMe", {});
+  ASSERT_FALSE(started);
+  EXPECT_TRUE(IsInviteRequired(started.error()));
+  EXPECT_EQ(RelayRegistrationFailureCode(started.error()), kRegistrationInvite);
+  EXPECT_TRUE(IsPermanentRelayRefusal(started.error()));
+
+  transport_->answers.push_back(RelayAnswer{.status = 403, .body = invite});
+  const auto finished = client_.FinishRegistration("c1", "pk", "Ann", Signed(), "kem", "binding");
+  ASSERT_FALSE(finished);
+  EXPECT_TRUE(IsInviteRequired(finished.error()));
+  EXPECT_EQ(RelayRegistrationFailureCode(finished.error()), kRegistrationInvite);
+
+  transport_->answers.push_back(RelayAnswer{.status = 400, .body = invite});
+  const auto other = client_.FinishRegistration("c1", "pk", "Ann", Signed(), "kem", "binding");
+  ASSERT_FALSE(other);
+  EXPECT_FALSE(IsInviteRequired(other.error())) << "the code goes with its status";
+}
+
 // A PeerId's written form (`Qm` and 44 base58 characters) made of one letter.
 std::string Peer(const char letter) {
   return "Qm" + std::string(44, letter);
