@@ -47,6 +47,9 @@ inline constexpr std::string_view kOfferSet = "offer-set";
 inline constexpr std::string_view kEndSet = "end-set";
 /** Paying a relay (pp-specs PAYMENT.md § The quote call): the account's signed quote or status, Amp only. */
 inline constexpr std::string_view kPayQuote = "pay-quote";
+/** A node relay's owner reads its relay (pp-specs OWNER_STATUS.md): signed, Amp only, the owner only. */
+inline constexpr std::string_view kOwnerStatus = "owner-status";
+inline constexpr std::string_view kOwnerMembers = "owner-members";
 } // namespace relay_op
 
 /**

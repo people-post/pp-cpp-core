@@ -64,6 +64,12 @@ inline constexpr char kRelayClaimDomain[] = "pp-browser:relay-claim";
  * key, `u64 periods` (0: the status), `timestamp`. Its vectors are node_relay_vectors.json's.
  */
 inline constexpr char kRelayPayQuoteDomain[] = "pp-browser:relay-pay-quote";
+/**
+ * A node relay's owner reads its relay (pp-specs OWNER_STATUS.md): `owner-status` (account_id, the owner; timestamp)
+ * and `owner-members` (account_id, the owner; LenUtf8 after; timestamp). Their vectors are node_relay_vectors.json's.
+ */
+inline constexpr char kRelayOwnerStatusDomain[] = "pp-browser:relay-owner-status";
+inline constexpr char kRelayOwnerMembersDomain[] = "pp-browser:relay-owner-members";
 
 /**
  * The store (pp-specs contracts/relay/STORE.md § The calls), at a node relay with the store: `store-hold` (account_id,
