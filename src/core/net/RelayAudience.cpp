@@ -137,6 +137,17 @@ bool IsInviteRequired(const Error& error) {
   return IsAuth(error, Err::Auth::InviteRequired);
 }
 
+std::optional<Error> RelayOwnerOnlyRefusal(const long status, const std::string& body) {
+  if (status == 403 && RelayRefusalCode(body) == kOwnerOnlyCode) {
+    return AppError::Auth(Err::Auth::OwnerOnly, "Relay refused the call: it is its owner's (owner_only)");
+  }
+  return std::nullopt;
+}
+
+bool IsOwnerOnly(const Error& error) {
+  return IsAuth(error, Err::Auth::OwnerOnly);
+}
+
 bool IsPermanentRelayRefusal(const Error& error) {
   return IsClientUpgradeRequired(error) || IsRelayUpgradeRequired(error) || IsAuth(error, Err::Auth::WrongAudience) ||
          IsInviteRequired(error);

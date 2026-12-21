@@ -332,6 +332,9 @@ Roe<RelayOfferSetResult> RelayPaymentClient::OfferSet(const RelayOffer& offer) {
         .outcome = RelayOfferSetOutcome::kPaymentUnavailable,
         .payment_reason = RelayPaymentUnavailableReasonOf(body.getString("reason").value_or(""))};
   }
+  if (auto owner_only = RelayOwnerOnlyRefusal(answer->status, answer->body)) {
+    return *owner_only;
+  }
   if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
     return *typed;
   }
@@ -359,6 +362,9 @@ Roe<RelayEndSetOutcome> RelayPaymentClient::SetEnd(const RelayEndNotice& notice)
   }
   if (RelayRefusalCode(answer->body) == kInvalidRequestCode) {
     return RelayEndSetOutcome::kRefused;
+  }
+  if (auto owner_only = RelayOwnerOnlyRefusal(answer->status, answer->body)) {
+    return *owner_only;
   }
   if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
     return *typed;
