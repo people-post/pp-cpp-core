@@ -43,6 +43,22 @@ namespace pp::core {
 inline constexpr uint8_t kRelayInviteVersion = 1;
 inline constexpr char kRelayInviteDomain[] = "pp-browser:relay-invite";
 inline constexpr char kRelayInviteVersionKey[] = "invite_version";
+/**
+ * What a node relay says of this account's membership beside its own fields (`"membership"` on the answers to the
+ * account's `poll_inbox` and `pay-quote`; NODE_RELAY_RECORDS.md § Membership). Not the store's `standing`.
+ */
+inline constexpr char kRelayMembershipKey[] = "membership";
+enum class RelayMembership : uint8_t {
+  /** The answer says nothing (a member, or a relay from before the key), or a value this app does not know. */
+  kUnstated,
+  /** `"revoked"`: the owner revoked the account, or a new owner took the relay. Stop using it at once. */
+  kRevoked,
+};
+/** The membership `answer` (an answer's JSON body) states. */
+RelayMembership RelayMembershipOf(const Object& answer);
+/** `answer` with the membership set (kUnstated: the key removed). The relay's side and tests. */
+void SetRelayMembership(Object& answer, RelayMembership membership);
+
 /** An invite lasts at most 90 days; the owner's app renews it with 30 days left (the relay-grant sweep). */
 inline constexpr int64_t kMaxRelayInviteLifetimeMs = 90LL * 24 * 60 * 60 * 1000;
 inline constexpr int64_t kRelayInviteRenewBeforeMs = 30LL * 24 * 60 * 60 * 1000;

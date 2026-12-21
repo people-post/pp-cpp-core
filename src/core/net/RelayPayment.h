@@ -186,6 +186,11 @@ struct RelayPayQuoteResult {
   RelayPayQuote quote;
   /** kPaymentUnavailable: why, when the relay said (`body.reason`). */
   RelayPaymentUnavailableReason payment_reason = RelayPaymentUnavailableReason::kNone;
+  /**
+   * kRevoked: the relay's owner revoked this account (`"membership": "revoked"` on the answer, any outcome). The app
+   * stops using the relay at once, as for `receipt_revoked`.
+   */
+  RelayMembership membership = RelayMembership::kUnstated;
 };
 
 /** `offer-set`'s outcome with what its refusal's body says. */

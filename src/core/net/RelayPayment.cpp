@@ -395,6 +395,10 @@ Roe<RelayPayQuoteResult> RelayPaymentClient::Quote(const std::string& public_key
   if (!answer) {
     return answer.error();
   }
+  // The owner revoked this account: every answer to it says so beside its own fields (NODE_RELAY_RECORDS.md
+  // § Membership).
+  const Object answered = TryParseObject(answer->body).value_or(Object{});
+  const RelayMembership membership = RelayMembershipOf(answered);
   if (IsOk(*answer)) {
     const auto root = TryParseObject(answer->body);
     if (!root) {
@@ -404,20 +408,21 @@ Roe<RelayPayQuoteResult> RelayPaymentClient::Quote(const std::string& public_key
     if (!quote) {
       return quote.error();
     }
-    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kAnswered, .quote = std::move(quote.value())};
+    return RelayPayQuoteResult{
+        .outcome = RelayPayQuoteOutcome::kAnswered, .quote = std::move(quote.value()), .membership = membership};
   }
   const std::string code = RelayRefusalCode(answer->body);
   if (code == kInviteRequiredCode) {
-    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kInviteRequired};
+    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kInviteRequired, .membership = membership};
   }
   if (code == kPaymentUnavailableCode) {
-    const Object refusal = TryParseObject(answer->body).value_or(Object{});
     return RelayPayQuoteResult{
         .outcome = RelayPayQuoteOutcome::kPaymentUnavailable,
-        .payment_reason = RelayPaymentUnavailableReasonOf(refusal.getString("reason").value_or(""))};
+        .payment_reason = RelayPaymentUnavailableReasonOf(answered.getString("reason").value_or("")),
+        .membership = membership};
   }
   if (code == kBusyCode) {
-    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kBusy};
+    return RelayPayQuoteResult{.outcome = RelayPayQuoteOutcome::kBusy, .membership = membership};
   }
   if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
     return *typed;

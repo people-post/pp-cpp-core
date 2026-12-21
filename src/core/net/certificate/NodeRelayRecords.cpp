@@ -661,4 +661,17 @@ RelayEndSet ReceiveRelayEndSet(const Object& json, const RelayId& relay_id, cons
   return RelayEndSet{.verdict = RelayEndSetVerdict::kTaken, .notice = std::move(notice)};
 }
 
+RelayMembership RelayMembershipOf(const Object& answer) {
+  return answer.getString(kRelayMembershipKey).value_or("") == "revoked" ? RelayMembership::kRevoked
+                                                                         : RelayMembership::kUnstated;
+}
+
+void SetRelayMembership(Object& answer, const RelayMembership membership) {
+  if (membership == RelayMembership::kRevoked) {
+    answer.set(kRelayMembershipKey, "revoked");
+  } else {
+    answer.erase(kRelayMembershipKey);
+  }
+}
+
 } // namespace pp::core
