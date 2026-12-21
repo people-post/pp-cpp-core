@@ -12,6 +12,8 @@
 #include "core/error/AppError.h"
 #include "core/net/OrgBackendClientsImpl.h"
 #include "core/net/RegistrationSignPayload.h"
+#include "core/base/Iso8601.h"
+#include "core/net/certificate/ProviderReceipt.h"
 
 #include <filesystem>
 #include <optional>
@@ -69,6 +71,40 @@ TEST(RegistrationClientTest, ApplyRegistrationResultPersistsFields) {
   EXPECT_TRUE(identity.backend_llm_guest_api_key.empty());
   EXPECT_EQ(identity.registration_expires_at, "2099-12-31T23:59:59.000Z");
   EXPECT_EQ(identity.registered_card_issued_at, 1234);
+}
+
+// The preferred relay's renewal that leaves the end where it was (its paid time caps it) pauses the end as a reason to
+// renew for six hours (NODE_RELAY_RECORDS.md § Membership); a newer card or another relay still renews, and an end
+// that moves lifts the pause.
+TEST(RegistrationClientTest, AnUnmovedEndPausesTheRenewalForSixHours) {
+  const int64_t now = pp::util::NowUnixMs();
+  const auto iso = [](const int64_t ms) { return pp::core::FormatIso8601UnixMs(ms); };
+  LocalIdentity identity;
+  identity.registered = true;
+  identity.registered_backend_url = "https://relay.example";
+  identity.registration_expires_at = iso(now + 3 * 24 * 60 * 60 * 1000LL); // within the 14-day window
+  ASSERT_TRUE(ShouldRenewRegistration(identity, now, "https://relay.example"));
+
+  ApplyRegistrationResult(identity, RegistrationResult{.success = true,
+                                                       .expires_at = identity.registration_expires_at,
+                                                       .registered_backend_url = "https://relay.example"});
+  EXPECT_GE(identity.registration_unmoved_retry_at, now + kUnmovedEndRetryMs);
+  EXPECT_FALSE(ShouldRenewRegistration(identity, now, "https://relay.example")) << "paused";
+  EXPECT_FALSE(ShouldRenewRegistration(identity, identity.registration_unmoved_retry_at - 1, "https://relay.example"));
+  EXPECT_TRUE(ShouldRenewRegistration(identity, identity.registration_unmoved_retry_at, "https://relay.example"))
+      << "asked again after the pause";
+  EXPECT_TRUE(ShouldRenewRegistration(identity, now, "https://other.example")) << "another relay renews at once";
+
+  const std::string moved = iso(now + 60 * 24 * 60 * 60 * 1000LL);
+  ApplyRegistrationResult(
+      identity,
+      RegistrationResult{.success = true, .expires_at = moved, .registered_backend_url = "https://relay.example"});
+  EXPECT_EQ(identity.registration_unmoved_retry_at, 0) << "the end moved";
+
+  LocalIdentity fresh;
+  fresh.registration_expires_at = moved;
+  ApplyRegistrationResult(fresh, RegistrationResult{.success = true, .expires_at = moved});
+  EXPECT_EQ(fresh.registration_unmoved_retry_at, 0) << "a first registration is no renewal";
 }
 
 TEST(RegistrationClientTest, TheFloorIsOursNotTheRelays) {

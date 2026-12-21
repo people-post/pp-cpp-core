@@ -1,8 +1,10 @@
 #include "core/net/RegistrationClient.h"
 
 #include "core/people/CardKeys.h"
+#include "core/base/Iso8601.h"
 #include "core/error/AppError.h"
 #include "core/net/RegistrationSignPayload.h"
+#include "core/net/certificate/ProviderReceipt.h"
 #include "core/net/certificate/RelayOrigins.h"
 #include "common/Logger.h"
 #include "common/Utilities.h"
@@ -68,6 +70,14 @@ bool ShouldPublishAccountCard(const LocalIdentity& identity, const RegistrationP
 }
 
 void ApplyRegistrationResult(LocalIdentity& identity, const RegistrationResult& result) {
+  // A renewal at the same relay that left the end where it was (its paid time caps it) pauses the end as a reason to
+  // renew for kUnmovedEndRetryMs; any other answer lifts the pause.
+  const bool same_relay =
+      result.registered_backend_url.empty() || result.registered_backend_url == identity.registered_backend_url;
+  const auto before = ParseIso8601UnixMs(identity.registration_expires_at);
+  const auto after = ParseIso8601UnixMs(result.expires_at);
+  const bool unmoved = identity.registered && result.success && same_relay && before && after && *after <= *before;
+  identity.registration_unmoved_retry_at = unmoved ? util::NowUnixMs() + kUnmovedEndRetryMs : 0;
   identity.registered = result.success;
   if (!result.llm_token.empty()) {
     identity.backend_llm_api_key = result.llm_token;

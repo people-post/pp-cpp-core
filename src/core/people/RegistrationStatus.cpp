@@ -72,8 +72,10 @@ RegistrationStatus ClassifyRegistration(const LocalIdentity& identity, int64_t n
 
 bool ShouldRenewRegistration(const LocalIdentity& identity, int64_t now_ms, const std::string& backend_url) {
   const RegistrationStatus status = ClassifyRegistration(identity, now_ms, backend_url);
-  return status == RegistrationStatus::ExpiringSoon || status == RegistrationStatus::Expired ||
-         status == RegistrationStatus::WrongBackend;
+  if (status == RegistrationStatus::ExpiringSoon) {
+    return ResolveNowMs(now_ms) >= identity.registration_unmoved_retry_at;
+  }
+  return status == RegistrationStatus::Expired || status == RegistrationStatus::WrongBackend;
 }
 
 bool BackendLlmTokenRenewDue(const LocalIdentity& identity, const int64_t now_ms) {

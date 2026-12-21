@@ -96,6 +96,12 @@ struct LocalIdentity {
    */
   int64_t registered_card_issued_at = 0;
   /**
+   * The preferred relay's last renewal left the end where it was (its paid time caps it): the end is not a reason to
+   * renew again before this (Unix ms; 0: none), only a newer card, another relay or the end passing (pp-specs
+   * NODE_RELAY_RECORDS.md § Membership: no sooner than six hours). An app that does not know the key reads none.
+   */
+  int64_t registration_unmoved_retry_at = 0;
+  /**
    * The relay's directory entry carries this account's KEM key binding (core/crypto/KemKeyBinding.h):
    * peers take the KEM key only with it. A registration from before bindings re-registers once.
    */
