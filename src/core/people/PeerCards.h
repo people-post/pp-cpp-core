@@ -116,12 +116,21 @@ public:
    * device it linked since): what was sent to its devices before, its grant among them, never reached that one.
    */
   void SetOnDevicesAdded(std::function<void(const std::string& account_id)> callback);
+  /**
+   * Called (outside the lock, after SetOnDevicesAdded's) with the account and the devices (PeerIds, as the card listed
+   * them) when its newest card no longer lists devices the one kept before did (a device taken out since): what is
+   * shared with the account's devices, a live call's key among it, is still known to them. Our own account too: its
+   * cards are kept here as everyone's. Never for a card older than the kept one or one that does not verify.
+   */
+  void SetOnDevicesRemoved(
+      std::function<void(const std::string& account_id, const std::vector<std::string>& removed_device_ids)> callback);
 
 private:
   IPeerCardStore& store_;
   mutable std::mutex mutex_;
   std::function<void()> on_newer_card_;
   std::function<void(const std::string&)> on_devices_added_;
+  std::function<void(const std::string&, const std::vector<std::string>&)> on_devices_removed_;
 };
 
 } // namespace pp::core
