@@ -1,6 +1,7 @@
 #include "core/crypto/GraceUnlock.h"
 
 #include "core/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/tests/RecordingDekConsumer.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -534,6 +535,27 @@ TEST_F(ProfileSecretsEngineGraceTest, ProfileSecretsEngineForgetsGraceWhenPinCha
   EXPECT_EQ(got->status, GraceUnlock::Status::Missing);
   EXPECT_TRUE(store_.items.empty());
   EXPECT_FALSE(std::filesystem::exists(probe.FilePath()));
+}
+
+// Path 2 of 5: a grace unlock whose fan-out fails locks again; the next grace unlock still reaches every consumer.
+TEST_F(ProfileSecretsEngineGraceTest, AFailedGraceUnlockKeepsTheConsumersForTheNextOne) {
+  Attach();
+  ASSERT_TRUE(static_cast<bool>(engine_.RememberGrace(15)));
+  engine_.Lock();
+  RegisteredDekConsumer consumer_reg(engine_);
+  RecordingDekConsumer& consumer = consumer_reg.consumer;
+  consumer.refuse_sets = 1;
+
+  now_ = 1500;
+  EXPECT_FALSE(static_cast<bool>(engine_.TryGraceUnlock()));
+  EXPECT_FALSE(engine_.IsUnlocked());
+
+  auto got = engine_.TryGraceUnlock();
+  ASSERT_TRUE(static_cast<bool>(got));
+  EXPECT_EQ(got->status, GraceUnlock::Status::Found);
+  EXPECT_TRUE(engine_.IsUnlocked());
+  EXPECT_EQ(consumer.sets, 2);
+  EXPECT_TRUE(consumer.HasDek());
 }
 
 } // namespace
