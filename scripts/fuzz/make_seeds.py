@@ -71,6 +71,12 @@ def node_relay_records(vectors):
             offer = case.get("offer")
             if isinstance(offer, dict):
                 yield f"offer-{group}-{name_of(case['name'])}", dump({"kind": "offer", **side, "record": offer})
+    ends = data["end_notices"]
+    for case in ends["end_set"]:
+        frame = {"kind": "end", **side, "grace_s": ends["grace_s"], "record": case["notice"]}
+        if isinstance(case.get("held"), dict):
+            frame["held"] = case["held"]
+        yield f"end-{name_of(case['name'])}", dump(frame)
 
 
 def provider_receipt(vectors):
@@ -151,9 +157,22 @@ def relay_link(vectors):
                 yield f"{group}-{name_of(case['name'])}", case["text"].encode()
 
 
+def blob_id(vectors):
+    store = json.loads((vectors / "node_relay_vectors.json").read_text())["store"]
+    for case in store["blob_ids"]:
+        yield f"id-{name_of(case['name'])}", case["id"].encode()
+        yield f"raw-{name_of(case['name'])}", bytes.fromhex(case["id_hex"])
+    proofs = store["proofs"]
+    for case in proofs["cases"]:
+        yield f"proof-{case['index']}", "\n".join([proofs["id"], *case["path"]]).encode()
+    for case in store["refused_proofs"]:
+        yield f"refused-{name_of(case['name'])}", "\n".join(case["path"]).encode()
+
+
 TARGETS = {
     "src/core/crypto/tests/fuzz/typed_blob": typed_blob,
     "src/core/crypto/tests/fuzz/kem_binding": kem_binding,
+    "src/core/crypto/blob/tests/fuzz/blob_id": blob_id,
     "src/core/net/certificate/tests/fuzz/relay_certificate": relay_certificate,
     "src/core/net/certificate/tests/fuzz/node_relay_records": node_relay_records,
     "src/core/net/certificate/tests/fuzz/provider_receipt": provider_receipt,
