@@ -51,8 +51,18 @@ public:
   Roe<ByteVector> Dek() const;
   /** Raw `vault.bin` bytes (header checked). */
   Roe<ByteVector> ReadVaultFile() const;
+  /** Raw `vault.bin` bytes at `vault_path` (header checked): a read with no vault object, e.g. outside its owner's lock. */
+  static Roe<ByteVector> ReadVaultFile(const std::string& vault_path);
+  /**
+   * `dek` wrapped under `pin` with a fresh salt, as whole `vault.bin` bytes bound to `profile_id`. The PIN derivation
+   * (the slow part) runs here; nothing is written and no vault changes. WriteSealed stores the result.
+   */
+  static Roe<ByteVector> SealDek(const ByteVector& dek, std::string_view profile_id, std::string_view pin);
+  /** Writes bytes from SealDek (header checked) atomically over `vault.bin`. The in-memory DEK is not touched. */
+  Roe<void> WriteSealed(const ByteVector& vault_bytes) const;
 
 private:
+  static Roe<ByteVector> BuildVaultBytes(const PinKdfParams& params, const ByteVector& wrapped_dek);
   Roe<void> WriteVaultFile(const PinKdfParams& params, const ByteVector& wrapped_dek) const;
   Roe<void> WrapAndStore(std::string_view pin, ByteVector dek);
   Roe<ByteVector> WrapDek(const ByteVector& kek, const ByteVector& dek) const;
