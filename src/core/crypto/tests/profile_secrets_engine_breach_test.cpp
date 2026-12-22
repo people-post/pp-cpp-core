@@ -69,7 +69,8 @@ protected:
   ProfileSecretsEngine engine_;
 };
 
-template <typename T> Error ErrorOf(const Roe<T>& result) {
+template <typename T>
+Error ErrorOf(const Roe<T>& result) {
   return result ? Error("answered") : result.error();
 }
 
