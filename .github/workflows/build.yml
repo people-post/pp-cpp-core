@@ -284,6 +284,15 @@ jobs:
             exit 1
           fi
 
+      # HTTP with TLS (PP_CORE_HTTP_TLS on pp-cpp-crypto's BoringSSL): an HTTPS round trip on a certificate handed
+      # over as PEM in memory, as a host serving with its operator's certificate builds it.
+      - name: HTTP with TLS
+        shell: bash
+        run: |
+          cmake -S cmake/consumers/http-tls -B build-http-tls -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON
+          cmake --build build-http-tls --config Release -j "$(cmake -P cmake/HostCores.cmake)"
+          ctest --test-dir build-http-tls -C Release --output-on-failure --no-tests=error
+
       - name: ccache stats (post-build)
         if: always()
         shell: bash

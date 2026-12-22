@@ -1,4 +1,5 @@
 #include "httplib.h"
+#include "internal.h"
 namespace httplib {
 // httplib::any — type-erased value container (C++11 compatible)
 // On C++17+ builds, thin wrappers around std::any are provided.
@@ -1463,27 +1464,6 @@ bool keep_alive(const std::atomic<socket_t> &svr_sock, socket_t sock,
   }
 
   return false;
-}
-
-template <typename T>
-bool
-process_server_socket_core(const std::atomic<socket_t> &svr_sock, socket_t sock,
-                           size_t keep_alive_max_count,
-                           time_t keep_alive_timeout_sec,
-                           time_t keep_alive_check_interval_usec, T callback) {
-  assert(keep_alive_max_count > 0);
-  auto ret = false;
-  auto count = keep_alive_max_count;
-  while (count > 0 &&
-         keep_alive(svr_sock, sock, keep_alive_timeout_sec,
-                    keep_alive_check_interval_usec)) {
-    auto close_connection = count == 1;
-    auto connection_closed = false;
-    ret = callback(close_connection, connection_closed);
-    if (!ret || connection_closed) { break; }
-    count--;
-  }
-  return ret;
 }
 
 template <typename T>

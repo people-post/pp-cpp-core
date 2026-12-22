@@ -1,4 +1,5 @@
 #include "httplib.h"
+#include "internal.h"
 namespace httplib {
 
 namespace ws {
