@@ -1,8 +1,9 @@
 // Fuzz target (pp-specs cpp-source-layout CS027; docs/FUZZ.md): the node relay records a relay receives in HTTP bodies
 // from anyone (ReceiveRelayInvite, ReceiveRelayOfferSet, ReceiveRelayEndSet, and the readers below them). The input is
 // one JSON object: `kind` ("invite", "offer" or "end"), the relay's side (`relay_id`, `owner`, `owner_key_b64`,
-// `invitee`, `now_ms`; for an end notice `grace_s` and the notice it holds, `held`) and the record (`record`), so a seed made from pp-specs' node_relay vectors passes the
-// signature. A record that reads writes back to JSON that reads the same.
+// `invitee`, `now_ms`; for an end notice `grace_s` and the notice it holds, `held`) and the record (`record`), so a
+// seed made from pp-specs' node_relay vectors passes the signature. A record that reads writes back to JSON that reads
+// the same.
 
 #include "core/net/certificate/NodeRelayRecords.h"
 
