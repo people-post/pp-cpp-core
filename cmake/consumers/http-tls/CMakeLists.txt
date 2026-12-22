@@ -1,7 +1,7 @@
 # A consumer of HTTP with TLS (cmake/PpCoreHttp.cmake, PP_CORE_HTTP_TLS ON): pp_core_http on pp-cpp-crypto's BoringSSL
 # at this repository's pins, as a host that serves HTTPS with its operator's certificate builds it. CI (build.yml, the
 # build job's "HTTP with TLS" step) builds it and runs its test: an HTTPS round trip on a certificate made in memory,
-# checked by pp::http's own client.
+# checked by pp::http's own client, and the server limits (ServerConfig) over TLS: 431, 413 and 408.
 #
 #   cmake -S cmake/consumers/http-tls -B build-http-tls -G Ninja && cmake --build build-http-tls \
 #     && ctest --test-dir build-http-tls

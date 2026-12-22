@@ -571,7 +571,9 @@ void SSLSocketStream::set_read_timeout(time_t sec, time_t usec) {
 SSLServer::SSLServer(const char *cert_path, const char *private_key_path,
                             const char *client_ca_cert_file_path,
                             const char *client_ca_cert_dir_path,
-                            const char *private_key_password) {
+                            const char *private_key_password,
+                            const ServerConfig &config)
+    : Server(config) {
   using namespace tls;
 
   ctx_ = create_server_context();
@@ -600,7 +602,8 @@ SSLServer::SSLServer(const char *cert_path, const char *private_key_path,
   }
 }
 
-SSLServer::SSLServer(const PemMemory &pem) {
+SSLServer::SSLServer(const PemMemory &pem, const ServerConfig &config)
+    : Server(config) {
   using namespace tls;
   ctx_ = create_server_context();
   if (ctx_) {
@@ -621,7 +624,9 @@ SSLServer::SSLServer(const PemMemory &pem) {
   }
 }
 
-SSLServer::SSLServer(const tls::ContextSetupCallback &setup_callback) {
+SSLServer::SSLServer(const tls::ContextSetupCallback &setup_callback,
+                     const ServerConfig &config)
+    : Server(config) {
   using namespace tls;
   ctx_ = create_server_context();
   if (ctx_) {
