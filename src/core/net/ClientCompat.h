@@ -18,7 +18,7 @@ struct SemverCore {
   bool ok = false;
 };
 
-/** Parse MAJOR.MINOR.PATCH; ignore optional leading `v` and any `-` / `+` suffix. */
+/** Parse MAJOR.MINOR.PATCH; ignore optional leading `v` and any `-` / `+` suffix. A part past `int` does not parse. */
 SemverCore ParseSemverCore(std::string_view version);
 
 /** -1 if a < b, 0 if equal, 1 if a > b. Invalid versions compare as less than valid. */

@@ -31,6 +31,18 @@ TEST(ClientCompatSemver, ParsesCoreAndStripsPrerelease) {
   EXPECT_GT(CompareSemverCore("2.0.0", "1.9.9"), 0);
 }
 
+// A version from outside (the backend's document, a relay's answer) with a part past int is no version: it does not
+// overflow (the fuzz target found it).
+TEST(ClientCompatSemver, APartPastIntDoesNotParse) {
+  const SemverCore top = ParseSemverCore("2147483647.0.0");
+  ASSERT_TRUE(top.ok);
+  EXPECT_EQ(top.major, 2147483647);
+  EXPECT_FALSE(ParseSemverCore("2147483648.0.0").ok);
+  EXPECT_FALSE(ParseSemverCore("1.22222222222.0").ok);
+  EXPECT_FALSE(ParseSemverCore("1.2.99999999999999999999").ok);
+  EXPECT_GT(CompareSemverCore("1.0.0", "1.99999999999.0"), 0); // the invalid one compares as less
+}
+
 TEST(ClientCompatParse, HappyPathIgnoresUnknownKeys) {
   const char* json = R"({
     "schema_version": 1,

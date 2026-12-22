@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include "core/types/CommonNames.h"
 
@@ -42,6 +43,9 @@ SemverCore ParseSemverCoreImpl(std::string_view version) {
     const char c = version[i];
     if (c >= '0' && c <= '9') {
       in_number = true;
+      if (value > (std::numeric_limits<int>::max() - (c - '0')) / 10) {
+        return {}; // a part past int: not a version this reads
+      }
       value = value * 10 + (c - '0');
       continue;
     }
