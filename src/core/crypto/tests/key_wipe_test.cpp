@@ -2,7 +2,9 @@
 // undefined, so this binary's operator delete looks at each block just before it goes: while a test watches, a block
 // that still holds the test's key pattern is counted. The first test shows the check sees an unwiped key.
 //
-// Linux only (malloc_usable_size), and not under a sanitizer, which brings its own allocator.
+// Linux only (malloc_usable_size), and not under a sanitizer, which brings its own allocator; elsewhere it skips. In CI
+// the Linux leg of the `build` job (.github/workflows/build.yml) is the one that runs it: keep that leg free of
+// sanitizers, or this test stops checking without failing.
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/DataKeyVault.h"
 #include "core/crypto/ProfileSecretsEngine.h"
