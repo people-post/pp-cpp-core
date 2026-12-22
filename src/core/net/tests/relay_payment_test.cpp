@@ -215,11 +215,24 @@ TEST(RelayPaymentTest, OffersThatDoNotCheckOutReadAsNone) {
   RelayOffer second = offer;  // a second offer for friends
   second.issued_at += 1;
   second = SignRelayOffer(second, World().provider.Signer()).value();
-  const Object json = RelayOffersToJson({forged, offer, second});
-  const auto read =
-      ReadRelayOffers(json, World().relay_id, World().provider.account_id, World().provider.typed_key_b64).value();
+  const auto read_offers = [](const Object& answer) {
+    return ReadRelayOffers(answer, World().relay_id, World().provider.account_id, World().provider.typed_key_b64)
+        .value();
+  };
+  EXPECT_TRUE(read_offers(RelayOffersToJson({forged})).empty()) << "a forged offer reads as none";
+  // The first entry for a `who` is the one checked; later ones for it are ignored unchecked (one per `who`).
+  const Object json = RelayOffersToJson({offer, second});
+  const auto read = read_offers(json);
   ASSERT_EQ(read.size(), 1U);
   EXPECT_EQ(read.front(), offer);
+  EXPECT_TRUE(read_offers(RelayOffersToJson({forged, offer})).empty())
+      << "a list past one per who: its first entry for friends does not check, so friends has none";
+  Object made_up = RelayOfferToJson(offer);
+  made_up.set("who", "strangers");
+  Object with_made_up = RelayOffersToJson({offer});
+  with_made_up.set("offers",
+                   Object::array({pp::common::ObjectValue(made_up), pp::common::ObjectValue(RelayOfferToJson(offer))}));
+  EXPECT_EQ(read_offers(with_made_up), std::vector<RelayOffer>{offer}) << "an unknown who is dropped, not counted";
   EXPECT_TRUE(
       ReadRelayOffers(json, World().relay_id, World().other.account_id, World().provider.typed_key_b64)->empty())
       << "not the owner's";

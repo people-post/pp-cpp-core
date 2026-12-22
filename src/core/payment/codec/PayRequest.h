@@ -24,6 +24,12 @@ namespace pp::core {
 inline constexpr std::string_view kPayRequestPrefix = "pp-pay-v1:";
 /** A network id is 1 to 256 bytes with no control character, as a provider id. */
 inline constexpr size_t kMaxPayNetworkIdBytes = 256;
+/**
+ * The request's JSON is at most 1536 bytes before base64url, the bound of a relay link and a card (PAYMENT.md § The
+ * payment request, "Its length"): at most 2048 characters after the prefix.
+ */
+inline constexpr size_t kMaxPayRequestJsonBytes = 1536;
+inline constexpr size_t kMaxPayRequestTextChars = 2048;
 
 struct PayRequest {
   /** The ledger's `networkId`. */
@@ -42,7 +48,12 @@ struct PayRequest {
 
 /** `{network, pay_to, amount, reference, expires_at}`, the numbers but `expires_at` as decimal strings. */
 pp::common::Object PayRequestToJson(const PayRequest& request);
-/** `pp-pay-v1:` and the unpadded base64url of the compact JSON. */
+/**
+ * `pp-pay-v1:` and the unpadded base64url of the compact JSON. Empty means no request can be written: the JSON is over
+ * kMaxPayRequestJsonBytes, and a writer never writes a longer one (PAYMENT.md § The payment request). A caller shows a
+ * person no request (no QR code, no link) for an empty text. A request a reader takes, or PayRequestForQuote makes,
+ * always fits.
+ */
 std::string PayRequestText(const PayRequest& request);
 
 enum class PayRequestVerdict : uint8_t {
@@ -64,8 +75,9 @@ struct PayRequestRead {
 };
 
 /**
- * A wallet reads a request: ASCII spaces and line ends around the text are dropped (a paste), then the prefix, the
- * canonical unpadded base64url, a JSON object, and its five fields (`network` 1 to 256 bytes with no control
+ * A wallet reads a request: ASCII spaces and line ends around the text are dropped (a paste), then the prefix, at most
+ * kMaxPayRequestTextChars after it (a longer one is refused before it is decoded, PAYMENT.md § The payment request),
+ * the canonical unpadded base64url, a JSON object, and its five fields (`network` 1 to 256 bytes with no control
  * character; `pay_to` and `amount` canonical decimal u64 strings, `amount` above 0; `reference` a reference as a relay
  * writes it; `expires_at` a JSON integer above 0). Then the network: one not in `held_networks` (the networkIds of the
  * wallet's pinned network cards) is kNetworkNotHeld, as the string alone does not prove a network.

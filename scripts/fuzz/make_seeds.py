@@ -169,10 +169,54 @@ def blob_id(vectors):
         yield f"refused-{name_of(case['name'])}", "\n".join(case["path"]).encode()
 
 
+def relay_answers(vectors):
+    data = json.loads((vectors / "node_relay_vectors.json").read_text())
+    side = {
+        "relay_id": data["relay_id"],
+        "owner": data["relay_owner"],
+        "owner_key_b64": data["keys"]["provider"]["typed_public_key_b64"],
+    }
+    offers = [case["offer"] for case in data["offers"]["records"] if isinstance(case.get("offer"), dict)]
+    yield "offers", dump({**side, "answer": {"schema_version": 1, "offers": offers[:2]}})
+    yield "offers-repeated_who", dump({**side, "answer": {"schema_version": 1, "offers": offers}})
+    ends = data["end_notices"]["end_set"]
+    yield "offers-with_end_and_limits", dump({**side, "answer": {
+        "schema_version": 1, "offers": offers[:1], "payment_networks": ["pp-testnet"],
+        "limits": {"retention_days": 7, "max_records": 1000, "max_bytes": 16777216, "grace_s": 2592000},
+        "end": ends[0]["notice"]}})
+    for case in data["quotes"]:
+        if isinstance(case.get("quote"), dict):
+            yield f"quote-{name_of(case['name'])}", dump({**side, "answer": case["quote"]})
+
+
+def account_locker_record(vectors):
+    data = json.loads((vectors / "account_locker_vectors.json").read_text())
+    for case in data["fixtures"]:
+        if isinstance(case.get("record"), dict):
+            yield f"account_locker-{name_of(case['name'])}", dump(case["record"])
+
+
+def card_ext(vectors):
+    data = json.loads((vectors / "node_relay_vectors.json").read_text())
+    for case in data["device_features"]["cards"]:
+        yield f"device_features-{name_of(case['name'])}", bytes([case["device_count"]]) + bytes.fromhex(case["ext_hex"])
+
+
+def link_reply(vectors):
+    data = json.loads((vectors / "link_handshake_vectors.json").read_text())
+    for case in data["replies"]:
+        if isinstance(case.get("reply_b64"), str):
+            yield f"link_handshake-{name_of(case['name'])}", base64.b64decode(case["reply_b64"])
+
+
 TARGETS = {
     "src/core/crypto/tests/fuzz/typed_blob": typed_blob,
     "src/core/crypto/tests/fuzz/kem_binding": kem_binding,
     "src/core/crypto/blob/tests/fuzz/blob_id": blob_id,
+    "src/core/crypto/tests/fuzz/link_reply": link_reply,
+    "src/core/net/tests/fuzz/relay_answers": relay_answers,
+    "src/core/people/tests/fuzz/account_locker_record": account_locker_record,
+    "src/core/people/tests/fuzz/card_ext": card_ext,
     "src/core/net/certificate/tests/fuzz/relay_certificate": relay_certificate,
     "src/core/net/certificate/tests/fuzz/node_relay_records": node_relay_records,
     "src/core/net/certificate/tests/fuzz/provider_receipt": provider_receipt,
