@@ -29,8 +29,8 @@ std::vector<uint8_t> PngHead(const uint32_t width, const uint32_t height) {
 class ImageMetadataPathTest : public ::testing::Test {
 protected:
   void SetUp() override {
-    dir_ = std::filesystem::temp_directory_path() /
-           ("pp_image_path_" + std::to_string(reinterpret_cast<uintptr_t>(this)));
+    dir_ =
+        std::filesystem::temp_directory_path() / ("pp_image_path_" + std::to_string(reinterpret_cast<uintptr_t>(this)));
     std::filesystem::remove_all(dir_);
     std::filesystem::create_directories(dir_);
     // "照片 我的🎵.png": a CJK name with an emoji, as a picker or a drop hands it over (UTF-8).
