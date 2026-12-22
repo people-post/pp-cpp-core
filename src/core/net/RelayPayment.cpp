@@ -197,9 +197,9 @@ Roe<std::vector<RelayOffer>> ReadRelayOffers(const Object& json, const RelayId& 
   if (items == nullptr) {
     return Error("offers: no offers list");
   }
-  // The first entry for each known `who` is checked; an entry whose `who` is not a known name, and a later one for a
-  // `who` already seen, are dropped unchecked. A list that keeps the contract's one per `who` reads the same, and no
-  // list costs more than one signature check per known `who`.
+  // NODE_RELAY_RECORDS.md § Giving a relay its offer, the answers: the first entry for each known `who` is checked; an
+  // entry whose `who` is not a known name, and a later one for a `who` already seen, are dropped unchecked. A list that
+  // keeps the contract's one per `who` reads the same, and no list costs more than one signature check per known `who`.
   std::vector<RelayOffer> offers;
   std::vector<RelayOfferWho> seen_who;
   for (const pp::common::Value& item : items->elements) {

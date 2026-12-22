@@ -172,6 +172,45 @@ TEST(PayRequestTest, RefusesMalformedRequests) {
                   .accepted());
 }
 
+// PAYMENT.md § The payment request, its length: the JSON is at most 1536 bytes, so the text at most 2048 characters
+// after the prefix; a writer never writes a longer one and a reader refuses one before it decodes it.
+TEST(PayRequestTest, IsAtMost1536BytesOfJson) {
+  auto json_of_size = [](const size_t size) {
+    pp::common::Object json = PayRequestToJson(Request());
+    const size_t bare = pp::common::DumpJson(json).size() + std::string(R"(,"pad":"")").size();
+    json.set("pad", pp::common::Value(std::string(size - bare, 'p')));
+    const std::string dumped = pp::common::DumpJson(json);
+    EXPECT_EQ(dumped.size(), size);
+    return dumped;
+  };
+  const std::string longest = TextOfJson(json_of_size(kMaxPayRequestJsonBytes));
+  EXPECT_EQ(longest.size() - kPayRequestPrefix.size(), kMaxPayRequestTextChars);
+  EXPECT_TRUE(ReadPayRequest(longest, {"pp-testnet"}).accepted());
+  EXPECT_EQ(ReadPayRequest(TextOfJson(json_of_size(kMaxPayRequestJsonBytes + 1)), {"pp-testnet"}).verdict,
+            PayRequestVerdict::kMalformed);
+
+  // Refused for its length before it is decoded: not base64url, yet the length is what is said.
+  const PayRequestRead too_long =
+      ReadPayRequest(std::string(kPayRequestPrefix) + std::string(kMaxPayRequestTextChars + 1, '!'), {"pp-testnet"});
+  EXPECT_EQ(too_long.verdict, PayRequestVerdict::kMalformed);
+  EXPECT_EQ(too_long.reason, "the request is longer than a payment request may be");
+  EXPECT_NE(
+      ReadPayRequest(std::string(kPayRequestPrefix) + std::string(kMaxPayRequestTextChars, '!'), {"pp-testnet"}).reason,
+      too_long.reason);
+  EXPECT_EQ(ReadPayRequest("  " + std::string(kPayRequestPrefix) + std::string(kMaxPayRequestTextChars, '!') + "\r\n",
+                           {"pp-testnet"})
+                .verdict,
+            PayRequestVerdict::kMalformed)
+      << "the paste's spaces do not count";
+
+  PayRequest longest_network = Request();
+  longest_network.network = std::string(kMaxPayNetworkIdBytes, 'n');
+  EXPECT_FALSE(PayRequestText(longest_network).empty()) << "every request a reader takes fits";
+  PayRequest unfit = Request();
+  unfit.network = std::string(kMaxPayRequestJsonBytes, 'n');
+  EXPECT_EQ(PayRequestText(unfit), "") << "never written";
+}
+
 TEST(PayRequestTest, TheTransfersValidityEndsByTheQuotesEnd) {
   PayRequest request = Request();
   request.expires_at = 1796256000999; // floors to ...000

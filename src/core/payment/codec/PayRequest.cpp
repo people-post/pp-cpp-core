@@ -82,14 +82,21 @@ Object PayRequestToJson(const PayRequest& request) {
 }
 
 std::string PayRequestText(const PayRequest& request) {
-  return std::string(kPayRequestPrefix) +
-         internal::Base64UrlEncodeUnpadded(pp::common::DumpJson(PayRequestToJson(request)));
+  const std::string json = pp::common::DumpJson(PayRequestToJson(request));
+  if (json.size() > kMaxPayRequestJsonBytes) {
+    return {}; // PAYMENT.md § The payment request, its length: a writer never writes a longer one
+  }
+  return std::string(kPayRequestPrefix) + internal::Base64UrlEncodeUnpadded(json);
 }
 
 PayRequestRead ReadPayRequest(const std::string_view text, const std::vector<std::string>& held_networks) {
   const std::string_view trimmed = Trimmed(text);
   if (!trimmed.starts_with(kPayRequestPrefix)) {
     return Malformed("not a pp-pay-v1: request");
+  }
+  if (trimmed.size() - kPayRequestPrefix.size() > kMaxPayRequestTextChars) {
+    // PAYMENT.md § The payment request, its length: refused before it is decoded.
+    return Malformed("the request is longer than a payment request may be");
   }
   const auto bytes = internal::Base64UrlDecodeUnpadded(trimmed.substr(kPayRequestPrefix.size()));
   if (!bytes) {

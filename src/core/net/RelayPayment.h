@@ -122,7 +122,8 @@ Roe<PayRequest> PayRequestForQuote(const RelayPayQuote& quote, const RelayOffer&
  * AppError::NewerFormat). The first entry for each known `who` is checked (ReadSignedRelayOffer under the owner's key,
  * the relay's id, the owner as provider), and one that fails is left out: a bad entry reads as no offer. An entry whose
  * `who` is not a known name, and every later entry for a `who` already seen (the contract allows one per `who`), are
- * dropped unchecked, so no answer costs more than one signature check per known `who`.
+ * dropped unchecked, so no answer costs more than one signature check per known `who` (§ Giving a relay its offer, the
+ * answers).
  */
 Roe<std::vector<RelayOffer>> ReadRelayOffers(const Object& json, const RelayId& relay_id, const std::string& owner,
                                              const std::string& owner_key_b64);
