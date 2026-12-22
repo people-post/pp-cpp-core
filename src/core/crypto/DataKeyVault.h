@@ -18,6 +18,13 @@ namespace pp::core {
 class DataKeyVault {
 public:
   explicit DataKeyVault(std::string vault_path, std::string profile_id);
+  /** Wipes the unlocked DEK (as Lock): a vault dropped while unlocked leaves no key in freed memory. */
+  ~DataKeyVault();
+  DataKeyVault(const DataKeyVault&) = default;
+  DataKeyVault(DataKeyVault&&) noexcept = default;
+  /** Assignments wipe the DEK they replace first. */
+  DataKeyVault& operator=(const DataKeyVault& other);
+  DataKeyVault& operator=(DataKeyVault&& other) noexcept;
 
   static std::string VaultPathForProfile(const std::string& profile_data_dir);
   static bool Exists(const std::string& vault_path);

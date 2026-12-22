@@ -52,6 +52,11 @@ namespace pp::core {
 class ProfileSecretsEngine {
 public:
   ProfileSecretsEngine() = default;
+  /** Without Shutdown: the vault's DEK is wiped (DataKeyVault's destructor) and no consumer is called (they may be
+   *  gone by then). A host still calls Shutdown so that the consumers' keys are cleared. */
+  ~ProfileSecretsEngine();
+  ProfileSecretsEngine(const ProfileSecretsEngine&) = delete;
+  ProfileSecretsEngine& operator=(const ProfileSecretsEngine&) = delete;
 
   Roe<void> Initialize(const std::string& profile_data_dir);
   void Shutdown();

@@ -59,6 +59,31 @@ Roe<void> CheckVaultHeader(const ByteVector& bytes) {
 DataKeyVault::DataKeyVault(std::string vault_path, std::string profile_id)
     : vault_path_(std::move(vault_path)), profile_id_(std::move(profile_id)) {}
 
+DataKeyVault::~DataKeyVault() {
+  Lock();
+}
+
+DataKeyVault& DataKeyVault::operator=(const DataKeyVault& other) {
+  if (this != &other) {
+    Lock();
+    vault_path_ = other.vault_path_;
+    profile_id_ = other.profile_id_;
+    dek_ = other.dek_;
+  }
+  return *this;
+}
+
+DataKeyVault& DataKeyVault::operator=(DataKeyVault&& other) noexcept {
+  if (this != &other) {
+    Lock();
+    vault_path_ = std::move(other.vault_path_);
+    profile_id_ = std::move(other.profile_id_);
+    dek_ = std::move(other.dek_);
+    other.dek_.clear();
+  }
+  return *this;
+}
+
 std::string DataKeyVault::VaultPathForProfile(const std::string& profile_data_dir) {
   return (std::filesystem::path(profile_data_dir) / "vault.bin").string();
 }
