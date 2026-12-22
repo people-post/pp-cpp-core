@@ -432,8 +432,60 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: Linux-core-san-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
 
+  # The profile secrets engine is called from several threads (a pool, the UI): its tests, and the gate's and link
+  # import's that drive it, under ThreadSanitizer (clang, Linux). ASan does not see data races. Two test binaries only.
+  tsan:
+    needs: changes
+    if: needs.changes.outputs.build_os != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CCACHE_COMPRESSLEVEL: 5
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build ccache pkg-config python3
+          echo "PP_RUNNER_IMAGE=${ImageOS:-none}-${ImageVersion:-none}" >> "$GITHUB_ENV"
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-tsan-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+          restore-keys: |
+            Linux-core-tsan-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-
+            Linux-core-tsan-ccache-v1-
+      - name: Room for TSan's shadow memory
+        # The runner's 32 random mmap bits leave TSan no fixed range for its shadow memory.
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure
+        run: |
+          san="-fsanitize=thread -fno-omit-frame-pointer"
+          cmake -S . -B build-tsan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPP_COMPILER_CACHE=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_FLAGS="$san" -DCMAKE_CXX_FLAGS="$san" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=thread"
+      - name: Build
+        run: cmake --build build-tsan -j "$(cmake -P cmake/HostCores.cmake)" --target pp_core_crypto_test pp_core_people_test
+      - name: Test
+        env:
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
+        run: |
+          ctest --test-dir build-tsan -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error \
+            -R "ProfileSecretsEngine|ProfileUnlockGate|LinkDeviceExchange|BiometricUnlock|GraceUnlock"
+      - name: Save ccache (main)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-tsan-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+
   required:
-    needs: [lint, changes, build, configure-modes, consumer, sanitizers]
+    needs: [lint, changes, build, configure-modes, consumer, sanitizers, tsan]
     if: always()
     runs-on: ubuntu-24.04
     steps:

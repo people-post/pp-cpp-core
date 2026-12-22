@@ -101,7 +101,11 @@ Roe<ByteVector> DataKeyVault::WrapDek(const ByteVector& kek, const ByteVector& d
 }
 
 Roe<ByteVector> DataKeyVault::ReadVaultFile() const {
-  std::ifstream in(vault_path_, std::ios::binary);
+  return ReadVaultFile(vault_path_);
+}
+
+Roe<ByteVector> DataKeyVault::ReadVaultFile(const std::string& vault_path) {
+  std::ifstream in(vault_path, std::ios::binary);
   if (!in) {
     return Error("Failed to open vault.bin");
   }
@@ -116,7 +120,7 @@ Roe<ByteVector> DataKeyVault::ReadVaultFile() const {
   return bytes;
 }
 
-Roe<void> DataKeyVault::WriteVaultFile(const PinKdfParams& params, const ByteVector& wrapped_dek) const {
+Roe<ByteVector> DataKeyVault::BuildVaultBytes(const PinKdfParams& params, const ByteVector& wrapped_dek) {
   if (params.salt.size() != crypto_pwhash_SALTBYTES) {
     return Error("Invalid vault salt");
   }
@@ -133,7 +137,43 @@ Roe<void> DataKeyVault::WriteVaultFile(const PinKdfParams& params, const ByteVec
   out.insert(out.end(), params.salt.begin(), params.salt.end());
   out.insert(out.end(), decoded->nonce.begin(), decoded->nonce.end());
   out.insert(out.end(), decoded->ciphertext.begin(), decoded->ciphertext.end());
-  return AtomicFileWrite::Write(vault_path_, out);
+  return out;
+}
+
+Roe<void> DataKeyVault::WriteVaultFile(const PinKdfParams& params, const ByteVector& wrapped_dek) const {
+  auto bytes = BuildVaultBytes(params, wrapped_dek);
+  if (!bytes) {
+    return bytes.error();
+  }
+  return AtomicFileWrite::Write(vault_path_, *bytes);
+}
+
+Roe<ByteVector> DataKeyVault::SealDek(const ByteVector& dek, const std::string_view profile_id,
+                                      const std::string_view pin) {
+  if (dek.size() != kDataEncryptionKeySize) {
+    return Error("Invalid DEK size");
+  }
+  auto params = PinKeyDeriver::GenerateParams();
+  if (!params) {
+    return params.error();
+  }
+  auto kek = PinKeyDeriver::DeriveKek(pin, *params);
+  if (!kek) {
+    return kek.error();
+  }
+  auto wrapped = FileCipher::Encrypt(*kek, dek, FileCipher::BuildAad("vault-dek", profile_id));
+  sodium_memzero(kek->data(), kek->size());
+  if (!wrapped) {
+    return wrapped.error();
+  }
+  return BuildVaultBytes(*params, *wrapped);
+}
+
+Roe<void> DataKeyVault::WriteSealed(const ByteVector& vault_bytes) const {
+  if (auto checked = CheckVaultHeader(vault_bytes); !checked) {
+    return checked.error();
+  }
+  return AtomicFileWrite::Write(vault_path_, vault_bytes);
 }
 
 Roe<void> DataKeyVault::WrapAndStore(std::string_view pin, ByteVector dek) {

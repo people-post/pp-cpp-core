@@ -3,7 +3,10 @@
 #include "core/crypto/ProfileSecretsEngine.h"
 #include "core/crypto/tests/RecordingDekConsumer.h"
 
+#include <chrono>
 #include <filesystem>
+#include <future>
+#include <functional>
 #include <fstream>
 #include <gtest/gtest.h>
 #include <iterator>
@@ -28,6 +31,7 @@ public:
   std::map<std::string, ByteVector> items;
   std::map<std::string, SecureBlobAccess> levels;
   std::vector<std::string> prompts;
+  std::function<void()> while_prompting;
   int reads = 0;
   int deletes = 0;
 
@@ -72,6 +76,9 @@ public:
     return out;
   }
   Roe<SecureBlobLookup> LookupWithPrompt(const std::string& name, const std::string& prompt) override {
+    if (while_prompting) {
+      while_prompting(); // a prompt that waits for the person
+    }
     prompts.push_back(prompt);
     return Lookup(name);
   }
@@ -441,6 +448,82 @@ TEST_F(ProfileSecretsEngineBiometricTest, AFailedBiometricUnlockKeepsTheConsumer
   EXPECT_TRUE(engine_.IsUnlocked());
   EXPECT_EQ(consumer.sets, 2);
   EXPECT_TRUE(consumer.HasDek());
+}
+
+// The prompt waits outside the engine's lock: the registrations and the state reads go on meanwhile, and the answer
+// reaches a consumer registered while it waited.
+TEST_F(ProfileSecretsEngineBiometricTest, AWaitingPromptDoesNotHoldTheEngine) {
+  Attach();
+  ASSERT_TRUE(static_cast<bool>(engine_.EnableBiometric("1234")));
+  engine_.Lock();
+  std::promise<void> prompt_up;
+  std::promise<void> answer;
+  std::shared_future<void> answered = answer.get_future().share();
+  store_.while_prompting = [&prompt_up, answered]() {
+    prompt_up.set_value();
+    answered.wait();
+  };
+  auto prompt = std::async(std::launch::async, [this]() { return engine_.TryBiometricUnlock("Unlock PP"); });
+  prompt_up.get_future().wait();
+
+  RecordingDekConsumer consumer;
+  struct Unregister {
+    ProfileSecretsEngine& engine;
+    IDekConsumer* consumer;
+    ~Unregister() { engine.UnregisterDekConsumer(consumer); }
+  } unregister{engine_, &consumer};
+  auto meanwhile = std::async(std::launch::async, [this, &consumer]() {
+    engine_.RegisterDekConsumer(&consumer);
+    return engine_.IsUnlocked() || engine_.NeedsUnlock() != true || !engine_.BiometricSupported();
+  });
+  const bool went_on = meanwhile.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+  answer.set_value();
+  ASSERT_TRUE(went_on) << "the engine waited for the prompt";
+  EXPECT_FALSE(meanwhile.get());
+
+  auto got = prompt.get();
+  ASSERT_TRUE(static_cast<bool>(got));
+  EXPECT_EQ(got->status, BiometricUnlock::Status::Found);
+  EXPECT_TRUE(engine_.IsUnlocked());
+  EXPECT_EQ(consumer.sets, 1);
+  EXPECT_TRUE(consumer.HasDek());
+}
+
+// A Lock while the prompt waits holds: it returns at once, and the answer that comes after does not unlock (a prompt
+// left on screen cannot open a profile locked after it appeared). No consumer sees a key.
+TEST_F(ProfileSecretsEngineBiometricTest, ALockDuringThePromptHolds) {
+  Attach();
+  ASSERT_TRUE(static_cast<bool>(engine_.EnableBiometric("1234")));
+  engine_.Lock();
+  RegisteredDekConsumer registered(engine_);
+  const RecordingDekConsumer& consumer = registered.consumer;
+  std::promise<void> prompt_up;
+  std::promise<void> answer;
+  std::shared_future<void> answered = answer.get_future().share();
+  store_.while_prompting = [&prompt_up, answered]() {
+    prompt_up.set_value();
+    answered.wait();
+  };
+  auto prompt = std::async(std::launch::async, [this]() { return engine_.TryBiometricUnlock("Unlock PP"); });
+  prompt_up.get_future().wait();
+
+  auto locking = std::async(std::launch::async, [this]() { engine_.Lock(); });
+  const bool locked = locking.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+  answer.set_value();
+  ASSERT_TRUE(locked) << "Lock waited for the prompt";
+
+  auto got = prompt.get();
+  EXPECT_FALSE(static_cast<bool>(got)) << "locked meanwhile";
+  EXPECT_FALSE(engine_.IsUnlocked());
+  EXPECT_EQ(consumer.sets, 0);
+  EXPECT_FALSE(consumer.HasDek());
+
+  store_.while_prompting = nullptr;
+  auto again = engine_.TryBiometricUnlock("Unlock PP");
+  ASSERT_TRUE(static_cast<bool>(again)) << "the next prompt unlocks";
+  EXPECT_EQ(again->status, BiometricUnlock::Status::Found);
+  EXPECT_TRUE(engine_.IsUnlocked());
+  EXPECT_EQ(consumer.sets, 1);
 }
 
 } // namespace

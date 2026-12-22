@@ -25,8 +25,16 @@ public:
                                    std::optional<RelayAddress> relay, int64_t now_ms, int64_t ttl_ms = kLinkWindowMs);
 
   /**
-   * The account of `seed` onto this install (LinkDeviceExchange::ImportAccount), then the DEK to every store
-   * (`secrets` may be null in tests).
+   * The account of `seed` onto this install (LinkDeviceExchange::ImportAccount) through the engine, then the DEK to
+   * every store. An empty vault is created under `pin`; an existing one must be unlocked. `identity` is registered
+   * with `secrets` as a DEK consumer (twice is once): its owner unregisters it before destroying it.
+   */
+  static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
+                                          const ByteVector& seed, std::string_view card_intent,
+                                          const std::string& nickname, const SecretText& pin);
+  /**
+   * Deprecated: the same on the vault itself, outside the engine's lock (`secrets` may be null in tests). Use the
+   * overload above; kept until the callers have moved.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, DataKeyVault& vault, ProfileSecretsEngine* secrets,
                                           const ByteVector& seed, std::string_view card_intent,

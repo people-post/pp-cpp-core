@@ -13,6 +13,19 @@ Roe<ByteVector> LinkDeviceCoordinator::SealReply(IdentityStore& identity, const 
   return LinkDeviceExchange::SealReply(*loaded, offer, std::move(relay), now_ms, ttl_ms);
 }
 
+Roe<LocalIdentity> LinkDeviceCoordinator::ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
+                                                        const ByteVector& seed, const std::string_view card_intent,
+                                                        const std::string& nickname, const SecretText& pin) {
+  auto imported = LinkDeviceExchange::ImportAccount(identity, secrets, seed, card_intent, nickname, pin);
+  if (!imported) {
+    return imported.error();
+  }
+  if (auto redistributed = secrets.RedistributeUnlockedDek(); !redistributed) {
+    return redistributed.error();
+  }
+  return imported;
+}
+
 Roe<LocalIdentity> LinkDeviceCoordinator::ImportAccount(IdentityStore& identity, DataKeyVault& vault,
                                                         ProfileSecretsEngine* secrets, const ByteVector& seed,
                                                         const std::string_view card_intent, const std::string& nickname,

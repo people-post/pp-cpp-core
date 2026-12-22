@@ -401,6 +401,16 @@ Roe<void> IdentityStore::SetIdentitySeed(ByteVector master_seed) {
   return {};
 }
 
+IdentityStore::~IdentityStore() {
+  std::lock_guard lock(mutex_);
+  for (std::vector<uint8_t>* secret : {&dek_, &identity_seed_, &private_key_}) {
+    if (!secret->empty()) {
+      sodium_memzero(secret->data(), secret->size());
+      secret->clear();
+    }
+  }
+}
+
 Roe<void> IdentityStore::SetDek(ByteVector dek) {
   if (dek.size() != kDataEncryptionKeySize) {
     return Error("Invalid DEK size");

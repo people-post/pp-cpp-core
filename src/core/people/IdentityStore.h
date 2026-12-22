@@ -29,6 +29,10 @@ public:
   static constexpr int kFloorSchemaVersion = 4;
 
   explicit IdentityStore(std::string data_dir, std::string profile_id = {});
+  /** Wipes the key material it holds in memory (the DEK, the identity seed, the private key). */
+  ~IdentityStore() override;
+  IdentityStore(const IdentityStore&) = delete;
+  IdentityStore& operator=(const IdentityStore&) = delete;
 
   /** `registration.enc`'s plaintext schema. */
   static constexpr int kRegistrationSchemaVersion = 1;

@@ -3,6 +3,8 @@
 #include "core/crypto/CryptoTypes.h"
 
 #include "common/Error.h"
+
+#include <string>
 #include "core/types/CommonNames.h"
 
 namespace pp::core {
@@ -21,6 +23,9 @@ public:
 
   /** Zero and drop the in-memory DEK (vault lock / shutdown). */
   virtual void ClearDek() = 0;
+
+  /** A short name for errors ("the message store"): an unlock that this consumer refuses names it. Empty: unnamed. */
+  virtual std::string DekConsumerName() const { return {}; }
 };
 
 } // namespace pp::core
