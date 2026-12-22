@@ -19,8 +19,16 @@
 namespace pp::core {
 
 /**
- * Profile PIN vault and DEK fan-out — app-owned; independent of messaging.
- * Owned by Application (desktop/mobile) and NodeBootstrap (headless); not a singleton.
+ * Profile PIN vault and DEK fan-out — app-owned; independent of messaging. The app or host owns one per profile; not a
+ * singleton.
+ *
+ * Threads: not thread-safe. Calls must not overlap: the owner serialises every call, the consumer registrations
+ * included (one thread, or one sequenced lane; a blocking call such as TryBiometricUnlock moves the whole engine to
+ * that lane for its duration, not just the call). A consumer's SetDek and ClearDek run on the calling thread, inside
+ * Unlock, TryGraceUnlock, TryBiometricUnlock, RedistributeUnlockedDek, Lock and Shutdown; a consumer must not register
+ * or unregister from inside them. Lock and Shutdown clear every consumer and then empty the list: a consumer that
+ * should get the next unlock's DEK registers again. A consumer unregisters (or the list is emptied) before it is
+ * destroyed.
  */
 class ProfileSecretsEngine {
 public:
