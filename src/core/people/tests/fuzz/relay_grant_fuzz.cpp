@@ -22,10 +22,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   if (grant == nullptr) {
     return 0;
   }
-  (void)ReceiveRelayGrant(*grant, frame->getString("recipient_account_id").value_or(""),
-                          frame->getString("sender_account_id").value_or(""),
-                          frame->getString("recipient_public_key_b64").value_or(""),
-                          frame->getOrDefault<int64_t>("now_ms", 0));
+  (void)ReceiveRelayGrant(
+      *grant, frame->getString("recipient_account_id").value_or(""), frame->getString("sender_account_id").value_or(""),
+      frame->getString("recipient_public_key_b64").value_or(""), frame->getOrDefault<int64_t>("now_ms", 0));
   if (const auto read = RelayGrantFromJson(*grant)) {
     const pp::common::Object once = RelayGrantToJson(read.value());
     const auto again = RelayGrantFromJson(once);

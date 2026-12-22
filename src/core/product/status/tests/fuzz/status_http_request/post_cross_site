@@ -1,0 +1,9 @@
+POST
+/control/state
+
+Bearer fuzz-token
+application/json
+evil.example
++https://evil.example
+10.0.0.2
+{}

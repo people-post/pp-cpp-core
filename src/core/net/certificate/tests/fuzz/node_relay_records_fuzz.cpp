@@ -46,7 +46,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     return 0;
   }
   const std::string kind = frame->getString("kind").value_or("");
-  const auto relay_id = pp::core::RelayId::Parse(frame->getString("relay_id").value_or("")).value_or(pp::core::RelayId());
+  const auto relay_id =
+      pp::core::RelayId::Parse(frame->getString("relay_id").value_or("")).value_or(pp::core::RelayId());
   const std::string owner = frame->getString("owner").value_or("");
   const std::string owner_key_b64 = frame->getString("owner_key_b64").value_or("");
   const std::string invitee = frame->getString("invitee").value_or("");
