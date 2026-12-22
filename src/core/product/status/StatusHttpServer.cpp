@@ -1,6 +1,7 @@
 #include "core/product/status/StatusHttpServer.h"
 
 #include "common/Error.h"
+#include "common/LogText.h"
 #include "common/Logger.h"
 
 #include <httplib.h> // pp::http, pp-cpp-core's fork of cpp-httplib
@@ -143,7 +144,7 @@ Roe<void> StatusHttpServer::Start(const StatusHttpBind& bind, StatusHttpAuthConf
     return Error(problem);
   }
   if (!IsNumericHost(bind.host)) {
-    return Error("invalid status HTTP bind host: " + bind.host);
+    return Error("invalid status HTTP bind host: not a numeric address");
   }
 
   auto impl = std::make_unique<Impl>();
@@ -171,15 +172,16 @@ Roe<void> StatusHttpServer::Start(const StatusHttpBind& bind, StatusHttpAuthConf
   }
   if (port <= 0) {
     const int error = errno;
-    return Error("status HTTP cannot listen on " + bind.host + ":" + std::to_string(bind.port) +
+    return Error("status HTTP cannot listen on " + logging::LogHostPort(bind.host, bind.port) +
                  (error != 0 ? std::string(": ") + std::strerror(error) : std::string()));
   }
   impl->bound = bind.host + ":" + std::to_string(port);
+  const std::string bound_text = logging::LogHostPort(bind.host, static_cast<uint16_t>(port));
 
   impl_ = std::move(impl);
   running_.store(true);
-  thread_ = std::thread([this, raw]() {
-    logging::getLogger("StatusHttp").info << "status HTTP listening on " << raw->bound
+  thread_ = std::thread([this, raw, bound_text]() {
+    logging::getLogger("StatusHttp").info << "status HTTP listening on " << bound_text
                                           << " (/healthz, /status, /metrics)";
     raw->server.listen_after_bind();
     running_.store(false);

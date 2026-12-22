@@ -328,7 +328,7 @@ TEST(StatusHttpServerBindTest, ANonNumericHostIsRefused) {
   bind.port = 0;
   auto started = server.Start(bind, StatusHttpAuthConfig{}, StatusOnly());
   ASSERT_FALSE(static_cast<bool>(started));
-  EXPECT_EQ(started.error().message, "invalid status HTTP bind host: localhost");
+  EXPECT_EQ(started.error().message, "invalid status HTTP bind host: not a numeric address");
   EXPECT_FALSE(server.IsRunning());
 }
 

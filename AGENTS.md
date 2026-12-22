@@ -31,11 +31,11 @@ cmake -S . -B build && cmake --build build -j && ctest --test-dir build -j
 ```
 
 Before a pull request, the lint job's checks (`.github/workflows/build.yml`): `python3
-scripts/check/check_capability_edges.py`, `check_module_deps.py`, `check_test_subdirs.py`, `check_third_party_notices.py`, and
-`scripts/check/check_base_public_libs.sh`, `check_owner_runners.sh`, `check_platform_ifdefs.sh`,
-`check_shareable_channels.sh`, `check_common_cmake_copies.sh`, `check_private_infra.sh` and `check_format.sh`. CI also
-builds and tests Linux, Windows and macOS, runs every test under ASan and UBSan, configures each supported mode, and
-builds the consumers in `cmake/consumers/`.
+scripts/check/check_capability_edges.py`, `check_module_deps.py`, `check_test_subdirs.py`,
+`check_third_party_notices.py`, `check_log_text.py`, and `scripts/check/check_base_public_libs.sh`,
+`check_owner_runners.sh`, `check_platform_ifdefs.sh`, `check_shareable_channels.sh`, `check_common_cmake_copies.sh`,
+`check_private_infra.sh` and `check_format.sh`. CI also builds and tests Linux, Windows and macOS, runs every test under
+ASan and UBSan, configures each supported mode, and builds the consumers in `cmake/consumers/`.
 
 ## Rules here
 
@@ -52,6 +52,9 @@ builds the consumers in `cmake/consumers/`.
 - **Signed and stored formats are frozen;** their vectors live in pp-specs and are written here by
   `PP_WRITE_<NAME>_VECTORS` (each capability doc names its own).
 - **This repository is public:** `check_private_infra.sh` refuses a private deployment's detail.
+- **A log line, and an error's text, writes a person's id through `LogId` and an address through `LogAddress` or
+  `LogHostPort`** (pp-cpp-common's `common/LogText.h`; pp-specs cpp-source-layout CS029, CS031); a relay's origin is not
+  known to be published. `check_log_text.py` checks the log lines; review checks the error texts.
 
 ## Common tasks
 

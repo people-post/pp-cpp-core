@@ -4,6 +4,7 @@
 #include "common/runtime/AppRuntime.h"
 #include "common/Logger.h"
 #include "core/types/CommonNames.h"
+#include "common/LogText.h"
 
 namespace pp::core {
 
@@ -106,8 +107,8 @@ void DirectoryShadowCache::EnsureLookup(const std::string& identity) {
           inflight_.erase(identity);
           if (!result) {
             // Until now a failed lookup left no trace: the chat kept showing a bare id and nothing said why.
-            logging::getLogger("DirectoryShadow").warning << "directory lookup failed (account " << identity
-                                                          << "): " << result.error().message;
+            logging::getLogger("DirectoryShadow").warning
+                << "directory lookup failed (account " << logging::LogId(identity) << "): " << result.error().message;
           }
           if (result) {
             mesh::DirectoryHit hit = *result;

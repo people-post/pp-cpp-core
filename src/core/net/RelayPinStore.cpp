@@ -7,6 +7,7 @@
 #include "common/Logger.h"
 #include "core/types/PlatformLimits.h"
 #include "common/ValueJson.h"
+#include "common/LogText.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -140,7 +141,7 @@ std::optional<RelayPinsFile> RelayPinsFromJson(const std::string& text) {
                     [&relay_id](const HeldRelayCertificate& kept) { return kept.certificate.relay_id == *relay_id; });
     auto certificate = clash ? std::nullopt : HeldFromB64(row->getString("certificate_b64").value_or(""), *relay_id);
     if (!certificate) {
-      PinLog().error << "relay_pins.json: the certificate kept for " << relay_id->ToString()
+      PinLog().error << "relay_pins.json: the certificate kept for " << logging::LogId(relay_id->ToString())
                      << " does not verify: dropped";
       continue;
     }
@@ -227,7 +228,7 @@ bool RelayPinStore::AddLocked(RelayPin pin) {
       }
     }
     if (oldest == pins_.end()) {
-      PinLog().warning << "relay pins full of kept relays; " << pin.origin << " not pinned";
+      PinLog().warning << "relay pins full of kept relays; " << logging::LogAddress(pin.origin) << " not pinned";
       return false;
     }
     pins_.erase(oldest);

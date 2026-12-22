@@ -9,6 +9,7 @@
 #include "core/types/PlatformLimits.h"
 #include "common/ValueJson.h"
 #include "core/error/AppError.h"
+#include "common/LogText.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -310,8 +311,10 @@ OurRelaysList OurRelaysStore::LoadOrSeed(const std::string& org_relay, const Rel
     const auto relay_id =
         hash == std::string::npos ? std::optional<RelayId>(RelayId{}) : RelayId::Parse(extra.substr(hash + 1));
     if (!relay_id || (relay_id->empty() && !bare_allowed)) {
-      logging::getLogger("OurRelays").warning << "relay.extra_base_urls: " << extra.substr(0, hash)
-                                              << " left out (its link names no relay ID)";
+      // A configured service endpoint is published (CS031): written whole.
+      logging::getLogger("OurRelays").warning
+          << "relay.extra_base_urls: " << logging::LogAddress(extra.substr(0, hash), logging::Published::kYes)
+          << " left out (its link names no relay ID)";
       continue;
     }
     seeded.push_back(extra);

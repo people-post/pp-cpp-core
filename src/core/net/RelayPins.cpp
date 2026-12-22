@@ -4,6 +4,7 @@
 
 #include "common/Utilities.h"
 #include "core/error/AppError.h"
+#include "common/LogText.h"
 
 #include <algorithm>
 #include <utility>
@@ -11,6 +12,16 @@
 namespace pp::core {
 
 namespace {
+
+/** A relay's origin in a log line (pp-specs CS031): not known to be published here, so by LogAddress's rules. */
+std::string LogOrigin(const std::string& key) {
+  return logging::LogAddress(key);
+}
+
+/** A relay's id in a log line (CS029): its first characters after `relay:`. */
+std::string LogRelay(const RelayId& relay_id) {
+  return logging::LogId(relay_id.ToString());
+}
 
 /** The audience of one relay of ours (or the org's origin): its held certificate's transport PeerId. */
 class PinnedRelayAudience : public IRelayAudience {
@@ -302,12 +313,12 @@ RelayPins::Asked RelayPins::Ask(const std::string& origin, const RelayId& expect
   const RelayId against = expected.empty() ? identity->relay_id : expected;
   const RelayCertificateCheck check = ReceiveRelayCertificateB64(identity->certificate_b64, against, Now());
   if (check.verdict == RelayCertificateVerdict::NeedsUpdate) {
-    log().warning << "relay " << key << " serves a certificate this app cannot read: " << check.detail;
+    log().warning << "relay " << LogOrigin(key) << " serves a certificate this app cannot read: " << check.detail;
     asked.error = check.ToError(); // a newer relay: not a mismatch, and nothing changes
     return asked;
   }
   if (!check.accepted()) {
-    log().warning << "relay " << key << ": " << check.detail;
+    log().warning << "relay " << LogOrigin(key) << ": " << check.detail;
     asked.outcome = Asked::Outcome::Mismatch;
     asked.mismatch = check.verdict == RelayCertificateVerdict::OtherRelay ? RelayMismatch::OtherRelay
                                                                           : RelayMismatch::NoValidCertificate;
@@ -324,16 +335,16 @@ RelayPins::Asked RelayPins::Ask(const std::string& origin, const RelayId& expect
   const auto held = store_.CertificateFor(certificate.relay_id);
   switch (offer) {
     case RelayCertificateOffer::Adopted:
-      log().info << "relay " << key << " (" << certificate.relay_id.ToString() << "): certificate "
-                 << certificate.body.sequence << " kept, audience " << certificate.audience_peer_id;
+      log().info << "relay " << LogOrigin(key) << " (" << LogRelay(certificate.relay_id) << "): certificate "
+                 << certificate.body.sequence << " kept, audience " << logging::LogId(certificate.audience_peer_id);
       asked.adopted = true;
       break;
     case RelayCertificateOffer::Lower:
-      log().warning << "relay " << key << " serves certificate " << certificate.body.sequence << ", below the "
-                    << (held ? held->body.sequence : 0) << " held: the held one stays";
+      log().warning << "relay " << LogOrigin(key) << " serves certificate " << certificate.body.sequence
+                    << ", below the " << (held ? held->body.sequence : 0) << " held: the held one stays";
       break;
     case RelayCertificateOffer::Conflict:
-      log().error << "relay " << key << " serves another certificate at the sequence held ("
+      log().error << "relay " << LogOrigin(key) << " serves another certificate at the sequence held ("
                   << certificate.body.sequence << "): refused, the first stays";
       break;
     case RelayCertificateOffer::Same:
@@ -355,7 +366,7 @@ bool RelayPins::Note(const std::string& key, const RelayPin& pin, const Asked& a
   const int64_t now = Now();
   if (asked.outcome == Asked::Outcome::Proved) {
     if (store_.NoteCheck(key, RelayMismatch::None, RelayId{}, now)) {
-      log().info << "relay " << key << " proves its address again (" << pin.relay_id.ToString() << ")";
+      log().info << "relay " << LogOrigin(key) << " proves its address again (" << LogRelay(pin.relay_id) << ")";
       return true;
     }
     return false;
@@ -363,9 +374,9 @@ bool RelayPins::Note(const std::string& key, const RelayPin& pin, const Asked& a
   if (!store_.NoteCheck(key, asked.mismatch, asked.presented, now)) {
     return false; // seen so already (a restart): said once
   }
-  log().error << "relay " << key << " does not prove " << pin.relay_id.ToString() << " as its address names ("
+  log().error << "relay " << LogOrigin(key) << " does not prove " << LogRelay(pin.relay_id) << " as its address names ("
               << RelayMismatchName(asked.mismatch)
-              << (asked.presented.empty() ? std::string() : ": " + asked.presented.ToString()) << "): not used";
+              << (asked.presented.empty() ? std::string() : ": " + LogRelay(asked.presented)) << "): not used";
   return true;
 }
 
@@ -408,7 +419,7 @@ Roe<std::string> RelayPins::AudienceAsking(const std::string& origin, const bool
         break;
     }
     NoteFetchFailed(key);
-    log().warning << "relay " << key << ": no certificate held, none read now: " << asked.error->message;
+    log().warning << "relay " << LogOrigin(key) << ": no certificate held, none read now: " << asked.error->message;
     return *asked.error;
   }
   if (!FirstUse(key)) {
@@ -421,10 +432,10 @@ Roe<std::string> RelayPins::AudienceAsking(const std::string& origin, const bool
   if (asked.outcome != Asked::Outcome::Proved) {
     NoteFetchFailed(key);
     if (asked.outcome == Asked::Outcome::Mismatch) {
-      log().warning << "relay " << key << " not pinned: " << RelayMismatchName(asked.mismatch);
+      log().warning << "relay " << LogOrigin(key) << " not pinned: " << RelayMismatchName(asked.mismatch);
       return IdentityMismatchError(key);
     }
-    log().warning << "relay " << key << " not pinned: " << asked.error->message;
+    log().warning << "relay " << LogOrigin(key) << " not pinned: " << asked.error->message;
     return *asked.error;
   }
   if (store_.Expect(key, asked.presented, Now()) == PinOutcome::Full) {
@@ -433,7 +444,7 @@ Roe<std::string> RelayPins::AudienceAsking(const std::string& origin, const bool
   }
   // First use (a developer build's bare origin, or the org's relay in a build that names none): its own certificate,
   // which a relay link would have named instead.
-  log().warning << "relay " << key << " pinned to " << asked.presented.ToString()
+  log().warning << "relay " << LogOrigin(key) << " pinned to " << LogRelay(asked.presented)
                 << " on first use: its address names no relay ID";
   {
     std::lock_guard lock(mutex_);
@@ -468,7 +479,7 @@ Roe<std::string> RelayPins::ContactPeerId(const std::string& origin, const Relay
       return asked.held->audience_peer_id;
     case Asked::Outcome::Mismatch:
       NoteFetchFailed(slot);
-      log().warning << "a contact's relay " << key << " does not prove " << relay_id.ToString() << " ("
+      log().warning << "a contact's relay " << LogOrigin(key) << " does not prove " << LogRelay(relay_id) << " ("
                     << RelayMismatchName(asked.mismatch) << "): not used";
       return IdentityMismatchError(key);
     case Asked::Outcome::Unavailable:
@@ -506,19 +517,19 @@ Roe<RelayCertificateOffer> RelayPins::OfferCertificate(const RelayId& relay_id, 
   }
   const RelayCertificateCheck check = ReceiveRelayCertificateB64(certificate_b64, relay_id, Now());
   if (!check.accepted()) {
-    log().warning << "the certificate " << channel << " gives for " << relay_id.ToString()
+    log().warning << "the certificate " << channel << " gives for " << LogRelay(relay_id)
                   << " is refused: " << check.detail;
     return check.ToError();
   }
   const RelayCertificateOffer offer = store_.Offer(*check.certificate, Now());
   switch (offer) {
     case RelayCertificateOffer::Adopted:
-      log().info << relay_id.ToString() << ": certificate " << check.certificate->body.sequence << " from " << channel
-                 << " kept, audience " << check.certificate->audience_peer_id;
+      log().info << LogRelay(relay_id) << ": certificate " << check.certificate->body.sequence << " from " << channel
+                 << " kept, audience " << logging::LogId(check.certificate->audience_peer_id);
       ChangedRelay(relay_id);
       break;
     case RelayCertificateOffer::Conflict:
-      log().error << relay_id.ToString() << ": " << channel << " gives another certificate at the sequence held ("
+      log().error << LogRelay(relay_id) << ": " << channel << " gives another certificate at the sequence held ("
                   << check.certificate->body.sequence << "): refused, the first stays";
       break;
     case RelayCertificateOffer::Lower:
@@ -531,7 +542,7 @@ Roe<RelayCertificateOffer> RelayPins::OfferCertificate(const RelayId& relay_id, 
 bool RelayPins::CheckPinned(const std::string& key, const RelayPin& pin) {
   const Asked asked = Ask(key, pin.relay_id, false);
   if (asked.outcome == Asked::Outcome::Unavailable) {
-    log().info << "relay " << key << " not checked now: " << asked.error->message;
+    log().info << "relay " << LogOrigin(key) << " not checked now: " << asked.error->message;
     return false; // asked again at the next pass
   }
   {
@@ -596,16 +607,16 @@ void RelayPins::Refused(const std::string& origin, const std::string& code, cons
   const Asked asked = Ask(key, pin->relay_id, public_only);
   switch (asked.outcome) {
     case Asked::Outcome::Unavailable:
-      log().warning << "relay " << key
+      log().warning << "relay " << LogOrigin(key)
                     << " answered wrong_audience and serves no certificate now: " << asked.error->message;
       return;
     case Asked::Outcome::Proved:
       if (asked.adopted) {
-        log().info << "relay " << key << " answered wrong_audience: its newer certificate names "
-                   << asked.held->audience_peer_id << ", signed for from now on";
+        log().info << "relay " << LogOrigin(key) << " answered wrong_audience: its newer certificate names "
+                   << logging::LogId(asked.held->audience_peer_id) << ", signed for from now on";
       } else {
-        log().warning << "relay " << key << " answered wrong_audience for the PeerId its certificate names ("
-                      << asked.held->audience_peer_id << "): treated as a failure of that relay";
+        log().warning << "relay " << LogOrigin(key) << " answered wrong_audience for the PeerId its certificate names ("
+                      << logging::LogId(asked.held->audience_peer_id) << "): treated as a failure of that relay";
       }
       if (Note(key, *pin, asked) || asked.adopted) {
         Changed(key);
@@ -630,12 +641,12 @@ void RelayPins::RefusedContact(const std::string& origin, const RelayId& relay_i
   }
   const Asked asked = Ask(key, relay_id, public_only);
   if (asked.outcome == Asked::Outcome::Proved && asked.adopted) {
-    log().info << "a contact's relay " << key << " answered wrong_audience: its newer certificate names "
-               << asked.held->audience_peer_id;
+    log().info << "a contact's relay " << LogOrigin(key) << " answered wrong_audience: its newer certificate names "
+               << logging::LogId(asked.held->audience_peer_id);
     ChangedRelay(relay_id);
     return;
   }
-  log().warning << "a contact's relay " << key << " answered wrong_audience"
+  log().warning << "a contact's relay " << LogOrigin(key) << " answered wrong_audience"
                 << (asked.outcome == Asked::Outcome::Proved ? " for the PeerId its certificate names" : "");
 }
 
@@ -662,12 +673,12 @@ AddIdentityCheck RelayPins::CheckForAdd(const std::string& origin, const RelayId
   }
   const Asked asked = Ask(key, relay_id, public_only);
   if (asked.outcome == Asked::Outcome::Unavailable) {
-    log().info << "relay " << key << " proves no identity: " << asked.error->message;
+    log().info << "relay " << LogOrigin(key) << " proves no identity: " << asked.error->message;
     return AddIdentityCheck{.result = Result::Unavailable};
   }
   if (asked.outcome == Asked::Outcome::Mismatch) {
-    log().warning << "relay " << key << " does not prove "
-                  << (relay_id.empty() ? std::string("a relay ID") : relay_id.ToString()) << " ("
+    log().warning << "relay " << LogOrigin(key) << " does not prove "
+                  << (relay_id.empty() ? std::string("a relay ID") : LogRelay(relay_id)) << " ("
                   << RelayMismatchName(asked.mismatch) << "); not added";
     return AddIdentityCheck{.result = Result::Mismatch, .relay_id = relay_id.empty() ? asked.presented : relay_id};
   }
@@ -687,7 +698,7 @@ AddIdentityCheck RelayPins::CheckForAdd(const std::string& origin, const RelayId
       checked_.insert(key);
     }
       if (relay_id.empty()) {
-        log().warning << "relay " << key << " pinned to " << proved.ToString()
+        log().warning << "relay " << LogOrigin(key) << " pinned to " << LogRelay(proved)
                       << " on first use: added without a relay link";
       }
       Changed(key);
@@ -700,7 +711,7 @@ AddIdentityCheck RelayPins::CheckForAdd(const std::string& origin, const RelayId
     case PinOutcome::Full:
       break;
   }
-  log().warning << "relay " << key << " not added: the pins are full of kept relays";
+  log().warning << "relay " << LogOrigin(key) << " not added: the pins are full of kept relays";
   return AddIdentityCheck{.result = Result::Unavailable};
 }
 
