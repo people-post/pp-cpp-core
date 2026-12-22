@@ -4,6 +4,7 @@
 
 #include "core/crypto/DataKeyVault.h"
 #include "core/crypto/LinkHandshake.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "core/crypto/RelayId.h"
 #include "core/people/IdentityStore.h"
 
@@ -42,6 +43,10 @@ public:
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, DataKeyVault& vault, const ByteVector& seed,
                                           std::string_view card_intent, const std::string& nickname,
                                           const SecretText& pin);
+  /** The same through the engine: an empty vault is created by `secrets.Unlock(pin)` (and fanned out). */
+  static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
+                                          const ByteVector& seed, std::string_view card_intent,
+                                          const std::string& nickname, const SecretText& pin);
 };
 
 } // namespace pp::core

@@ -71,6 +71,51 @@ Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, DataKeyVault& va
   return identity.LoadOrCreate();
 }
 
+/** The same through the engine: a first run's vault comes from its Unlock, which fans the new DEK out. */
+Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, ProfileSecretsEngine& secrets, const SecretText& pin) {
+  if (secrets.HasVault()) {
+    if (!secrets.IsUnlocked()) {
+      return Error("Unlock this profile first");
+    }
+    return identity.Get(); // its DEK stays: nothing another device sealed comes here
+  }
+  if (auto created = secrets.Unlock(pin); !created) {
+    return created.error();
+  }
+  auto dek = secrets.UnlockedDek();
+  if (!dek) {
+    return dek.error();
+  }
+  auto set = identity.SetDek(*dek); // the identity may not be a registered consumer yet
+  sodium_memzero(dek->data(), dek->size());
+  if (!set) {
+    return set.error();
+  }
+  return identity.LoadOrCreate();
+}
+
+/** The seed's account onto `loaded`: this device's own keys stay (its PeerId and device KEM). */
+Roe<LocalIdentity> AdoptAccount(IdentityStore& identity, const LocalIdentity& loaded, const ByteVector& seed,
+                                const std::string_view card_intent, const std::string& nickname) {
+  auto account = AccountFromSeed(seed);
+  if (!account) {
+    return account.error();
+  }
+  LocalIdentity next = loaded;
+  next.account_id = account->account_id;
+  next.account_signing_public_key_b64 = account->signing_public_b64;
+  next.account_signing_private_key_b64 = account->signing_secret_b64;
+  next.kem_public_key_b64 = account->kem_public_b64;
+  next.kem_private_key_b64 = account->kem_secret_b64;
+  next.recovery_seed_b64 = Base64Encode(seed);
+  if (!nickname.empty()) {
+    next.nickname = nickname;
+  }
+  next.registered = true;
+  next.card_intent = std::string(card_intent);
+  return identity.Update(next);
+}
+
 } // namespace
 
 Roe<ByteVector> LinkDeviceExchange::SealReply(const LocalIdentity& identity, const std::span<const uint8_t> offer,
@@ -114,28 +159,30 @@ Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, Da
   if (card_intent != kCardIntentJoin && card_intent != kCardIntentFresh) {
     return Error("Unknown card intent");
   }
-  auto account = AccountFromSeed(seed);
-  if (!account) {
+  if (auto account = AccountFromSeed(seed); !account) {
     return account.error();
   }
   auto loaded = IdentityUnderOwnDek(identity, vault, pin);
   if (!loaded) {
     return loaded.error();
   }
-  // This device's own keys stay (its PeerId and device KEM); the account is the seed's.
-  LocalIdentity next = *loaded;
-  next.account_id = account->account_id;
-  next.account_signing_public_key_b64 = account->signing_public_b64;
-  next.account_signing_private_key_b64 = account->signing_secret_b64;
-  next.kem_public_key_b64 = account->kem_public_b64;
-  next.kem_private_key_b64 = account->kem_secret_b64;
-  next.recovery_seed_b64 = Base64Encode(seed);
-  if (!nickname.empty()) {
-    next.nickname = nickname;
+  return AdoptAccount(identity, *loaded, seed, card_intent, nickname);
+}
+
+Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
+                                                     const ByteVector& seed, const std::string_view card_intent,
+                                                     const std::string& nickname, const SecretText& pin) {
+  if (card_intent != kCardIntentJoin && card_intent != kCardIntentFresh) {
+    return Error("Unknown card intent");
   }
-  next.registered = true;
-  next.card_intent = std::string(card_intent);
-  return identity.Update(next);
+  if (auto account = AccountFromSeed(seed); !account) {
+    return account.error();
+  }
+  auto loaded = IdentityUnderOwnDek(identity, secrets, pin);
+  if (!loaded) {
+    return loaded.error();
+  }
+  return AdoptAccount(identity, *loaded, seed, card_intent, nickname);
 }
 
 } // namespace pp::core

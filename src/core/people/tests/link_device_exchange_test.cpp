@@ -6,8 +6,10 @@
 #include "core/crypto/DataKeyVault.h"
 #include "core/crypto/LinkHandshake.h"
 #include "core/crypto/MlDsa.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "core/crypto/RecoverySeed.h"
 #include "core/people/IdentityStore.h"
+#include "core/people/LinkDeviceCoordinator.h"
 #include "core/people/internal/LinkDeviceExchange.h"
 #include "core/people/LinkOffer.h"
 
@@ -127,6 +129,37 @@ TEST_F(LinkDeviceExchangeTest, AnExistingVaultKeepsItsDekAndThisDevicesPeerId) {
   DataKeyVault reopen(DataKeyVault::VaultPathForProfile(new_dir_.string()), "new");
   ASSERT_TRUE(reopen.Unlock("device-pin")) << "the vault's PIN stays";
   EXPECT_EQ(*reopen.Dek(), local_dek) << "and its DEK";
+}
+
+// Through the engine (no vault call beside it): an empty vault comes from its Unlock under the PIN chosen here, and
+// the engine ends unlocked with the new DEK at every registered store.
+TEST_F(LinkDeviceExchangeTest, ThroughTheEngineAnEmptyVaultIsCreatedAndUnlocked) {
+  const ByteVector seed = GenerateRecoverySeed();
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
+  IdentityStore store(new_dir_.string(), "new");
+  secrets.RegisterDekConsumer(&store);
+  auto restored = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentFresh, "alice", "pin-1234");
+  ASSERT_TRUE(restored) << restored.error().message;
+  EXPECT_TRUE(secrets.IsUnlocked());
+  const auto signing = MlDsa::GenerateKeyPairFromSeed(DeriveRecoveryKeys(seed)->account_ml_dsa_seed).value();
+  EXPECT_EQ(restored->account_id, AccountIdFromMlDsaPublicKey(signing.public_key).value());
+  EXPECT_TRUE(secrets.VerifyPin("pin-1234"));
+  secrets.UnregisterDekConsumer(&store);
+  secrets.Shutdown();
+}
+
+TEST_F(LinkDeviceExchangeTest, ThroughTheEngineALockedVaultIsRefused) {
+  const ByteVector seed = GenerateRecoverySeed();
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
+  ASSERT_TRUE(secrets.Unlock("device-pin"));
+  secrets.Lock();
+  IdentityStore store(new_dir_.string(), "new");
+  auto imported = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentJoin, "", "ignored");
+  EXPECT_FALSE(imported);
+  EXPECT_FALSE(secrets.IsUnlocked());
+  secrets.Shutdown();
 }
 
 TEST_F(LinkDeviceExchangeTest, OnlyARegisteredAccountWithItsSeedSealsAReply) {
