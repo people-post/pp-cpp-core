@@ -8,7 +8,8 @@ Post. Built as `pp_core_http` (`pp::http`, [CMakeLists.txt](CMakeLists.txt)); ad
 
 1. **Split files.** Upstream's single header is split into `core.cc`, `ssl.cc` and `ws.cc`, with the headers
    `config.h`, `types.h`, `platform.h`, `stream.h`, `server.h`, `client.h`, `ws.h` and `ssl.h`; `httplib.h` is the
-   umbrella. Prefer `server.h` or `client.h`.
+   umbrella. Prefer `server.h` or `client.h`. `internal.h` is the files' own: each function one file uses from
+   another is declared there, and a template they share is defined there (no user includes it).
 2. **Runtime tunables.** In place of the `CPPHTTPLIB_*` tunable macros: `Timeouts`, `Limits`, `ThreadPoolConfig`,
    `ServerConfig`, `ClientConfig` and `WebsocketConfig` (`config.h`), stored per instance
    (`httplib::Server server(ServerConfig{...})`). The feature gates (`CPPHTTPLIB_OPENSSL_SUPPORT`,

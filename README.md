@@ -48,8 +48,10 @@ request, on pp-cpp-common alone. `cmake/consumers/payment-codec` is such a build
 A build that only needs HTTP (a server, WebSockets, a plain client) includes `cmake/PpCoreHttp.cmake`: it adds
 `pp_core_http` (`pp::http`), pp's fork of cpp-httplib 0.32 ([third_party/cpp-httplib](third_party/cpp-httplib/README.md)),
 with nothing else of this repository. Plain HTTP by default; `PP_CORE_HTTP_TLS` (pp-cpp-crypto's BoringSSL) and
-`PP_CORE_HTTP_ZLIB` turn on TLS and gzip. It needs Windows 10 or later (`_WIN32_WINNT` unset, or `0x0A00` and up).
-`cmake/consumers/http` is such a build, run by CI.
+`PP_CORE_HTTP_ZLIB` turn on TLS and gzip. Each is a public definition on `pp_core_http`, so it holds for the whole
+build: every target there that links `pp::http` gets the same library. It needs Windows 10 or later (`_WIN32_WINNT`
+unset, or `0x0A00` and up). `cmake/consumers/http` is such a build, and `cmake/consumers/http-tls` one with TLS (an
+HTTPS round trip on a certificate handed over as PEM in memory), both run by CI.
 
 ## Building it on its own
 
