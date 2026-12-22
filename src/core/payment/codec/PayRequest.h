@@ -49,8 +49,10 @@ struct PayRequest {
 /** `{network, pay_to, amount, reference, expires_at}`, the numbers but `expires_at` as decimal strings. */
 pp::common::Object PayRequestToJson(const PayRequest& request);
 /**
- * `pp-pay-v1:` and the unpadded base64url of the compact JSON; empty when that JSON is over kMaxPayRequestJsonBytes,
- * as a writer never writes a longer one (PAYMENT.md § The payment request). A request a reader takes always fits.
+ * `pp-pay-v1:` and the unpadded base64url of the compact JSON. Empty means no request can be written: the JSON is over
+ * kMaxPayRequestJsonBytes, and a writer never writes a longer one (PAYMENT.md § The payment request). A caller shows a
+ * person no request (no QR code, no link) for an empty text. A request a reader takes, or PayRequestForQuote makes,
+ * always fits.
  */
 std::string PayRequestText(const PayRequest& request);
 
