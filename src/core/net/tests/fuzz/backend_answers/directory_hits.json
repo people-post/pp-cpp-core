@@ -1,0 +1,1 @@
+[{"account_id": "account:nF3Pqx5l4cNNDkmB0Ql9aA-kUWH9VA3u5pG87rxH_34", "nickname": "Ada", "endpoints": [{"peer_id": "QmV9s9yvLL12P1eTxDfYX2tcjtYd4kMHY3i5mgm5jDz5mc", "multiaddrs": ["/ip4/10.0.0.1/udp/4001/quic-v1"]}], "signing_public_key_b64": "AQ==", "kem_public_key_b64": "AQ==", "kem_binding_b64": "AQ=="}]

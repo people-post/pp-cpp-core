@@ -1,0 +1,1 @@
+{"schema_version": 1, "min_client_version": "0.3.0", "latest_client_version": "0.4.2", "min_protocol_gen": 2, "upgrade_url": "https://example.com/upgrade", "message": "Please update", "crash_reports_url": "https://example.com/api/relay/v1/crash-reports", "extra_future_field": true}

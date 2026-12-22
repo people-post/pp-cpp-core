@@ -133,12 +133,32 @@ def relay_grant(vectors):
         yield f"relay_grant-{name_of(case['name'])}", dump(frame)
 
 
+def relay_identity(vectors):
+    for file in ("relay_certificate_vectors.json", "relay_certificate_v2_vectors.json"):
+        data = json.loads((vectors / file).read_text())
+        for case in data["cases"]:
+            relay_id = case.get("pinned_relay_id", data.get("relay_id"))
+            if "certificate_b64" in case and relay_id:
+                answer = {"schema_version": 2, "relay_id": relay_id, "certificate_b64": case["certificate_b64"]}
+                yield f"{file.split('_vectors')[0]}-{name_of(case['name'])}", dump(answer)
+
+
+def relay_link(vectors):
+    data = json.loads((vectors / "relay_link_vectors.json").read_text())
+    for group in ("links", "claim_codes"):
+        for case in data[group]:
+            if isinstance(case.get("text"), str):
+                yield f"{group}-{name_of(case['name'])}", case["text"].encode()
+
+
 TARGETS = {
     "src/core/crypto/tests/fuzz/typed_blob": typed_blob,
     "src/core/crypto/tests/fuzz/kem_binding": kem_binding,
     "src/core/net/certificate/tests/fuzz/relay_certificate": relay_certificate,
     "src/core/net/certificate/tests/fuzz/node_relay_records": node_relay_records,
     "src/core/net/certificate/tests/fuzz/provider_receipt": provider_receipt,
+    "src/core/net/tests/fuzz/relay_identity": relay_identity,
+    "src/core/net/tests/fuzz/relay_link": relay_link,
     "src/core/people/tests/fuzz/account_card": account_card,
     "src/core/people/tests/fuzz/account_card_messages": account_card_messages,
     "src/core/people/tests/fuzz/relay_grant": relay_grant,

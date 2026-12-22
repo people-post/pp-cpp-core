@@ -14,3 +14,9 @@ pp_core_add_lib_folder_tests(
     CURL::libcurl
     pp_core_sockets
     pp_core_net_registration)
+
+# Fuzz targets of the answers and links the app reads from outside (CS027; docs/FUZZ.md). An identity answer carries a
+# certificate of about 10 KB.
+pp_core_add_fuzz_target(relay_identity LINK pp_core_net MAX_LEN 32768)
+pp_core_add_fuzz_target(relay_link LINK pp_core_net)
+pp_core_add_fuzz_target(backend_answers LINK pp_core_net MAX_LEN 16384)
