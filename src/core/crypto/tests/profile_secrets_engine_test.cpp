@@ -190,9 +190,13 @@ TEST_F(ProfileSecretsEngineConsumersTest, CallsFromManyThreadsKeepTheFanOutRules
   CheckingConsumer resident(in_flight, violations);
   engine_.RegisterDekConsumer(&resident);
   std::atomic<bool> stop{false};
+  std::atomic<bool> first_lock{false};
+  std::atomic<bool> locking_done{false};
+  std::atomic<int> redistributed{0};
 
-  // Owners come and go until the end; Lock runs for a while, then stops so that the unlocks (each refused while a Lock
-  // lands during its derivation) get through and the redistributions fan out beside the owners.
+  // Owners come and go, and redistributions run, until the end. Phase 1: Lock runs while unlocks race it (each one
+  // commits or answers "locked meanwhile"). Phase 2, ordered by the test and not by luck: a Lock, then an unlock
+  // that must fan out to the resident while the owners and the redistributor still run, then redistributions.
   constexpr int kOwners = 3;
   std::vector<std::vector<std::unique_ptr<CheckingConsumer>>> retired(kOwners);
   std::vector<std::thread> owners;
@@ -208,34 +212,53 @@ TEST_F(ProfileSecretsEngineConsumersTest, CallsFromManyThreadsKeepTheFanOutRules
       }
     });
   }
-  std::thread locker([&]() {
-    for (int i = 0; i < 200; ++i) {
-      engine_.Lock();
-      std::this_thread::sleep_for(std::chrono::microseconds(500));
-    }
-  });
   std::thread redistributor([&]() {
     while (!stop.load()) {
-      (void)engine_.RedistributeUnlockedDek(); // refused while locked
+      if (engine_.RedistributeUnlockedDek()) { // refused while locked
+        ++redistributed;
+      }
       (void)engine_.IsUnlocked();
       (void)engine_.NeedsUnlock();
     }
   });
-  int unlocks = 0;
+  std::thread locker([&]() {
+    for (int i = 0; i < 200; ++i) {
+      engine_.Lock();
+      first_lock = true;
+      std::this_thread::sleep_for(std::chrono::microseconds(500));
+    }
+    locking_done = true;
+  });
+  int racing_unlocks = 0;
   int other_errors = 0;
   std::thread unlocker([&]() {
-    for (int attempt = 0; attempt < 200 && unlocks < 4; ++attempt) {
+    while (!first_lock.load()) {
+      std::this_thread::yield();
+    }
+    while (!locking_done.load()) {
       auto unlocked = engine_.Unlock(SecretText("1234"));
       if (unlocked) {
-        ++unlocks;
+        ++racing_unlocks;
       } else if (unlocked.error().message != "Profile locked during the unlock") {
         ++other_errors;
       }
     }
   });
-
   locker.join();
   unlocker.join();
+
+  // Phase 2. The Lock clears the resident (it is registered); the unlock after it, with no Lock left to race it,
+  // must hand the key to the resident; then a redistribution must reach it again.
+  engine_.Lock();
+  const int clears_after_lock = resident.clears.load();
+  const int sets_before = resident.sets.load();
+  ASSERT_TRUE(static_cast<bool>(engine_.Unlock(SecretText("1234"))));
+  const int sets_after_unlock = resident.sets.load();
+  // From here only the redistributor hands out the key (no unlock, no Lock): wait for it to reach the resident.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while (resident.sets.load() == sets_after_unlock && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
   stop = true;
   for (auto& owner : owners) {
     owner.join();
@@ -244,13 +267,15 @@ TEST_F(ProfileSecretsEngineConsumersTest, CallsFromManyThreadsKeepTheFanOutRules
   engine_.UnregisterDekConsumer(&resident);
 
   EXPECT_EQ(violations.load(), 0) << "a consumer was called after it unregistered, or beside another call";
-  EXPECT_EQ(unlocks, 4);
   EXPECT_EQ(other_errors, 0) << "an unlock failed for another reason than a Lock landing during it";
-  EXPECT_GT(resident.sets.load(), 0);
-  EXPECT_GT(resident.clears.load(), 0);
+  EXPECT_GT(clears_after_lock, 0) << "the Lock reached the registered resident";
+  EXPECT_GT(sets_after_unlock, sets_before) << "the unlock after the Lock fanned out to the resident";
+  EXPECT_GT(resident.sets.load(), sets_after_unlock) << "a redistribution beside the owners reached the resident";
+  EXPECT_GT(redistributed.load(), 0);
   for (const auto& owner : retired) {
     EXPECT_FALSE(owner.empty());
   }
+  (void)racing_unlocks; // phase 1 may commit any number: what counts there is how the others fail
 }
 
 } // namespace
