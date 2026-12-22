@@ -83,6 +83,8 @@ void ProfileSecretsEngine::AbortOnFanOutBreach(const char* call) {
   std::abort(); // the alternative is a hang that names nothing
 }
 
+ProfileSecretsEngine::~ProfileSecretsEngine() = default;
+
 Roe<void> ProfileSecretsEngine::Initialize(const std::string& profile_data_dir) {
   if (InsideFanOut()) {
     return FanOutBreach("Initialize");

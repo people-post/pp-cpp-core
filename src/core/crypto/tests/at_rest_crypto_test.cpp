@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <sodium.h>
+#include <utility>
 
 namespace pp::core {
 namespace {
@@ -99,6 +100,31 @@ TEST_F(AtRestCryptoTest, CreateWithDekRoundTrip) {
   DataKeyVault reopened(vault_path, "profile-link");
   ASSERT_TRUE(reopened.Unlock("link-pin"));
   EXPECT_EQ(*reopened.Dek(), dek);
+}
+
+// The vault wipes its DEK when it goes (not observable here) and on every assignment over it. What a test can see:
+// copies and moves keep the key where it belongs, and a moved-from vault holds none.
+TEST_F(AtRestCryptoTest, CopiesAndMovesKeepTheKeyWhereItBelongs) {
+  const ByteVector dek(kDataEncryptionKeySize, 0x5A);
+  DataKeyVault open((dir_ / "a.bin").string(), "profile-a");
+  ASSERT_TRUE(static_cast<bool>(open.UnlockWithDek(dek)));
+
+  DataKeyVault copy(open);
+  EXPECT_EQ(*copy.Dek(), dek);
+  DataKeyVault other((dir_ / "b.bin").string(), "profile-b");
+  ASSERT_TRUE(static_cast<bool>(other.UnlockWithDek(ByteVector(kDataEncryptionKeySize, 0x11))));
+  other = copy;
+  EXPECT_EQ(*other.Dek(), dek) << "the copy replaced the old key";
+  EXPECT_EQ(other.ProfileId(), "profile-a");
+
+  DataKeyVault moved(std::move(copy));
+  EXPECT_EQ(*moved.Dek(), dek);
+  DataKeyVault target((dir_ / "c.bin").string(), "profile-c");
+  ASSERT_TRUE(static_cast<bool>(target.UnlockWithDek(ByteVector(kDataEncryptionKeySize, 0x22))));
+  target = std::move(moved);
+  EXPECT_EQ(*target.Dek(), dek);
+  EXPECT_FALSE(moved.IsUnlocked()) << "a moved-from vault holds no key"; // NOLINT(bugprone-use-after-move)
+  EXPECT_TRUE(open.IsUnlocked()) << "the original keeps its own";
 }
 
 TEST_F(AtRestCryptoTest, ReplaceWithDekOverwritesExistingVault) {
