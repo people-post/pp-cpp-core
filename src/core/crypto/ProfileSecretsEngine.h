@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 #include "core/types/CommonNames.h"
 
@@ -28,18 +29,22 @@ namespace pp::core {
  * Threads: any call may come from any thread. One mutex guards the state, the consumer list and the fan-out; the slow
  * work runs outside it: the PIN derivation (and a first run's new vault), the face / fingerprint prompt and the grace
  * read. So a Lock on the UI thread waits at most for one fan-out, never for a prompt or a derivation. Calls that change
- * the state commit one at a time; an unlock that finds the engine unlocked by another when it commits leaves it so.
+ * the state commit one at a time; an unlock that finds the engine unlocked by another when it commits leaves it so. A
+ * Lock holds against an unlock already under way: one whose slow part spans a Lock does not commit and answers a
+ * "locked meanwhile" error (so a prompt left on screen cannot unlock a profile locked after it appeared).
  *
  * A consumer's SetDek and ClearDek run on the calling thread with that lock held, inside Unlock, TryGraceUnlock,
- * TryBiometricUnlock, RedistributeUnlockedDek, Lock and Shutdown. They must not call the engine (IsUnlocked and
- * IsInitialized excepted), nor take a lock that another thread holds while it calls the engine. Register and Unregister
- * wait for a running fan-out: once UnregisterDekConsumer returns, that consumer is never called again. A consumer holds
- * the key only while registered: UnregisterDekConsumer clears the leaving consumer's key (its ClearDek), so a store
- * flushes what needs the key before it unregisters. A consumer
- * registers once and unregisters (or the list is emptied) before it is destroyed. Lock clears every consumer's key and
- * keeps the list, so the next unlock reaches the same consumers; it is also how a failed unlock ends. Shutdown clears
- * every consumer and then empties the list. The SetOnUnlocked callback runs on the calling thread after the fan-out,
- * outside the lock.
+ * TryBiometricUnlock, RedistributeUnlockedDek, Lock, UnregisterDekConsumer and Shutdown. They must not call the engine
+ * (IsUnlocked, IsInitialized, ProfileDataDir and ProfileId excepted), nor take a lock that another thread holds while
+ * it calls the engine. A call back in from the same thread fails at once, in every build, instead of hanging: an error
+ * that names the rule, or a logged abort from a call that returns nothing. A SetDek that does slow work (a schema
+ * upgrade) holds the engine's lock meanwhile: every other engine caller waits for it. Register and Unregister wait for
+ * a running fan-out: once UnregisterDekConsumer returns, that consumer is never called again. A consumer holds the key
+ * only while registered: UnregisterDekConsumer clears the leaving consumer's key (its ClearDek), so a store flushes
+ * what needs the key before it unregisters. A consumer registers once and unregisters (or the list is emptied) before
+ * it is destroyed. Lock clears every consumer's key and keeps the list, so the next unlock reaches the same consumers;
+ * it is also how a failed unlock ends. Shutdown clears every consumer and then empties the list. The SetOnUnlocked
+ * callback runs on the calling thread after the fan-out, outside the lock.
  *
  * Set-up calls (AttachGrace, AttachBiometric) come before the engine is shared between threads; ProfileDataDir and
  * ProfileId are fixed from Initialize to Shutdown.
@@ -120,12 +125,26 @@ public:
   void RegisterDekConsumer(IDekConsumer* consumer);
   void UnregisterDekConsumer(IDekConsumer* consumer);
 
+  /**
+   * Called on the unlocking thread after each successful fan-out, outside the lock. The callback is copied under the
+   * lock and called after it, so it may still run once just after SetOnUnlocked(nullptr) or Shutdown returned: its
+   * owner tolerates that (or only posts from it), and never captures what may be gone by then.
+   */
   void SetOnUnlocked(std::function<void()> callback);
 
 private:
+  class FanOutMark;
+  /** This thread is running consumer calls (SetDek / ClearDek) with the lock held: a call back in is a breach. */
+  bool InsideFanOut() const;
+  /** A breach that returns: logged, and the error names the rule and `call`. */
+  static Error FanOutBreach(const char* call);
+  /** A breach in a call that returns nothing: logged, then abort (the alternative is a hang that names nothing). */
+  [[noreturn]] static void AbortOnFanOutBreach(const char* call);
+
   /** What an unlock reads under the lock before its slow part. */
   struct Snapshot {
     uint64_t generation = 0;
+    uint64_t locks = 0;
     std::string vault_path;
     std::string profile_id;
   };
@@ -133,6 +152,8 @@ private:
   // Each *Locked function runs with mu_ held.
   Snapshot SnapshotLocked() const;
   bool SameRunLocked(const Snapshot& snapshot) const;
+  /** A Lock (or a failed fan-out's) came after the snapshot: the unlock that took it must not commit. */
+  bool LockedSinceLocked(const Snapshot& snapshot) const;
   void EnsureVaultLocked();
   bool GraceSupportedLocked() const;
   bool BiometricSupportedLocked() const;
@@ -153,7 +174,9 @@ private:
   std::vector<IDekConsumer*> dek_consumers_;
   std::function<void()> on_unlocked_;
   uint64_t generation_ = 0; ///< Moves on each Initialize and Shutdown: a slow part that spans one does not commit
+  uint64_t locks_ = 0;      ///< Moves on each lock: an unlock whose slow part spans one answers "locked meanwhile"
   mutable std::mutex mu_;
+  std::atomic<std::thread::id> fan_out_thread_{}; ///< The thread running consumer calls, or none
   std::atomic<bool> initialized_{false};
   std::atomic<bool> unlocked_{false};
 };

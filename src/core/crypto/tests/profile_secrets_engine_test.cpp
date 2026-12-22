@@ -3,6 +3,7 @@
 #include "core/crypto/tests/RecordingDekConsumer.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <gtest/gtest.h>
@@ -190,13 +191,14 @@ TEST_F(ProfileSecretsEngineConsumersTest, CallsFromManyThreadsKeepTheFanOutRules
   engine_.RegisterDekConsumer(&resident);
   std::atomic<bool> stop{false};
 
+  // Owners come and go until the end; Lock runs for a while, then stops so that the unlocks (each refused while a Lock
+  // lands during its derivation) get through and the redistributions fan out beside the owners.
   constexpr int kOwners = 3;
-  constexpr int kPerOwner = 150;
   std::vector<std::vector<std::unique_ptr<CheckingConsumer>>> retired(kOwners);
   std::vector<std::thread> owners;
   for (int o = 0; o < kOwners; ++o) {
     owners.emplace_back([&, o]() {
-      for (int i = 0; i < kPerOwner; ++i) {
+      while (!stop.load()) {
         auto consumer = std::make_unique<CheckingConsumer>(in_flight, violations);
         engine_.RegisterDekConsumer(consumer.get());
         std::this_thread::yield();
@@ -207,9 +209,9 @@ TEST_F(ProfileSecretsEngineConsumersTest, CallsFromManyThreadsKeepTheFanOutRules
     });
   }
   std::thread locker([&]() {
-    while (!stop.load()) {
+    for (int i = 0; i < 200; ++i) {
       engine_.Lock();
-      std::this_thread::yield();
+      std::this_thread::sleep_for(std::chrono::microseconds(500));
     }
   });
   std::thread redistributor([&]() {
@@ -220,29 +222,34 @@ TEST_F(ProfileSecretsEngineConsumersTest, CallsFromManyThreadsKeepTheFanOutRules
     }
   });
   int unlocks = 0;
+  int other_errors = 0;
   std::thread unlocker([&]() {
-    for (int i = 0; i < 4; ++i) {
-      if (engine_.Unlock(SecretText("1234"))) {
+    for (int attempt = 0; attempt < 200 && unlocks < 4; ++attempt) {
+      auto unlocked = engine_.Unlock(SecretText("1234"));
+      if (unlocked) {
         ++unlocks;
+      } else if (unlocked.error().message != "Profile locked during the unlock") {
+        ++other_errors;
       }
     }
   });
 
+  locker.join();
+  unlocker.join();
+  stop = true;
   for (auto& owner : owners) {
     owner.join();
   }
-  unlocker.join();
-  stop = true;
-  locker.join();
   redistributor.join();
   engine_.UnregisterDekConsumer(&resident);
 
   EXPECT_EQ(violations.load(), 0) << "a consumer was called after it unregistered, or beside another call";
   EXPECT_EQ(unlocks, 4);
+  EXPECT_EQ(other_errors, 0) << "an unlock failed for another reason than a Lock landing during it";
   EXPECT_GT(resident.sets.load(), 0);
   EXPECT_GT(resident.clears.load(), 0);
   for (const auto& owner : retired) {
-    EXPECT_EQ(owner.size(), static_cast<size_t>(kPerOwner));
+    EXPECT_FALSE(owner.empty());
   }
 }
 

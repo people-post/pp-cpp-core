@@ -4,9 +4,14 @@
 #include "core/crypto/CryptoUtil.h"
 #include "core/error/AppError.h"
 
+#include "common/Logger.h"
+
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <sodium.h>
+#include <thread>
 #include <utility>
 #include "core/types/CommonNames.h"
 
@@ -29,6 +34,17 @@ Error ShutDownMeanwhile() {
   return AppError::Pin(Err::Pin::VaultUnavailable, "Profile secrets service shut down during the unlock");
 }
 
+Error LockedMeanwhile() {
+  return AppError::Pin(Err::Pin::VaultUnavailable, "Profile locked during the unlock");
+}
+
+std::string FanOutBreachText(const char* call) {
+  return std::string("ProfileSecretsEngine::") + call +
+         " called from inside a DEK consumer's SetDek or ClearDek: the engine's lock is held there, so the call would "
+         "hang. A consumer must not call the engine back (IsUnlocked, IsInitialized, ProfileDataDir and ProfileId "
+         "excepted); post the work elsewhere";
+}
+
 void Notify(const std::function<void()>& callback) {
   if (callback) {
     callback();
@@ -37,7 +53,40 @@ void Notify(const std::function<void()>& callback) {
 
 } // namespace
 
+/** Marks this thread as running consumer calls (SetDek / ClearDek) for the scope: a call back in is a breach. */
+class ProfileSecretsEngine::FanOutMark {
+public:
+  explicit FanOutMark(std::atomic<std::thread::id>& mark) : mark_(mark) { mark_.store(std::this_thread::get_id()); }
+  ~FanOutMark() { mark_.store(std::thread::id()); }
+  FanOutMark(const FanOutMark&) = delete;
+  FanOutMark& operator=(const FanOutMark&) = delete;
+
+private:
+  std::atomic<std::thread::id>& mark_;
+};
+
+bool ProfileSecretsEngine::InsideFanOut() const {
+  return fan_out_thread_.load() == std::this_thread::get_id();
+}
+
+Error ProfileSecretsEngine::FanOutBreach(const char* call) {
+  const std::string text = FanOutBreachText(call);
+  logging::getLogger("ProfileSecretsEngine").error << text;
+  return Error(text);
+}
+
+void ProfileSecretsEngine::AbortOnFanOutBreach(const char* call) {
+  const std::string text = FanOutBreachText(call);
+  logging::getLogger("ProfileSecretsEngine").error << text;
+  std::fprintf(stderr, "%s\n", text.c_str());
+  std::fflush(stderr);
+  std::abort(); // the alternative is a hang that names nothing
+}
+
 Roe<void> ProfileSecretsEngine::Initialize(const std::string& profile_data_dir) {
+  if (InsideFanOut()) {
+    return FanOutBreach("Initialize");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   if (initialized_) {
     return {};
@@ -57,6 +106,9 @@ Roe<void> ProfileSecretsEngine::Initialize(const std::string& profile_data_dir) 
 }
 
 void ProfileSecretsEngine::Shutdown() {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("Shutdown");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   if (!initialized_) {
     return;
@@ -74,21 +126,33 @@ void ProfileSecretsEngine::Shutdown() {
 }
 
 bool ProfileSecretsEngine::HasVault() const {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("HasVault");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   return vault_ && vault_->Exists();
 }
 
 bool ProfileSecretsEngine::NeedsUnlock() const {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("NeedsUnlock");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   return initialized_ && vault_ && vault_->Exists() && !unlocked_;
 }
 
 void ProfileSecretsEngine::SetOnUnlocked(std::function<void()> callback) {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("SetOnUnlocked");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   on_unlocked_ = std::move(callback);
 }
 
 void ProfileSecretsEngine::RegisterDekConsumer(IDekConsumer* consumer) {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("RegisterDekConsumer");
+  }
   if (consumer == nullptr) {
     return;
   }
@@ -99,6 +163,9 @@ void ProfileSecretsEngine::RegisterDekConsumer(IDekConsumer* consumer) {
 }
 
 void ProfileSecretsEngine::UnregisterDekConsumer(IDekConsumer* consumer) {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("UnregisterDekConsumer");
+  }
   if (consumer == nullptr) {
     return;
   }
@@ -110,11 +177,16 @@ void ProfileSecretsEngine::UnregisterDekConsumer(IDekConsumer* consumer) {
     return;
   }
   dek_consumers_.erase(it);
+  const FanOutMark mark(fan_out_thread_);
   consumer->ClearDek();
 }
 
 ProfileSecretsEngine::Snapshot ProfileSecretsEngine::SnapshotLocked() const {
-  return Snapshot{generation_, DataKeyVault::VaultPathForProfile(profile_data_dir_), profile_id_};
+  return Snapshot{generation_, locks_, DataKeyVault::VaultPathForProfile(profile_data_dir_), profile_id_};
+}
+
+bool ProfileSecretsEngine::LockedSinceLocked(const Snapshot& snapshot) const {
+  return locks_ != snapshot.locks;
 }
 
 bool ProfileSecretsEngine::SameRunLocked(const Snapshot& snapshot) const {
@@ -128,6 +200,7 @@ void ProfileSecretsEngine::EnsureVaultLocked() {
 }
 
 Roe<void> ProfileSecretsEngine::DistributeDekLocked(const ByteVector& dek) {
+  const FanOutMark mark(fan_out_thread_);
   for (IDekConsumer* consumer : dek_consumers_) {
     if (consumer == nullptr) {
       continue;
@@ -170,6 +243,7 @@ Roe<void> ProfileSecretsEngine::OpenAndFanOutLocked(ByteVector dek) {
 }
 
 void ProfileSecretsEngine::ClearConsumerKeysLocked() {
+  const FanOutMark mark(fan_out_thread_);
   for (IDekConsumer* consumer : dek_consumers_) {
     if (consumer != nullptr) {
       consumer->ClearDek();
@@ -184,9 +258,13 @@ void ProfileSecretsEngine::LockLocked() {
     vault_->Lock();
   }
   unlocked_ = false;
+  ++locks_; // an unlock already under way does not commit over it
 }
 
 Roe<void> ProfileSecretsEngine::Unlock(const SecretText& pin) {
+  if (InsideFanOut()) {
+    return FanOutBreach("Unlock");
+  }
   Snapshot snapshot;
   bool exists = false;
   bool opened_beside = false;
@@ -252,6 +330,10 @@ Roe<void> ProfileSecretsEngine::Unlock(const SecretText& pin) {
       Wipe(dek);
       return ShutDownMeanwhile();
     }
+    if (LockedSinceLocked(snapshot)) {
+      Wipe(dek); // a Lock after this unlock began holds
+      return LockedMeanwhile();
+    }
     if (unlocked_) {
       Wipe(dek); // another unlock finished first
       return {};
@@ -276,6 +358,9 @@ Roe<void> ProfileSecretsEngine::Unlock(const SecretText& pin) {
 }
 
 Roe<void> ProfileSecretsEngine::RedistributeUnlockedDek() {
+  if (InsideFanOut()) {
+    return FanOutBreach("RedistributeUnlockedDek");
+  }
   std::function<void()> notify;
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -293,6 +378,9 @@ Roe<void> ProfileSecretsEngine::RedistributeUnlockedDek() {
 }
 
 Roe<ByteVector> ProfileSecretsEngine::UnlockedDek() const {
+  if (InsideFanOut()) {
+    return FanOutBreach("UnlockedDek");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   if (!unlocked_ || !vault_) {
     return AppError::Pin(Err::Pin::Required, "Profile vault is locked");
@@ -301,6 +389,9 @@ Roe<ByteVector> ProfileSecretsEngine::UnlockedDek() const {
 }
 
 void ProfileSecretsEngine::AttachGrace(std::unique_ptr<GraceUnlock> grace, std::function<GraceClock()> clock) {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("AttachGrace");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   grace_ = std::move(grace);
   grace_clock_ = std::move(clock);
@@ -311,11 +402,17 @@ bool ProfileSecretsEngine::GraceSupportedLocked() const {
 }
 
 bool ProfileSecretsEngine::GraceSupported() const {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("GraceSupported");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   return GraceSupportedLocked();
 }
 
 Roe<GraceUnlock::Result> ProfileSecretsEngine::TryGraceUnlock() {
+  if (InsideFanOut()) {
+    return FanOutBreach("TryGraceUnlock");
+  }
   GraceUnlock::Result missing;
   Snapshot snapshot;
   GraceUnlock* grace = nullptr;
@@ -346,6 +443,10 @@ Roe<GraceUnlock::Result> ProfileSecretsEngine::TryGraceUnlock() {
       Wipe(found->dek);
       return ShutDownMeanwhile();
     }
+    if (LockedSinceLocked(snapshot)) {
+      Wipe(found->dek); // a Lock after the read or the prompt began holds
+      return LockedMeanwhile();
+    }
     if (unlocked_) {
       Wipe(found->dek);
       return found;
@@ -373,6 +474,9 @@ Roe<GraceUnlock::Result> ProfileSecretsEngine::TryGraceUnlock() {
 }
 
 Roe<void> ProfileSecretsEngine::RememberGrace(const int minutes) {
+  if (InsideFanOut()) {
+    return FanOutBreach("RememberGrace");
+  }
   GraceUnlock* grace = nullptr;
   std::function<GraceClock()> clock;
   ByteVector dek;
@@ -398,6 +502,9 @@ Roe<void> ProfileSecretsEngine::RememberGrace(const int minutes) {
 }
 
 Roe<void> ProfileSecretsEngine::TouchGrace(const int minutes) {
+  if (InsideFanOut()) {
+    return FanOutBreach("TouchGrace");
+  }
   GraceUnlock* grace = nullptr;
   std::function<GraceClock()> clock;
   {
@@ -412,6 +519,9 @@ Roe<void> ProfileSecretsEngine::TouchGrace(const int minutes) {
 }
 
 Roe<void> ProfileSecretsEngine::ApplyGraceWindow(const int minutes) {
+  if (InsideFanOut()) {
+    return FanOutBreach("ApplyGraceWindow");
+  }
   if (!GraceIsOn(minutes)) {
     ForgetGrace();
     return {};
@@ -423,6 +533,9 @@ Roe<void> ProfileSecretsEngine::ApplyGraceWindow(const int minutes) {
 }
 
 void ProfileSecretsEngine::ForgetGrace() {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("ForgetGrace");
+  }
   GraceUnlock* grace = nullptr;
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -434,6 +547,9 @@ void ProfileSecretsEngine::ForgetGrace() {
 }
 
 void ProfileSecretsEngine::AttachBiometric(std::unique_ptr<BiometricUnlock> biometric) {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("AttachBiometric");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   biometric_ = std::move(biometric);
 }
@@ -443,16 +559,25 @@ bool ProfileSecretsEngine::BiometricSupportedLocked() const {
 }
 
 bool ProfileSecretsEngine::BiometricSupported() const {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("BiometricSupported");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   return BiometricSupportedLocked();
 }
 
 bool ProfileSecretsEngine::BiometricEnabled() const {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("BiometricEnabled");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   return BiometricSupportedLocked() && biometric_->Enabled();
 }
 
 Roe<BiometricUnlock::Result> ProfileSecretsEngine::TryBiometricUnlock(const std::string& prompt) {
+  if (InsideFanOut()) {
+    return FanOutBreach("TryBiometricUnlock");
+  }
   BiometricUnlock::Result missing;
   Snapshot snapshot;
   BiometricUnlock* biometric = nullptr;
@@ -482,6 +607,10 @@ Roe<BiometricUnlock::Result> ProfileSecretsEngine::TryBiometricUnlock(const std:
       Wipe(found->dek);
       return ShutDownMeanwhile();
     }
+    if (LockedSinceLocked(snapshot)) {
+      Wipe(found->dek); // a Lock after the read or the prompt began holds
+      return LockedMeanwhile();
+    }
     if (unlocked_) {
       Wipe(found->dek);
       return found;
@@ -508,6 +637,9 @@ Roe<BiometricUnlock::Result> ProfileSecretsEngine::TryBiometricUnlock(const std:
 }
 
 Roe<void> ProfileSecretsEngine::EnableBiometric(std::string_view pin) {
+  if (InsideFanOut()) {
+    return FanOutBreach("EnableBiometric");
+  }
   Snapshot snapshot;
   BiometricUnlock* biometric = nullptr;
   {
@@ -536,6 +668,9 @@ Roe<void> ProfileSecretsEngine::EnableBiometric(std::string_view pin) {
 }
 
 void ProfileSecretsEngine::DisableBiometric() {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("DisableBiometric");
+  }
   BiometricUnlock* biometric = nullptr;
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -547,6 +682,9 @@ void ProfileSecretsEngine::DisableBiometric() {
 }
 
 Roe<void> ProfileSecretsEngine::VerifyPin(std::string_view pin) const {
+  if (InsideFanOut()) {
+    return FanOutBreach("VerifyPin");
+  }
   Snapshot snapshot;
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -569,6 +707,9 @@ Roe<void> ProfileSecretsEngine::VerifyPin(std::string_view pin) const {
 }
 
 Roe<void> ProfileSecretsEngine::ChangePin(std::string_view current_pin, std::string_view new_pin) {
+  if (InsideFanOut()) {
+    return FanOutBreach("ChangePin");
+  }
   Snapshot snapshot;
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -610,16 +751,25 @@ Roe<void> ProfileSecretsEngine::ChangePin(std::string_view current_pin, std::str
 }
 
 void ProfileSecretsEngine::Lock() {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("Lock");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   LockLocked();
 }
 
 DataKeyVault* ProfileSecretsEngine::Vault() {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("Vault");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   return vault_.get();
 }
 
 const DataKeyVault* ProfileSecretsEngine::Vault() const {
+  if (InsideFanOut()) {
+    AbortOnFanOutBreach("Vault");
+  }
   std::lock_guard<std::mutex> lock(mu_);
   return vault_.get();
 }
