@@ -18,7 +18,8 @@ std::string LogOrigin(const std::string& key) {
   return logging::LogAddress(key);
 }
 
-/** A relay's id in a log line (CS029): its first characters after `relay:`. */
+/** A relay's id in a log line (CS029): its first characters after `relay:`. (A check's detail may hold the relay's
+ *  own words, a receipt's detail: lines write it through LogOutsideText.) */
 std::string LogRelay(const RelayId& relay_id) {
   return logging::LogId(relay_id.ToString());
 }
@@ -313,12 +314,13 @@ RelayPins::Asked RelayPins::Ask(const std::string& origin, const RelayId& expect
   const RelayId against = expected.empty() ? identity->relay_id : expected;
   const RelayCertificateCheck check = ReceiveRelayCertificateB64(identity->certificate_b64, against, Now());
   if (check.verdict == RelayCertificateVerdict::NeedsUpdate) {
-    log().warning << "relay " << LogOrigin(key) << " serves a certificate this app cannot read: " << check.detail;
+    log().warning << "relay " << LogOrigin(key)
+                  << " serves a certificate this app cannot read: " << logging::LogOutsideText(check.detail);
     asked.error = check.ToError(); // a newer relay: not a mismatch, and nothing changes
     return asked;
   }
   if (!check.accepted()) {
-    log().warning << "relay " << LogOrigin(key) << ": " << check.detail;
+    log().warning << "relay " << LogOrigin(key) << ": " << logging::LogOutsideText(check.detail);
     asked.outcome = Asked::Outcome::Mismatch;
     asked.mismatch = check.verdict == RelayCertificateVerdict::OtherRelay ? RelayMismatch::OtherRelay
                                                                           : RelayMismatch::NoValidCertificate;
@@ -518,7 +520,7 @@ Roe<RelayCertificateOffer> RelayPins::OfferCertificate(const RelayId& relay_id, 
   const RelayCertificateCheck check = ReceiveRelayCertificateB64(certificate_b64, relay_id, Now());
   if (!check.accepted()) {
     log().warning << "the certificate " << channel << " gives for " << LogRelay(relay_id)
-                  << " is refused: " << check.detail;
+                  << " is refused: " << logging::LogOutsideText(check.detail);
     return check.ToError();
   }
   const RelayCertificateOffer offer = store_.Offer(*check.certificate, Now());

@@ -179,7 +179,7 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
   }
   if (!ok) {
     log().warning << "registration on " << logging::LogAddress(NormalizeRegistrationBackend(relay.origin))
-                  << " failed: " << reason;
+                  << " failed: " << logging::LogOutsideText(reason); // a refusal is the relay's own words
     return;
   }
   log().info << "registered on " << logging::LogAddress(NormalizeRegistrationBackend(relay.origin));
