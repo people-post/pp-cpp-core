@@ -4,7 +4,7 @@
 // (RelayPayQuoteFromJson), the relay's limits (RelayLimitsFromJson), and a locker server's record
 // (LockerRecordFromJson). The input is one JSON object: the app's side of the relay (`relay_id`, `owner`,
 // `owner_key_b64`) and the answer (`answer`), so a seed made from pp-specs' node_relay vectors passes the offers'
-// signatures. What reads writes back to JSON that reads the same.
+// signatures. Every answer but `offers` and the locker's record (read only) writes back to JSON that reads the same.
 
 #include "core/net/LockerClient.h"
 #include "core/net/RelayOwner.h"
@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <string>
 
 namespace {
@@ -57,11 +58,18 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   CheckRoundTrip(*answer, StoreUsageFromJson, StoreUsageToJson);
   CheckRoundTrip(*answer, StoreListPageFromJson, StoreListPageToJson);
   if (const auto* need = answer->getArray("need")) {
-    (void)StoreNeedFromJson(*need);
+    if (const auto read = StoreNeedFromJson(*need)) {
+      const Value once = StoreNeedToJson(*read);
+      const auto* once_array = pp::common::asArray(once);
+      const auto again = once_array != nullptr ? StoreNeedFromJson(*once_array) : std::nullopt;
+      if (!again || *again != *read) {
+        std::abort();
+      }
+    }
   }
   CheckRoundTrip(*answer, RelayOwnerStatusFromJson, RelayOwnerStatusToJson);
   CheckRoundTrip(*answer, RelayOwnerMembersPageFromJson, RelayOwnerMembersPageToJson);
-  (void)RelayPayQuoteFromJson(*answer);
+  CheckRoundTrip(*answer, RelayPayQuoteFromJson, RelayPayQuoteToJson);
   CheckRoundTrip(*answer, RelayLimitsFromJson, RelayLimitsToJson);
   (void)LockerRecordFromJson(*answer);
   return 0;
