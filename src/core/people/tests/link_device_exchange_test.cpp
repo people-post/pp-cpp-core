@@ -137,14 +137,15 @@ TEST_F(LinkDeviceExchangeTest, ThroughTheEngineAnEmptyVaultIsCreatedAndUnlocked)
   const ByteVector seed = GenerateRecoverySeed();
   ProfileSecretsEngine secrets;
   ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
-  IdentityStore store(new_dir_.string(), "new");
-  secrets.RegisterDekConsumer(&store);
+  IdentityStore store(new_dir_.string(), "new"); // not registered yet: the import registers it
   auto restored = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentFresh, "alice", "pin-1234");
   ASSERT_TRUE(restored) << restored.error().message;
   EXPECT_TRUE(secrets.IsUnlocked());
   const auto signing = MlDsa::GenerateKeyPairFromSeed(DeriveRecoveryKeys(seed)->account_ml_dsa_seed).value();
   EXPECT_EQ(restored->account_id, AccountIdFromMlDsaPublicKey(signing.public_key).value());
   EXPECT_TRUE(secrets.VerifyPin("pin-1234"));
+  secrets.Lock();
+  EXPECT_FALSE(store.Get()) << "registered: the Lock reached the identity's copy of the key";
   secrets.UnregisterDekConsumer(&store);
   secrets.Shutdown();
 }

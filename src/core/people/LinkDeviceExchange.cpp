@@ -71,7 +71,11 @@ Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, DataKeyVault& va
   return identity.LoadOrCreate();
 }
 
-/** The same through the engine: a first run's vault comes from its Unlock, which fans the new DEK out. */
+/**
+ * The same through the engine: a first run's vault comes from its Unlock, which fans the new DEK out. The identity gets
+ * the key only as a registered consumer (a consumer holds it only while registered): it is registered here, as hosts
+ * do anyway (twice is once), and its owner unregisters it before destroying it.
+ */
 Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, ProfileSecretsEngine& secrets, const SecretText& pin) {
   if (secrets.HasVault()) {
     if (!secrets.IsUnlocked()) {
@@ -79,17 +83,9 @@ Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, ProfileSecretsEn
     }
     return identity.Get(); // its DEK stays: nothing another device sealed comes here
   }
+  secrets.RegisterDekConsumer(&identity);
   if (auto created = secrets.Unlock(pin); !created) {
     return created.error();
-  }
-  auto dek = secrets.UnlockedDek();
-  if (!dek) {
-    return dek.error();
-  }
-  auto set = identity.SetDek(*dek); // the identity may not be a registered consumer yet
-  sodium_memzero(dek->data(), dek->size());
-  if (!set) {
-    return set.error();
   }
   return identity.LoadOrCreate();
 }

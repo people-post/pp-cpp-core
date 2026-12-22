@@ -26,7 +26,8 @@ public:
 
   /**
    * The account of `seed` onto this install (LinkDeviceExchange::ImportAccount) through the engine, then the DEK to
-   * every store. An empty vault is created under `pin`; an existing one must be unlocked.
+   * every store. An empty vault is created under `pin`; an existing one must be unlocked. `identity` is registered
+   * with `secrets` as a DEK consumer (twice is once): its owner unregisters it before destroying it.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
                                           const ByteVector& seed, std::string_view card_intent,
