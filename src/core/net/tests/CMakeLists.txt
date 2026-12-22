@@ -20,3 +20,5 @@ pp_core_add_lib_folder_tests(
 pp_core_add_fuzz_target(relay_identity LINK pp_core_net MAX_LEN 32768)
 pp_core_add_fuzz_target(relay_link LINK pp_core_net)
 pp_core_add_fuzz_target(backend_answers LINK pp_core_net MAX_LEN 16384)
+# The answers of a relay the app chose (docs/FUZZ.md, the second group).
+pp_core_add_fuzz_target(relay_answers LINK pp_core_net MAX_LEN 32768)

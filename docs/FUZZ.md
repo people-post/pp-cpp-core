@@ -65,14 +65,16 @@ it found and stays for good. Seed folders are bytes (`.gitattributes`).
 
 | Who sends it | Decoder | Target |
 |---|---|---|
-| Our relay | `ReadRelayOffersAnswer`, `ReadRelayOffers` | none yet |
-| Our relay | `RelayStoreTransfer::Get` (`ReadAnswer`), `Store*FromJson`, `RelayOwner*FromJson`, `RelayPayQuoteFromJson`, `RelayLimitsFromJson` | none yet |
-| The locker server | `ReceiveRecord`, `RecordFromJson`, `LockerRecordFromJson` | none yet |
-| A contact | `PaymentPromiseCodec::Decode` | none yet |
-| A contact's card | `ReadAmpRelays`, `ReadDeliveryMode`, `ReadOwnedRelays`, `ReadDeviceFeatures` | none yet |
-| A contact (sealed payloads) | `EncryptedPayload::DecodeBlob`, `DecodeBase64` | none yet |
-| A new device, through a relay | `OpenLinkReply` | none yet |
-| A contact (attachments) | `ReadImageHeaderBytes`, `StripJpegLocation` | none yet |
+| Our relay | `ReadRelayOffersAnswer`, `ReadRelayOffers` (the first entry per known `who` checked, the rest dropped unchecked) | `relay_answers` |
+| Our relay | `StoreHoldAnswerFromJson`, `StoreUsageFromJson`, `StoreListPageFromJson`, `StoreNeedFromJson`, `RelayOwnerStatusFromJson`, `RelayOwnerMembersPageFromJson`, `RelayPayQuoteFromJson`, `RelayLimitsFromJson` (round trips) | `relay_answers` |
+| Our relay | `RelayStoreTransfer::Get` (`ReadAnswer`): its byte_length is bounded by the caller's options | none yet |
+| The locker server | `ReceiveRecord`, `RecordFromJson` (round trip) | `account_locker_record` |
+| The locker server | `LockerRecordFromJson` | `relay_answers` |
+| A contact | `PaymentPromiseCodec::Decode` (round trip) | `payment_promise` |
+| A contact's card | `ReadAmpRelays`, `ReadDeliveryMode`, `ReadOwnedRelays`, `ReadDeviceFeatures` | `card_ext` |
+| A contact (sealed payloads) | `EncryptedPayload::DecodeBlob` (round trip), `DecodeBase64` | `sealed_payload` |
+| A new device, through a relay | `OpenLinkReply`, to the pp-specs link_handshake vectors' offer | `link_reply` |
+| A contact (attachments) | `ReadImageHeaderBytes`, `StripJpegLocation` (stripping twice is stripping once) | `image_header` |
 
 ### Files and links the user opens or pastes
 
