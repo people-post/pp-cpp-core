@@ -179,6 +179,8 @@ def relay_answers(vectors):
     offers = [case["offer"] for case in data["offers"]["records"] if isinstance(case.get("offer"), dict)]
     yield "offers", dump({**side, "answer": {"schema_version": 1, "offers": offers[:2]}})
     yield "offers-repeated_who", dump({**side, "answer": {"schema_version": 1, "offers": offers}})
+    for case in data["offers"].get("answers", []):
+        yield f"offers_answer-{name_of(case['name'])}", dump({**side, "answer": case["answer"]})
     ends = data["end_notices"]["end_set"]
     yield "offers-with_end_and_limits", dump({**side, "answer": {
         "schema_version": 1, "offers": offers[:1], "payment_networks": ["pp-testnet"],

@@ -28,6 +28,7 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -70,6 +71,24 @@ std::vector<std::string> Strings(const Object& row, const std::string& key) {
     }
   }
   return out;
+}
+
+std::vector<uint64_t> Indexes(const Object& row, const std::string& key) {
+  std::vector<uint64_t> out;
+  if (const pp::common::Array* items = row.getArray(key)) {
+    for (const Value& item : items->elements) {
+      out.push_back(pp::common::asNonNegInt(item).value_or(std::numeric_limits<uint64_t>::max()));
+    }
+  }
+  return out;
+}
+
+Value IndexArray(const std::vector<uint64_t>& items) {
+  std::vector<Value> out;
+  for (const uint64_t item : items) {
+    out.emplace_back(static_cast<int64_t>(item));
+  }
+  return Array(std::move(out));
 }
 
 Value StringArray(const std::vector<std::string>& items) {
@@ -246,6 +265,61 @@ std::vector<std::pair<std::string, Object>> UnreadableOffers() {
   price.set("period", "week");
   period.set("price", price);
   return {{"unknown_who", who}, {"price_as_a_string", price_string}, {"unknown_period", period}};
+}
+
+struct OffersAnswerCase {
+  std::string name;
+  std::vector<Object> offers;
+};
+
+/**
+ * `offers`' answers (NODE_RELAY_RECORDS.md § Giving a relay its offer, the answers): the first offer for each known
+ * `who` is checked, and one that fails reads as no offer for that `who`; an unknown `who`, and a further offer for a
+ * `who` already seen, are dropped.
+ */
+std::vector<OffersAnswerCase> OffersAnswerCases() {
+  RelayOffer to_anyone = FreeOffer();
+  to_anyone.who = RelayOfferWho::Anyone;
+  const Object friends = SignedOffer(PricedOffer());
+  const Object anyone = SignedOffer(to_anyone);
+  const Object friends_later = SignedOffer(FreeOffer(kReceiptNowMs + kReceiptMinuteMs));
+  const Object friends_failing = SignedOffer(PricedOffer(), World().other);
+  const Object anyone_failing = SignedOffer(to_anyone, World().other);
+  Object unknown_who = friends;
+  unknown_who.set("who", "strangers");
+  return {{"one_offer_per_who", {friends, anyone}},
+          {"a_further_offer_for_a_who_already_seen", {friends, friends_later}},
+          {"the_first_offer_fails_so_its_who_reads_as_none", {friends_failing, friends}},
+          {"an_unknown_who_is_dropped", {unknown_who, friends}},
+          {"a_failing_offer_leaves_the_other_who", {anyone_failing, friends}}};
+}
+
+Object OffersAnswerJson(const std::vector<Object>& offers) {
+  std::vector<Value> items;
+  for (const Object& offer : offers) {
+    items.push_back(ObjectValue(offer));
+  }
+  Object answer;
+  answer.set("schema_version", kRelayOffersSchemaVersion);
+  answer.set("offers", Array(std::move(items)));
+  return answer;
+}
+
+/** The positions in `offers` of what the app takes from their answer. */
+std::vector<uint64_t> OffersTaken(const std::vector<Object>& offers) {
+  const ReceiptWorld& w = World();
+  const auto read =
+      ReadRelayOffers(OffersAnswerJson(offers), w.relay_id, w.provider.account_id, w.provider.typed_key_b64);
+  std::vector<uint64_t> taken;
+  for (const RelayOffer& offer : read.value()) {
+    for (size_t i = 0; i < offers.size(); ++i) {
+      if (RelayOfferFromJson(offers[i]).valueOr(RelayOffer{}) == offer) {
+        taken.push_back(i);
+        break;
+      }
+    }
+  }
+  return taken;
 }
 
 std::string OfferSetName(const RelayOfferSetVerdict verdict) {
@@ -909,6 +983,18 @@ std::vector<RequestCase> RequestCases() {
   }
   cases.push_back({.name = "padded", .text = PayRequestText(TheRequest()) + "="});
   cases.push_back({.name = "another_prefix", .text = "pp-pay-v2:" + PayRequestText(TheRequest()).substr(10)});
+  // PAYMENT.md § The payment request, its length: the JSON at 1536 bytes is taken, one byte more is refused.
+  auto padded_to = [](const size_t size) {
+    Object json = PayRequestToJson(TheRequest());
+    const size_t bare = pp::common::DumpJson(json).size() + std::string(R"(,"pad":"")").size();
+    json.set("pad", Value(std::string(size - bare, 'p')));
+    return pp::common::DumpJson(json);
+  };
+  for (const auto& [name, json] : std::vector<std::pair<std::string, std::string>>{
+           {"json_at_the_length_bound", padded_to(kMaxPayRequestJsonBytes)},
+           {"json_one_byte_over_the_length_bound", padded_to(kMaxPayRequestJsonBytes + 1)}}) {
+    cases.push_back({.name = name, .json = json, .text = RequestTextOfJson(json)});
+  }
   return cases;
 }
 
@@ -1163,6 +1249,16 @@ Object BuildVectors() {
       sets.push_back(ObjectValue(row));
     }
     section.set("offer_set", Array(std::move(sets)));
+
+    std::vector<Value> answers;
+    for (const OffersAnswerCase& c : OffersAnswerCases()) {
+      Object row;
+      row.set("name", c.name);
+      row.set("answer", OffersAnswerJson(c.offers));
+      row.set("taken", IndexArray(OffersTaken(c.offers)));
+      answers.push_back(ObjectValue(row));
+    }
+    section.set("answers", Array(std::move(answers)));
     root.set("offers", section);
   }
 
@@ -1403,6 +1499,14 @@ void ExpectEveryCaseReadsAsItSays(const Object& file) {
     EXPECT_EQ(answer.reason, row->getString("reason").value_or("")) << row->getString("name").value_or("");
     EXPECT_EQ(answer.limits, row->getObject("body") != nullptr) << row->getString("name").value_or("");
   }
+  for (const Object* row : Rows(offers, "answers")) {
+    const Object answer = ObjectAt(*row, "answer");
+    std::vector<Object> listed;
+    for (const Object* offer : Rows(answer, "offers")) {
+      listed.push_back(*offer);
+    }
+    EXPECT_EQ(OffersTaken(listed), Indexes(*row, "taken")) << row->getString("name").value_or("");
+  }
   for (const Object* row : Rows(file, "references")) {
     const auto bytes = ReadPayReference(row->getString("text").value_or(""));
     ASSERT_TRUE(bytes.has_value());
@@ -1540,6 +1644,21 @@ TEST(NodeRelayVectorsTest, TheCasesTheContractNames) {
   EXPECT_EQ(verdict_of("store", "refused_proofs", "an_unknown_scheme"), "unknown_scheme");
   EXPECT_EQ(verdict_of("", "payment_requests", "unknown_key_ignored"), "accepted");
   EXPECT_EQ(verdict_of("", "payment_requests", "another_network"), "network_not_held");
+  EXPECT_EQ(verdict_of("", "payment_requests", "json_at_the_length_bound"), "accepted");
+  EXPECT_EQ(verdict_of("", "payment_requests", "json_one_byte_over_the_length_bound"), "malformed");
+  auto taken_of = [&](const std::string& name) {
+    for (const Object* row : Rows(ObjectAt(fresh, "offers"), "answers")) {
+      if (row->getString("name").value_or("") == name) {
+        return Indexes(*row, "taken");
+      }
+    }
+    return std::vector<uint64_t>{99};
+  };
+  EXPECT_EQ(taken_of("one_offer_per_who"), (std::vector<uint64_t>{0, 1}));
+  EXPECT_EQ(taken_of("a_further_offer_for_a_who_already_seen"), (std::vector<uint64_t>{0}));
+  EXPECT_EQ(taken_of("the_first_offer_fails_so_its_who_reads_as_none"), (std::vector<uint64_t>{}));
+  EXPECT_EQ(taken_of("an_unknown_who_is_dropped"), (std::vector<uint64_t>{1}));
+  EXPECT_EQ(taken_of("a_failing_offer_leaves_the_other_who"), (std::vector<uint64_t>{1}));
   for (const Object* row : Rows(fresh, "quotes")) {
     const std::string name = row->getString("name").value_or("");
     if (name == "partly_seen") {
