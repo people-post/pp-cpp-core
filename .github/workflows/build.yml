@@ -488,8 +488,56 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: Linux-core-tsan-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
 
+  # The fuzz targets (pp-specs cpp-source-layout CS027; docs/FUZZ.md) under libFuzzer, ASan and UBSan: each runs its
+  # seeds and a fixed number of inputs from a fixed seed, so the same code gives the same result. Every other build
+  # replays the seeds as ordinary tests.
+  fuzz:
+    needs: changes
+    if: needs.changes.outputs.build_os != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CCACHE_COMPRESSLEVEL: 5
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build ccache pkg-config python3
+          echo "PP_RUNNER_IMAGE=${ImageOS:-none}-${ImageVersion:-none}" >> "$GITHUB_ENV"
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-fuzz-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+          restore-keys: |
+            Linux-core-fuzz-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-
+            Linux-core-fuzz-ccache-v1-
+      - name: Configure (clang, libFuzzer, sanitizers)
+        run: |
+          clang++ --version
+          flags="-fsanitize=address,undefined,fuzzer-no-link -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          cmake -S . -B build-fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_FUZZ=ON -DPP_COMPILER_CACHE=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build the fuzz targets
+        run: cmake --build build-fuzz --target pp_fuzz_targets -j "$(cmake -P cmake/HostCores.cmake)"
+      - name: Run them
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --test-dir build-fuzz -L fuzz -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
+      - name: Save ccache (main)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-fuzz-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+
   required:
-    needs: [lint, changes, build, configure-modes, consumer, sanitizers, tsan]
+    needs: [lint, changes, build, configure-modes, consumer, sanitizers, tsan, fuzz]
     if: always()
     runs-on: ubuntu-24.04
     steps:

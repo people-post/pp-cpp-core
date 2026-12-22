@@ -9,3 +9,7 @@ pp_core_add_foundation_folder_tests(
     PP_KEM_BINDING_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/kem_binding_vectors.json"
     PP_LINK_HANDSHAKE_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/link_handshake_vectors.json"
     PP_RECOVERY_SEED_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/recovery_seed_vectors.json")
+
+# Fuzz targets of the crypto decoders a stranger reaches (CS027; docs/FUZZ.md).
+pp_core_add_fuzz_target(typed_blob LINK pp_core_crypto MAX_LEN 8192)
+pp_core_add_fuzz_target(kem_binding LINK pp_core_crypto MAX_LEN 16384)

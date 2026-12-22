@@ -34,6 +34,36 @@ function(pp_core_add_own_test_subdirectory dir)
   endif()
 endfunction()
 
+# A fuzz target of a module's decoder of outside bytes (pp-specs cpp-source-layout CS027; docs/FUZZ.md), from that
+# module's tests/CMakeLists.txt: target pp_core_fuzz_<kind>, source fuzz/<kind>_fuzz.cpp, seeds fuzz/<kind>/. Built by
+# pp-cpp-common's pp_fuzz_target(): libFuzzer in the fuzz build (-DPP_FUZZ=ON), a replay of the seeds in every other.
+#
+#   pp_core_add_fuzz_target(<kind> LINK <targets...> [RUNS <n>] [MAX_LEN <bytes>])
+function(pp_core_add_fuzz_target kind)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "RUNS;MAX_LEN" "LINK")
+  if(arg_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR "pp_core_add_fuzz_target(${kind}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
+  endif()
+  if(NOT COMMAND pp_fuzz_target)
+    message(FATAL_ERROR "pp-cpp-core's fuzz targets need pp_fuzz_target() from pp-cpp-common >= v1.14.0")
+  endif()
+  set(_name pp_core_fuzz_${kind})
+  set(_extra "")
+  foreach(_opt RUNS MAX_LEN)
+    if(DEFINED arg_${_opt})
+      list(APPEND _extra ${_opt} ${arg_${_opt}})
+    endif()
+  endforeach()
+  pp_fuzz_target(${_name}
+    SOURCES fuzz/${kind}_fuzz.cpp
+    LINK ${arg_LINK}
+    SEEDS fuzz/${kind}
+    ${_extra})
+  pp_core_own_include_root(_pp_own_root)
+  target_include_directories(${_name} PRIVATE ${_pp_own_root})
+  pp_core_apply_warnings(${_name})
+endfunction()
+
 # Layer CMakeLists register colocated test dirs; root adds them after libs exist.
 # Base and feature modules may also add tests/ directly from their CMakeLists.
 function(pp_core_register_tests)
