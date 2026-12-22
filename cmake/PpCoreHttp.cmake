@@ -9,8 +9,9 @@
 #   target_link_libraries(<target> PRIVATE pp::http)
 #
 # Plain HTTP unless the consumer sets, before the include: PP_CORE_HTTP_TLS ON (needs pp-cpp-crypto's BoringSSL
-# targets ssl and crypto) or PP_CORE_HTTP_ZLIB ON (needs ZLIB::ZLIB). cmake/consumers/http is such a consumer, built
-# and run by CI.
+# targets ssl and crypto) or PP_CORE_HTTP_ZLIB ON (needs ZLIB::ZLIB). Both are public definitions on pp_core_http: one
+# setting for the whole build. cmake/consumers/http is such a consumer, and cmake/consumers/http-tls one with TLS,
+# both built and run by CI.
 include_guard(GLOBAL)
 
 if(NOT TARGET pp_core_http)
