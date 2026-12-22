@@ -3,6 +3,7 @@
 #include "core/people/types/DirectoryJson.h"
 #include "core/error/AppError.h"
 #include "core/people/ContactIdentity.h"
+#include "common/LogText.h"
 
 #include <utility>
 
@@ -130,7 +131,7 @@ Roe<PeerCardRecord> AccountKeyResolver::Resolve(const std::string& account_id) {
   }
   auto hit = directory_.LookupByAccount(account_id);
   if (!hit) {
-    return Error("No keys for " + account_id + ": " + hit.error().message);
+    return Error("No keys for " + logging::LogId(account_id) + ": " + hit.error().message);
   }
   if (!hit->account_id || *hit->account_id != account_id) {
     return Error("Directory answered for another account");

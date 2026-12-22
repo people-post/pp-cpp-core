@@ -2,6 +2,8 @@
 
 #include "core/sockets/TcpSockets.h"
 
+#include "common/LogText.h"
+
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -51,7 +53,7 @@ Roe<Listener> Listen(const std::string& host, const uint16_t port, const int bac
   hints.ai_flags = AI_NUMERICHOST | AI_PASSIVE;
   addrinfo* found = nullptr;
   if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &found) != 0 || !found) {
-    return Error("not a numeric address: " + host);
+    return Error("not a numeric address");
   }
   const SOCKET s = ::socket(found->ai_family, SOCK_STREAM, IPPROTO_TCP);
   if (s == INVALID_SOCKET) {
@@ -64,7 +66,7 @@ Roe<Listener> Listen(const std::string& host, const uint16_t port, const int bac
     const std::string why = LastErrorText();
     freeaddrinfo(found);
     ::closesocket(s);
-    return Error("bind " + host + ":" + std::to_string(port) + ": " + why);
+    return Error("bind " + logging::LogHostPort(host, port) + ": " + why);
   }
   freeaddrinfo(found);
   if (::listen(s, backlog) != 0) {

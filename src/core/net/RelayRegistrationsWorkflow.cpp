@@ -7,6 +7,7 @@
 #include "core/net/RelayAudience.h"
 #include "core/net/certificate/RelayOrigins.h"
 #include "core/people/RegistrationStatus.h"
+#include "common/LogText.h"
 
 #include <algorithm>
 #include <utility>
@@ -140,7 +141,7 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
       if (state != states_.end() && ok && !result->registration_id.empty()) {
         state->registration_id = result->registration_id; // the one the revoke after this run removes
       }
-      log().info << "registration on " << NormalizeRegistrationBackend(relay.origin)
+      log().info << "registration on " << logging::LogAddress(NormalizeRegistrationBackend(relay.origin))
                  << " answered after it left our relays; dropped";
       return; // no longer ours: revoked there after this answer (Revoke waits for this run)
     }
@@ -177,10 +178,11 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
            : RelayRegistrationRecord{.state = RelayRegistrationRecord::State::Failed, .reason = code, .at_ms = now_ms});
   }
   if (!ok) {
-    log().warning << "registration on " << NormalizeRegistrationBackend(relay.origin) << " failed: " << reason;
+    log().warning << "registration on " << logging::LogAddress(NormalizeRegistrationBackend(relay.origin))
+                  << " failed: " << logging::LogOutsideText(reason); // a refusal is the relay's own words
     return;
   }
-  log().info << "registered on " << NormalizeRegistrationBackend(relay.origin);
+  log().info << "registered on " << logging::LogAddress(NormalizeRegistrationBackend(relay.origin));
   KeepBackendLlmKey(*result);
   if (on_receipt_ && result->receipt) {
     on_receipt_(relay.origin, *result->receipt);
@@ -221,8 +223,8 @@ bool RelayRegistrationsWorkflow::Lost(const std::string& origin, const int64_t n
   state->registered = false;
   (void)now_ms; // the wall clock: the loss is timed on the retries' own clock
   state->next_try_ms = state->loss.Lost(MonoNow());
-  log().warning << "registration on " << NormalizeRegistrationBackend(state->relay.origin) << " lost; registering again"
-                << (state->loss.backoff_ms > 0 ? " after a backoff" : "");
+  log().warning << "registration on " << logging::LogAddress(NormalizeRegistrationBackend(state->relay.origin))
+                << " lost; registering again" << (state->loss.backoff_ms > 0 ? " after a backoff" : "");
   return true;
 }
 
@@ -326,8 +328,8 @@ void RelayRegistrationsWorkflow::RevokeAll() {
   }
   for (const auto& [relay, registration_id] : relays) {
     if (auto revoked = RevokeRegistrationWithIdentity(*relay.client, identity_, registration_id); !revoked) {
-      log().warning << "revoke on " << NormalizeRegistrationBackend(relay.origin)
-                    << " failed: " << revoked.error().message;
+      log().warning << "revoke on " << logging::LogAddress(NormalizeRegistrationBackend(relay.origin))
+                    << " failed: " << logging::LogOutsideText(revoked.error().message); // may be the relay's words
     }
   }
 }

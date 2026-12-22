@@ -5,6 +5,7 @@
 #include "core/people/MeshHopPolicy.h"
 
 #include "core/types/CommonNames.h"
+#include "common/LogText.h"
 
 namespace pp::core {
 
@@ -24,7 +25,8 @@ bool PeerAccountBook::Learn(const std::string& account, const std::string& peer_
 void PeerAccountBook::LearnIntoContact(const std::string& account, const std::string& peer_id) {
   auto found = contacts_.FindByIdentity(account, mesh::ContactIdKind::Account);
   if (!found || !found->has_value()) {
-    log().info << "PeerId learned map-only (no contact) peer_id=" << peer_id << " account=" << account;
+    log().info << "PeerId learned map-only (no contact) peer_id=" << logging::LogId(peer_id)
+               << " account=" << logging::LogId(account);
     return;
   }
   Contact contact = **found;
@@ -41,11 +43,12 @@ void PeerAccountBook::LearnIntoContact(const std::string& account, const std::st
   PromoteFlatFieldsToNested(contact);
   SyncContactMirrors(contact);
   if (auto saved = contacts_.Upsert(contact); !saved) {
-    log().warning << "PeerId contact upsert failed account=" << account << " peer=" << peer_id
-                  << " err=" << saved.error().message;
+    log().warning << "PeerId contact upsert failed account=" << logging::LogId(account)
+                  << " peer=" << logging::LogId(peer_id) << " err=" << saved.error().message;
     return;
   }
-  log().info << "PeerId learned into contact peer_id=" << peer_id << " account=" << account;
+  log().info << "PeerId learned into contact peer_id=" << logging::LogId(peer_id)
+             << " account=" << logging::LogId(account);
 }
 
 Roe<std::optional<std::string>> PeerAccountBook::PeerIdForAccount(const std::string& account) const {
