@@ -8,7 +8,8 @@ add_library(pp_core_base STATIC
   DeviceName.cpp
   Iso8601.cpp
   ProductIdentity.cpp
-  RenamedEnv.cpp)
+  RenamedEnv.cpp
+  EnvRead.cpp)
 add_library(pp::core_base ALIAS pp_core_base)
 target_include_directories(pp_core_base PUBLIC ${PP_CAPABILITY_SRC})
 target_link_libraries(pp_core_base PUBLIC pp_core_types)

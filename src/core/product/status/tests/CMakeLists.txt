@@ -1,0 +1,2 @@
+include(PpCoreBase)
+pp_core_add_base_folder_tests(pp_core_product_status pp_core_product_status_test LINK_LIBS pp_core_sockets)

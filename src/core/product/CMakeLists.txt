@@ -229,6 +229,12 @@ pp_core_add_foundation_library(pp_core_product_data
   PUBLIC_LIBS
     pp_core_platform)
 
+# A host's status server and process metrics (status/): a target of its own, which the apps do not link (none on a
+# phone).
+if(NOT PP_IS_MOBILE)
+  add_subdirectory(status)
+endif()
+
 if(PP_BUILD_TESTS)
   pp_core_add_own_test_subdirectory(tests)
 endif()
