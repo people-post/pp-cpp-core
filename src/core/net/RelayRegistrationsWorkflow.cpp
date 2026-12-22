@@ -329,7 +329,7 @@ void RelayRegistrationsWorkflow::RevokeAll() {
   for (const auto& [relay, registration_id] : relays) {
     if (auto revoked = RevokeRegistrationWithIdentity(*relay.client, identity_, registration_id); !revoked) {
       log().warning << "revoke on " << logging::LogAddress(NormalizeRegistrationBackend(relay.origin))
-                    << " failed: " << revoked.error().message;
+                    << " failed: " << logging::LogOutsideText(revoked.error().message); // may be the relay's words
     }
   }
 }

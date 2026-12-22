@@ -13,7 +13,8 @@ namespace pp::core {
 
 namespace {
 
-/** A relay's origin in a log line (pp-specs CS031): not known to be published here, so by LogAddress's rules. */
+/** A relay's origin in a log line or an error's text (pp-specs CS031): not known to be published here, so by
+ *  LogAddress's rules. */
 std::string LogOrigin(const std::string& key) {
   return logging::LogAddress(key);
 }
@@ -40,22 +41,22 @@ private:
 
 Error IdentityMismatchError(const std::string& origin) {
   return AppError::Auth(Err::Auth::RelayIdentityMismatch,
-                        "relay " + origin + " does not prove the relay ID its address names; not used");
+                        "relay " + LogOrigin(origin) + " does not prove the relay ID its address names; not used");
 }
 
 Error NotExpectedError(const std::string& origin) {
   return AppError::Network(Err::Network::RelayIdentityUnavailable,
-                           "relay " + origin + ": its address names no relay ID (a relay link names it)");
+                           "relay " + LogOrigin(origin) + ": its address names no relay ID (a relay link names it)");
 }
 
 Error FullError(const std::string& origin) {
   return AppError::Network(Err::Network::RelayIdentityUnavailable,
-                           "relay " + origin + " not pinned: the pins are full of kept relays");
+                           "relay " + LogOrigin(origin) + " not pinned: the pins are full of kept relays");
 }
 
 Error LaterError(const std::string& origin) {
   return AppError::Network(Err::Network::RelayIdentityUnavailable,
-                           "relay " + origin + " served no certificate at the last ask; asked again later");
+                           "relay " + LogOrigin(origin) + " served no certificate at the last ask; asked again later");
 }
 
 std::string ContactSlot(const std::string& key, const RelayId& relay_id) {
@@ -460,7 +461,7 @@ Roe<std::string> RelayPins::AudienceAsking(const std::string& origin, const bool
 Roe<std::string> RelayPins::ContactPeerId(const std::string& origin, const RelayId& relay_id, const bool public_only) {
   const std::string key = RelayOriginKey(origin);
   if (key.empty() || relay_id.empty()) {
-    return AppError::Network(Err::Network::RelayIdentityUnavailable, "no relay ID given for " + key);
+    return AppError::Network(Err::Network::RelayIdentityUnavailable, "no relay ID given for " + LogOrigin(key));
   }
   if (const auto usable = Usable(key, relay_id)) {
     return usable->audience_peer_id;
