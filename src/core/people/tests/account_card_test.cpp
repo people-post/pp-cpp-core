@@ -496,6 +496,51 @@ TEST(PeerCardsTest, ANewerCardWithANewDeviceSaysWhichAccountGainedOne) {
   store.SetOnDevicesAdded(nullptr);
 }
 
+// A card that no longer names a device the kept one did (a device taken out: lost, stolen, unlinked) says which, with
+// the account: what its devices share, a live call's key among it, is still known to that device.
+TEST(PeerCardsTest, ANewerCardWithoutADeviceSaysWhichDevicesWentOut) {
+  InMemoryPeerCards cards;
+  PeerCards& store = cards;
+  const test::TestAccount alice = test::TestAccount::Make();
+  const std::string phone = test::PeerIdOf("QmPhone");
+  const std::string laptop = test::PeerIdOf("QmLaptop");
+  const std::string tablet = test::PeerIdOf("QmTablet");
+  std::vector<std::pair<std::string, std::vector<std::string>>> gone;
+  std::vector<std::string> order;
+  store.SetOnDevicesAdded([&order](const std::string&) { order.push_back("added"); });
+  store.SetOnDevicesRemoved([&](const std::string& account, const std::vector<std::string>& removed) {
+    gone.emplace_back(account, removed);
+    order.push_back("removed");
+  });
+  ASSERT_TRUE(store.AddAccountCard(CardOf(alice, test::Devices({"QmPhone", "QmLaptop", "QmTablet"}), kNow), kNow + 10,
+                                   "envelope"));
+  EXPECT_TRUE(gone.empty()) << "the first card takes nothing out";
+  ASSERT_TRUE(store.AddAccountCard(CardOf(alice, test::Devices({"QmPhone", "QmLaptop", "QmTablet"}), kNow + 1),
+                                   kNow + 10, "envelope"));
+  EXPECT_TRUE(gone.empty()) << "newer, the same devices";
+
+  ASSERT_TRUE(store.AddAccountCard(CardOf(alice, test::Devices({"QmPhone"}), kNow + 2), kNow + 10, "envelope"));
+  ASSERT_EQ(gone.size(), 1u);
+  EXPECT_EQ(gone[0].first, alice.account_id);
+  EXPECT_EQ(gone[0].second, (std::vector<std::string>{laptop, tablet})) << "every device gone, as listed";
+
+  ASSERT_TRUE(store.AddAccountCard(CardOf(alice, test::Devices({"QmPhone", "QmLaptop", "QmTablet"}), kNow + 1),
+                                   kNow + 10, "envelope"));
+  EXPECT_EQ(gone.size(), 1u) << "an older card changes nothing, so takes nothing out";
+  AccountCard tampered = CardOf(alice, test::Devices({"QmPhone"}), kNow + 3);
+  tampered.devices.clear();
+  EXPECT_FALSE(store.AddAccountCard(tampered, kNow + 10, "envelope")) << "a card that does not verify is not kept";
+  EXPECT_EQ(gone.size(), 1u);
+
+  order.clear();
+  ASSERT_TRUE(store.AddAccountCard(CardOf(alice, test::Devices({"QmTablet"}), kNow + 4), kNow + 10, "envelope"));
+  ASSERT_EQ(gone.size(), 2u);
+  EXPECT_EQ(gone[1].second, (std::vector<std::string>{phone})) << "one in, one out: the tablet back, the phone gone";
+  EXPECT_EQ(order, (std::vector<std::string>{"added", "removed"})) << "one card, both told, added first";
+  store.SetOnDevicesRemoved(nullptr);
+  store.SetOnDevicesAdded(nullptr);
+}
+
 TEST(PeerCardsTest, ARestoredFloorRefusesOlderCardsAndIsBackedUp) {
   InMemoryPeerCards cards; // that the cards survive a restart is the app storage's (peer_card_store_contract_test)
   const test::TestAccount alice = test::TestAccount::Make();

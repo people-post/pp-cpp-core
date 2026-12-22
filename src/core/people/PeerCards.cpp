@@ -116,6 +116,8 @@ Roe<PeerCardRecord> PeerCards::AddAccountCard(const AccountCard& card, int64_t n
   }
   std::function<void()> notify;
   std::function<void(const std::string&)> devices_added;
+  std::function<void(const std::string&, const std::vector<std::string>&)> devices_removed;
+  std::vector<std::string> removed;
   PeerCardRecord merged;
   {
     std::lock_guard lock(mutex_);
@@ -143,6 +145,15 @@ Roe<PeerCardRecord> PeerCards::AddAccountCard(const AccountCard& card, int64_t n
     if (was_known && added) {
       devices_added = on_devices_added_;
     }
+    for (const std::string& device : listed_before) {
+      if (std::find(merged.devices.begin(), merged.devices.end(), device) == merged.devices.end() &&
+          std::find(removed.begin(), removed.end(), device) == removed.end()) {
+        removed.push_back(device);
+      }
+    }
+    if (!removed.empty()) {
+      devices_removed = on_devices_removed_;
+    }
     if (auto put = store_.Put(merged); !put) {
       return put.error();
     }
@@ -152,6 +163,9 @@ Roe<PeerCardRecord> PeerCards::AddAccountCard(const AccountCard& card, int64_t n
   }
   if (devices_added) {
     devices_added(card.keys.account_id);
+  }
+  if (devices_removed) {
+    devices_removed(card.keys.account_id, removed);
   }
   return merged;
 }
@@ -214,6 +228,12 @@ Roe<std::vector<PeerCardFloor>> PeerCards::NewestKnown() const {
 void PeerCards::SetOnDevicesAdded(std::function<void(const std::string& account_id)> callback) {
   std::lock_guard lock(mutex_);
   on_devices_added_ = std::move(callback);
+}
+
+void PeerCards::SetOnDevicesRemoved(
+    std::function<void(const std::string& account_id, const std::vector<std::string>& removed_device_ids)> callback) {
+  std::lock_guard lock(mutex_);
+  on_devices_removed_ = std::move(callback);
 }
 
 void PeerCards::SetOnNewerCard(std::function<void()> callback) {
