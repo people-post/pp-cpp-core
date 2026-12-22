@@ -142,6 +142,32 @@ TEST_F(HttpClientTest, RestrictToPublicHttpsIgnoresEnvironmentProxy) {
   ASSERT_FALSE(response);
 }
 
+// A failure's text is written after a shortened address in logs (pp-specs CS031: an error's detail is log text): a
+// refused connection, a name that does not resolve and an address the call may not reach name neither the host nor
+// the URL.
+TEST_F(HttpClientTest, AFailuresTextNamesNoHostOrUrl) {
+  struct Case {
+    const char* url;
+    bool public_only;
+  };
+  const Case cases[] = {
+      {"http://127.0.0.1:1/v1/relay-identity", false},               // refused
+      {"http://pp-log-text-check.invalid/v1/relay-identity", false}, // does not resolve
+      {"https://127.0.0.1:1/v1/relay-identity", true},               // not a public address
+  };
+  for (const Case& c : cases) {
+    const auto response =
+        pp::core::HttpClient::Get(c.url, {}, pp::core::kMaxHttpClientBodyBytes,
+                                  pp::core::HttpTimeout{.total_s = 10, .connect_s = 5}, c.public_only);
+    ASSERT_FALSE(response) << c.url;
+    const std::string& text = response.error().message;
+    EXPECT_FALSE(text.empty()) << c.url;
+    for (const char* part : {"127.0.0.1", "pp-log-text-check", ".invalid", "relay-identity", "://"}) {
+      EXPECT_EQ(text.find(part), std::string::npos) << c.url << " gave: " << text;
+    }
+  }
+}
+
 TEST_F(HttpClientTest, DefaultCallsStillAllowPlainHttpLoopback) {
   // Sanity: the opt-in guard must not change behavior for callers that don't ask for it
   // (e.g. org backend / relay clients that may legitimately use local dev endpoints).

@@ -306,15 +306,16 @@ OurRelaysList OurRelaysStore::LoadOrSeed(const std::string& org_relay, const Rel
   // The extras are relay links: each names the relay id its relay must prove.
   std::vector<std::string> seeded;
   std::vector<std::pair<std::string, RelayId>> named; // by RelayOriginKey: its relay id
-  for (const std::string& extra : extras) {
+  for (size_t i = 0; i < extras.size(); ++i) {
+    const std::string& extra = extras[i];
     const size_t hash = extra.find('#');
     const auto relay_id =
         hash == std::string::npos ? std::optional<RelayId>(RelayId{}) : RelayId::Parse(extra.substr(hash + 1));
     if (!relay_id || (relay_id->empty() && !bare_allowed)) {
-      // A configured service endpoint is published (CS031): written whole.
-      logging::getLogger("OurRelays").warning
-          << "relay.extra_base_urls: " << logging::LogAddress(extra.substr(0, hash), logging::Published::kYes)
-          << " left out (its link names no relay ID)";
+      // A setting does not publish an address (a person's own node goes here): named by its place in the list.
+      logging::getLogger("OurRelays").warning << "relay.extra_base_urls entry " << (i + 1) << " ("
+                                              << logging::LogAddress(extra.substr(0, hash))
+                                              << ") left out: its link names no relay ID";
       continue;
     }
     seeded.push_back(extra);

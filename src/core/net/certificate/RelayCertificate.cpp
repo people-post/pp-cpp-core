@@ -9,6 +9,8 @@
 #include "core/crypto/TypedBlob.h"
 #include "core/error/AppError.h"
 
+#include "common/LogText.h"
+
 #include "crypto/PeerId.h"
 
 #include <algorithm>
@@ -294,10 +296,12 @@ RelayCertificateCheck CheckSemantics(RelayCertificate certificate, const int64_t
   std::set<std::string> origins;
   for (const std::string& origin : body.origins) {
     if (!IsCertificateOrigin(origin)) {
-      return Refused(RelayCertificateVerdict::Invalid, "relay certificate: an origin outside the bounds: " + origin);
+      return Refused(RelayCertificateVerdict::Invalid,
+                     "relay certificate: an origin outside the bounds: " + logging::LogAddress(origin));
     }
     if (!origins.insert(RelayOriginKey(origin)).second) {
-      return Refused(RelayCertificateVerdict::Invalid, "relay certificate: an origin twice: " + origin);
+      return Refused(RelayCertificateVerdict::Invalid,
+                     "relay certificate: an origin twice: " + logging::LogAddress(origin));
     }
   }
   if (body.version >= kRelayCertificateVersion2) {
