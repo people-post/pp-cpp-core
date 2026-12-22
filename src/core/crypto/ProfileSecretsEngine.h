@@ -26,9 +26,10 @@ namespace pp::core {
  * included (one thread, or one sequenced lane; a blocking call such as TryBiometricUnlock moves the whole engine to
  * that lane for its duration, not just the call). A consumer's SetDek and ClearDek run on the calling thread, inside
  * Unlock, TryGraceUnlock, TryBiometricUnlock, RedistributeUnlockedDek, Lock and Shutdown; a consumer must not register
- * or unregister from inside them. Lock and Shutdown clear every consumer and then empty the list: a consumer that
- * should get the next unlock's DEK registers again. A consumer unregisters (or the list is emptied) before it is
- * destroyed.
+ * or unregister from inside them. The SetOnUnlocked callback runs on the calling thread too, after the fan-out. Lock
+ * clears every consumer's key and keeps the list, so the next unlock reaches the same consumers; it is also how a
+ * failed unlock ends. Shutdown clears every consumer and then empties the list. A consumer registers once and
+ * unregisters (or the list is emptied) before it is destroyed.
  */
 class ProfileSecretsEngine {
 public:
@@ -45,6 +46,7 @@ public:
 
   /** Create vault (if missing) or unlock with PIN, then fan out DEK to consumers. */
   Roe<void> Unlock(const SecretText& pin);
+  /** Clears every consumer's DEK and locks the vault; the consumers stay registered for the next unlock. */
   void Lock();
   /** Whether `pin` opens the vault (a wrong one is a Pin-category error); the unlocked state does not change. */
   Roe<void> VerifyPin(std::string_view pin) const;
@@ -100,7 +102,7 @@ public:
 
 private:
   Roe<void> DistributeDek(const ByteVector& dek);
-  void ClearDekConsumers();
+  void ClearConsumerKeys();
   void NotifyUnlocked();
 
   std::string profile_data_dir_;

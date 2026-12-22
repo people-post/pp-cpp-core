@@ -3,6 +3,7 @@
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/PinDefaults.h"
 #include "core/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/tests/RecordingDekConsumer.h"
 #include "core/base/Diag.h"
 #include "core/error/AppError.h"
 
@@ -896,8 +897,11 @@ TEST_F(ProfileUnlockGateBiometricTest, BiometricResultAfterGateClosedIsDropped) 
   EXPECT_FALSE(gate_.IsUnlockInProgress());
 }
 
-// A Found that comes after the door closed already opened the vault on the worker: it is locked again.
+// A Found that comes after the door closed already opened the vault on the worker: it is locked again. The consumers
+// stay registered (path 4 of 5 that locks): the next unlock reaches them.
 TEST_F(ProfileUnlockGateBiometricTest, DroppedBiometricHitLocksTheVault) {
+  RegisteredDekConsumer registered(engine_);
+  const RecordingDekConsumer& consumer = registered.consumer;
   BioAnswers({BiometricUnlock::Status::Found});
   bio_opens_vault_ = true;
   gate_.BindPorts(BioPorts());
@@ -908,12 +912,20 @@ TEST_F(ProfileUnlockGateBiometricTest, DroppedBiometricHitLocksTheVault) {
   gate_.Cancel();
   RunAll();
   EXPECT_FALSE(engine_.IsUnlocked()) << "no DEK left live behind a closed door";
+  EXPECT_FALSE(consumer.HasDek());
   EXPECT_EQ(dismissed_, 1);
   EXPECT_TRUE(remembered_.empty());
+
+  ASSERT_TRUE(static_cast<bool>(engine_.Unlock(SecretText("4321"))));
+  EXPECT_EQ(consumer.sets, 2);
+  EXPECT_TRUE(consumer.HasDek());
 }
 
-// Found, but messaging did not start: the vault is locked again, so the key and the PIN both work once more.
+// Found, but messaging did not start: the vault is locked again, so the key and the PIN both work once more. The
+// consumers stay registered (path 5 of 5 that locks): the retry reaches them.
 TEST_F(ProfileUnlockGateBiometricTest, BiometricHitWithMessagingFailureLocksAgain) {
+  RegisteredDekConsumer registered(engine_);
+  const RecordingDekConsumer& consumer = registered.consumer;
   BioAnswers({BiometricUnlock::Status::Found});
   bio_opens_vault_ = true;
   bool messaging_fails = true;
@@ -931,10 +943,13 @@ TEST_F(ProfileUnlockGateBiometricTest, BiometricHitWithMessagingFailureLocksAgai
 
   gate_.TryBiometric();
   EXPECT_EQ(jobs_.size(), 1U) << "the key prompts again";
+  EXPECT_FALSE(consumer.HasDek());
   messaging_fails = false;
   RunAll();
   EXPECT_TRUE(engine_.IsUnlocked());
   EXPECT_EQ(dismissed_, 1);
+  EXPECT_EQ(consumer.sets, 2);
+  EXPECT_TRUE(consumer.HasDek());
 }
 
 TEST_F(ProfileUnlockGateBiometricTest, BiometricKeyIgnoredWhileInFlight) {

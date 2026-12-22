@@ -1,6 +1,7 @@
 #include "core/crypto/BiometricUnlock.h"
 
 #include "core/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/tests/RecordingDekConsumer.h"
 
 #include <filesystem>
 #include <fstream>
@@ -420,6 +421,26 @@ TEST_F(ProfileSecretsEngineBiometricTest, ChangePinKeepsItAndDisableDeletesBoth)
   EXPECT_FALSE(engine_.BiometricEnabled());
   EXPECT_TRUE(store_.items.empty());
   EXPECT_FALSE(std::filesystem::exists(Probe().FilePath()));
+}
+
+// Path 3 of 5: a biometric unlock whose fan-out fails locks again; the next prompt still reaches every consumer.
+TEST_F(ProfileSecretsEngineBiometricTest, AFailedBiometricUnlockKeepsTheConsumersForTheNextOne) {
+  Attach();
+  ASSERT_TRUE(static_cast<bool>(engine_.EnableBiometric("1234")));
+  engine_.Lock();
+  RegisteredDekConsumer consumer_reg(engine_);
+  RecordingDekConsumer& consumer = consumer_reg.consumer;
+  consumer.refuse_sets = 1;
+
+  EXPECT_FALSE(static_cast<bool>(engine_.TryBiometricUnlock("Unlock PP")));
+  EXPECT_FALSE(engine_.IsUnlocked());
+
+  auto got = engine_.TryBiometricUnlock("Unlock PP");
+  ASSERT_TRUE(static_cast<bool>(got));
+  EXPECT_EQ(got->status, BiometricUnlock::Status::Found);
+  EXPECT_TRUE(engine_.IsUnlocked());
+  EXPECT_EQ(consumer.sets, 2);
+  EXPECT_TRUE(consumer.HasDek());
 }
 
 } // namespace

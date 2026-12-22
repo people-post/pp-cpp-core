@@ -31,7 +31,8 @@ void ProfileSecretsEngine::Shutdown() {
   if (!initialized_) {
     return;
   }
-  ClearDekConsumers();
+  ClearConsumerKeys();
+  dek_consumers_.clear();
   if (vault_) {
     vault_->Lock();
     vault_.reset();
@@ -84,13 +85,12 @@ Roe<void> ProfileSecretsEngine::DistributeDek(const ByteVector& dek) {
   return {};
 }
 
-void ProfileSecretsEngine::ClearDekConsumers() {
+void ProfileSecretsEngine::ClearConsumerKeys() {
   for (IDekConsumer* consumer : dek_consumers_) {
     if (consumer != nullptr) {
       consumer->ClearDek();
     }
   }
-  dek_consumers_.clear();
 }
 
 void ProfileSecretsEngine::NotifyUnlocked() {
@@ -347,7 +347,8 @@ Roe<void> ProfileSecretsEngine::ChangePin(std::string_view current_pin, std::str
 }
 
 void ProfileSecretsEngine::Lock() {
-  ClearDekConsumers();
+  // The keys go, the list stays: the next unlock reaches the same consumers (only Shutdown empties it).
+  ClearConsumerKeys();
   if (vault_) {
     vault_->Lock();
   }
