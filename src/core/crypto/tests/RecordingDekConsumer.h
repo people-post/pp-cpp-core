@@ -8,6 +8,7 @@
 
 #include "common/Error.h"
 
+#include <string>
 #include <utility>
 
 namespace pp::core {
@@ -17,6 +18,7 @@ public:
   int sets = 0;
   int clears = 0;
   int refuse_sets = 0; ///< This many SetDek calls fail (counted down)
+  std::string name;    ///< DekConsumerName
   ByteVector dek;
 
   Roe<void> SetDek(ByteVector key) override {
@@ -32,6 +34,7 @@ public:
     ++clears;
     dek.clear();
   }
+  std::string DekConsumerName() const override { return name; }
   bool HasDek() const { return !dek.empty(); }
 };
 

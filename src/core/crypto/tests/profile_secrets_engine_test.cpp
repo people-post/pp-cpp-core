@@ -2,10 +2,14 @@
 
 #include "core/crypto/tests/RecordingDekConsumer.h"
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <gtest/gtest.h>
+#include <memory>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace pp::core {
 namespace {
@@ -74,15 +78,19 @@ TEST_F(ProfileSecretsEngineConsumersTest, AFailedUnlockKeepsTheConsumersForTheNe
   EXPECT_TRUE(b.HasDek());
 }
 
-TEST_F(ProfileSecretsEngineConsumersTest, AnUnregisteredConsumerIsNotCalledAgain) {
+// Leaving clears the consumer's key (it holds one only while registered); after that it is never called again.
+TEST_F(ProfileSecretsEngineConsumersTest, AnUnregisteredConsumerLosesItsKeyAndIsNotCalledAgain) {
   RegisteredDekConsumer a_reg(engine_);
   RecordingDekConsumer& a = a_reg.consumer;
   ASSERT_TRUE(static_cast<bool>(engine_.Unlock(SecretText("1234"))));
   engine_.UnregisterDekConsumer(&a);
+  EXPECT_EQ(a.clears, 1);
+  EXPECT_FALSE(a.HasDek());
+  engine_.UnregisterDekConsumer(&a); // not registered: nothing
   engine_.Lock();
   ASSERT_TRUE(static_cast<bool>(engine_.Unlock(SecretText("1234"))));
   EXPECT_EQ(a.sets, 1);
-  EXPECT_EQ(a.clears, 0);
+  EXPECT_EQ(a.clears, 1);
 }
 
 TEST_F(ProfileSecretsEngineConsumersTest, ShutdownClearsAndEmptiesTheList) {
@@ -105,6 +113,137 @@ TEST_F(ProfileSecretsEngineConsumersTest, RedistributeReachesTheSameConsumers) {
   ASSERT_TRUE(static_cast<bool>(engine_.RedistributeUnlockedDek()));
   EXPECT_EQ(a.sets, 2);
   EXPECT_TRUE(a.HasDek());
+}
+
+TEST_F(ProfileSecretsEngineConsumersTest, ARefusedRedistributionLocksAgain) {
+  RegisteredDekConsumer a_reg(engine_);
+  RecordingDekConsumer& a = a_reg.consumer;
+  RegisteredDekConsumer b_reg(engine_);
+  RecordingDekConsumer& b = b_reg.consumer;
+  ASSERT_TRUE(static_cast<bool>(engine_.Unlock(SecretText("1234"))));
+  b.refuse_sets = 1;
+  EXPECT_FALSE(static_cast<bool>(engine_.RedistributeUnlockedDek()));
+  EXPECT_FALSE(engine_.IsUnlocked());
+  EXPECT_FALSE(a.HasDek()) << "no consumer keeps a key the others lack";
+  ASSERT_TRUE(static_cast<bool>(engine_.Unlock(SecretText("1234"))));
+  EXPECT_TRUE(a.HasDek());
+  EXPECT_TRUE(b.HasDek());
+}
+
+TEST_F(ProfileSecretsEngineConsumersTest, ARefusalNamesTheStore) {
+  RegisteredDekConsumer refusing(engine_);
+  refusing.consumer.name = "the message store";
+  refusing.consumer.refuse_sets = 1;
+  auto unlocked = engine_.Unlock(SecretText("1234"));
+  ASSERT_FALSE(static_cast<bool>(unlocked));
+  EXPECT_NE(unlocked.error().message.find("the message store"), std::string::npos) << unlocked.error().message;
+  EXPECT_NE(unlocked.error().message.find("consumer refused the DEK"), std::string::npos);
+  EXPECT_FALSE(engine_.IsUnlocked());
+}
+
+// A consumer that checks the fan-out rules as it is called: never after its unregistration returned, never beside
+// another consumer call (so never two fan-outs at once).
+class CheckingConsumer final : public IDekConsumer {
+public:
+  CheckingConsumer(std::atomic<int>& in_flight, std::atomic<int>& violations)
+      : in_flight_(in_flight), violations_(violations) {}
+
+  Roe<void> SetDek(ByteVector) override {
+    Enter();
+    ++sets;
+    Leave();
+    return {};
+  }
+  void ClearDek() override {
+    Enter();
+    ++clears;
+    Leave();
+  }
+
+  std::atomic<bool> retired{false}; ///< Set once UnregisterDekConsumer returned
+  std::atomic<int> sets{0};
+  std::atomic<int> clears{0};
+
+private:
+  void Enter() {
+    if (in_flight_.fetch_add(1) != 0) {
+      ++violations_;
+    }
+    if (retired.load()) {
+      ++violations_;
+    }
+    std::this_thread::yield();
+  }
+  void Leave() { in_flight_.fetch_sub(1); }
+
+  std::atomic<int>& in_flight_;
+  std::atomic<int>& violations_;
+};
+
+// Every state call from several threads at once: owners registering and unregistering their consumers, Lock, PIN
+// unlocks, redistributions and reads. Under ThreadSanitizer this is also the data-race check.
+TEST_F(ProfileSecretsEngineConsumersTest, CallsFromManyThreadsKeepTheFanOutRules) {
+  ASSERT_TRUE(static_cast<bool>(engine_.Unlock(SecretText("1234"))));
+  std::atomic<int> in_flight{0};
+  std::atomic<int> violations{0};
+  CheckingConsumer resident(in_flight, violations);
+  engine_.RegisterDekConsumer(&resident);
+  std::atomic<bool> stop{false};
+
+  constexpr int kOwners = 3;
+  constexpr int kPerOwner = 150;
+  std::vector<std::vector<std::unique_ptr<CheckingConsumer>>> retired(kOwners);
+  std::vector<std::thread> owners;
+  for (int o = 0; o < kOwners; ++o) {
+    owners.emplace_back([&, o]() {
+      for (int i = 0; i < kPerOwner; ++i) {
+        auto consumer = std::make_unique<CheckingConsumer>(in_flight, violations);
+        engine_.RegisterDekConsumer(consumer.get());
+        std::this_thread::yield();
+        engine_.UnregisterDekConsumer(consumer.get());
+        consumer->retired = true;
+        retired[o].push_back(std::move(consumer)); // kept alive: a late call is counted, not a crash
+      }
+    });
+  }
+  std::thread locker([&]() {
+    while (!stop.load()) {
+      engine_.Lock();
+      std::this_thread::yield();
+    }
+  });
+  std::thread redistributor([&]() {
+    while (!stop.load()) {
+      (void)engine_.RedistributeUnlockedDek(); // refused while locked
+      (void)engine_.IsUnlocked();
+      (void)engine_.NeedsUnlock();
+    }
+  });
+  int unlocks = 0;
+  std::thread unlocker([&]() {
+    for (int i = 0; i < 4; ++i) {
+      if (engine_.Unlock(SecretText("1234"))) {
+        ++unlocks;
+      }
+    }
+  });
+
+  for (auto& owner : owners) {
+    owner.join();
+  }
+  unlocker.join();
+  stop = true;
+  locker.join();
+  redistributor.join();
+  engine_.UnregisterDekConsumer(&resident);
+
+  EXPECT_EQ(violations.load(), 0) << "a consumer was called after it unregistered, or beside another call";
+  EXPECT_EQ(unlocks, 4);
+  EXPECT_GT(resident.sets.load(), 0);
+  EXPECT_GT(resident.clears.load(), 0);
+  for (const auto& owner : retired) {
+    EXPECT_EQ(owner.size(), static_cast<size_t>(kPerOwner));
+  }
 }
 
 } // namespace

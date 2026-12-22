@@ -10,8 +10,11 @@
 
 #include "common/Error.h"
 
+#include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 #include "core/types/CommonNames.h"
@@ -22,14 +25,24 @@ namespace pp::core {
  * Profile PIN vault and DEK fan-out — app-owned; independent of messaging. The app or host owns one per profile; not a
  * singleton.
  *
- * Threads: not thread-safe. Calls must not overlap: the owner serialises every call, the consumer registrations
- * included (one thread, or one sequenced lane; a blocking call such as TryBiometricUnlock moves the whole engine to
- * that lane for its duration, not just the call). A consumer's SetDek and ClearDek run on the calling thread, inside
- * Unlock, TryGraceUnlock, TryBiometricUnlock, RedistributeUnlockedDek, Lock and Shutdown; a consumer must not register
- * or unregister from inside them. The SetOnUnlocked callback runs on the calling thread too, after the fan-out. Lock
- * clears every consumer's key and keeps the list, so the next unlock reaches the same consumers; it is also how a
- * failed unlock ends. Shutdown clears every consumer and then empties the list. A consumer registers once and
- * unregisters (or the list is emptied) before it is destroyed.
+ * Threads: any call may come from any thread. One mutex guards the state, the consumer list and the fan-out; the slow
+ * work runs outside it: the PIN derivation (and a first run's new vault), the face / fingerprint prompt and the grace
+ * read. So a Lock on the UI thread waits at most for one fan-out, never for a prompt or a derivation. Calls that change
+ * the state commit one at a time; an unlock that finds the engine unlocked by another when it commits leaves it so.
+ *
+ * A consumer's SetDek and ClearDek run on the calling thread with that lock held, inside Unlock, TryGraceUnlock,
+ * TryBiometricUnlock, RedistributeUnlockedDek, Lock and Shutdown. They must not call the engine (IsUnlocked and
+ * IsInitialized excepted), nor take a lock that another thread holds while it calls the engine. Register and Unregister
+ * wait for a running fan-out: once UnregisterDekConsumer returns, that consumer is never called again. A consumer holds
+ * the key only while registered: UnregisterDekConsumer clears the leaving consumer's key (its ClearDek), so a store
+ * flushes what needs the key before it unregisters. A consumer
+ * registers once and unregisters (or the list is emptied) before it is destroyed. Lock clears every consumer's key and
+ * keeps the list, so the next unlock reaches the same consumers; it is also how a failed unlock ends. Shutdown clears
+ * every consumer and then empties the list. The SetOnUnlocked callback runs on the calling thread after the fan-out,
+ * outside the lock.
+ *
+ * Set-up calls (AttachGrace, AttachBiometric) come before the engine is shared between threads; ProfileDataDir and
+ * ProfileId are fixed from Initialize to Shutdown.
  */
 class ProfileSecretsEngine {
 public:
@@ -37,14 +50,15 @@ public:
 
   Roe<void> Initialize(const std::string& profile_data_dir);
   void Shutdown();
-  bool IsInitialized() const { return initialized_; }
+  bool IsInitialized() const { return initialized_.load(); }
 
   bool HasVault() const;
   /** Vault exists on disk but DEK not yet distributed to consumers. */
   bool NeedsUnlock() const;
-  bool IsUnlocked() const { return unlocked_; }
+  bool IsUnlocked() const { return unlocked_.load(); }
 
-  /** Create vault (if missing) or unlock with PIN, then fan out DEK to consumers. */
+  /** Create vault (if missing) or unlock with PIN, then fan out DEK to consumers. A consumer that refuses the DEK
+   *  locks again, and the error names it (IDekConsumer::DekConsumerName). */
   Roe<void> Unlock(const SecretText& pin);
   /** Clears every consumer's DEK and locks the vault; the consumers stay registered for the next unlock. */
   void Lock();
@@ -86,10 +100,18 @@ public:
   /** DataKeyVault::ChangePin, then ForgetGrace on success. */
   Roe<void> ChangePin(std::string_view current_pin, std::string_view new_pin);
 
-  /** Re-fan the currently unlocked vault DEK (after link-device wrap of a shared DEK). */
+  /** Re-fan the currently unlocked vault DEK (after link-device wrap of a shared DEK). A refusal locks again. */
   Roe<void> RedistributeUnlockedDek();
+  /** A copy of the unlocked DEK (a Pin-category Required error while locked). The caller wipes it. */
+  Roe<ByteVector> UnlockedDek() const;
 
+  /**
+   * Deprecated: the vault itself, outside the engine's lock (a call on it races every engine call on another thread).
+   * Use VerifyPin to check a PIN, UnlockedDek for the key, HasVault / IsUnlocked for the state, Unlock for a first
+   * run's vault. Kept until the callers have moved.
+   */
   DataKeyVault* Vault();
+  /** Deprecated with Vault(). */
   const DataKeyVault* Vault() const;
 
   const std::string& ProfileDataDir() const { return profile_data_dir_; }
@@ -101,9 +123,26 @@ public:
   void SetOnUnlocked(std::function<void()> callback);
 
 private:
-  Roe<void> DistributeDek(const ByteVector& dek);
-  void ClearConsumerKeys();
-  void NotifyUnlocked();
+  /** What an unlock reads under the lock before its slow part. */
+  struct Snapshot {
+    uint64_t generation = 0;
+    std::string vault_path;
+    std::string profile_id;
+  };
+
+  // Each *Locked function runs with mu_ held.
+  Snapshot SnapshotLocked() const;
+  bool SameRunLocked(const Snapshot& snapshot) const;
+  void EnsureVaultLocked();
+  bool GraceSupportedLocked() const;
+  bool BiometricSupportedLocked() const;
+  Roe<void> DistributeDekLocked(const ByteVector& dek);
+  /** Every consumer gets the open vault's DEK, then the engine is unlocked. */
+  Roe<void> FanOutLocked();
+  /** The vault takes `dek` (wiped) and fans it out; a refusal locks again. */
+  Roe<void> OpenAndFanOutLocked(ByteVector dek);
+  void ClearConsumerKeysLocked();
+  void LockLocked();
 
   std::string profile_data_dir_;
   std::string profile_id_;
@@ -113,8 +152,10 @@ private:
   std::unique_ptr<BiometricUnlock> biometric_;
   std::vector<IDekConsumer*> dek_consumers_;
   std::function<void()> on_unlocked_;
-  bool initialized_ = false;
-  bool unlocked_ = false;
+  uint64_t generation_ = 0; ///< Moves on each Initialize and Shutdown: a slow part that spans one does not commit
+  mutable std::mutex mu_;
+  std::atomic<bool> initialized_{false};
+  std::atomic<bool> unlocked_{false};
 };
 
 } // namespace pp::core
