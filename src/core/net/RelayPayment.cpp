@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <utility>
 
 namespace pp::core {
@@ -196,19 +197,33 @@ Roe<std::vector<RelayOffer>> ReadRelayOffers(const Object& json, const RelayId& 
   if (items == nullptr) {
     return Error("offers: no offers list");
   }
+  // The first entry for each known `who` is checked; an entry whose `who` is not a known name, and a later one for a
+  // `who` already seen, are dropped unchecked. A list that keeps the contract's one per `who` reads the same, and no
+  // list costs more than one signature check per known `who`.
   std::vector<RelayOffer> offers;
+  std::vector<RelayOfferWho> seen_who;
   for (const pp::common::Value& item : items->elements) {
     const Object* object = pp::common::asObject(item);
-    RelayOffer offer;
-    if (object == nullptr || !ReadSignedRelayOffer(*object, owner_key_b64, &offer).accepted() ||
-        offer.relay_id != relay_id || offer.provider != owner) {
+    if (object == nullptr) {
       continue; // reads as no offer
     }
-    const bool seen =
-        std::any_of(offers.begin(), offers.end(), [&](const RelayOffer& o) { return o.who == offer.who; });
-    if (!seen) {
-      offers.push_back(std::move(offer));
+    const std::string who_name = object->getString("who").value_or("");
+    std::optional<RelayOfferWho> who;
+    for (const RelayOfferWho known : {RelayOfferWho::Friends, RelayOfferWho::Anyone}) {
+      if (who_name == RelayOfferWhoName(known)) {
+        who = known;
+      }
     }
+    if (!who || std::find(seen_who.begin(), seen_who.end(), *who) != seen_who.end()) {
+      continue;
+    }
+    seen_who.push_back(*who);
+    RelayOffer offer;
+    if (!ReadSignedRelayOffer(*object, owner_key_b64, &offer).accepted() || offer.relay_id != relay_id ||
+        offer.provider != owner) {
+      continue; // reads as no offer
+    }
+    offers.push_back(std::move(offer));
   }
   return offers;
 }
