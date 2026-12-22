@@ -15,3 +15,9 @@ pp_core_add_lib_folder_tests(
 # retired_keychain_backup_test reads the build's version (the reminder to remove the cleanup).
 target_link_libraries(pp_core_people_test PRIVATE pp_core_runtime)
 target_link_libraries(pp_core_people_test PRIVATE pp_core_people_testing)
+
+# Fuzz targets of the people readers anyone can send to (CS027; docs/FUZZ.md). A card with its keys and signatures is
+# about 15 KB.
+pp_core_add_fuzz_target(account_card LINK pp_core_people MAX_LEN 32768)
+pp_core_add_fuzz_target(account_card_messages LINK pp_core_people MAX_LEN 32768)
+pp_core_add_fuzz_target(relay_grant LINK pp_core_people MAX_LEN 16384)

@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Write the fuzz targets' seeds made from pp-specs' vectors (docs/FUZZ.md; pp-specs cpp-source-layout CS027).
+
+    python3 scripts/fuzz/make_seeds.py <pp-specs vectors dir>
+
+The vectors dir is the pinned tag's (`<build>/_deps/pp_specs-src/vectors` after a configure with the tests on). Each
+target's seeds are under `src/core/<module>/tests/fuzz/<kind>/`; this script owns the files named `vec-*` there, removes
+them and writes them again, the same bytes every time. Every other file is a seed written by hand or an input kept
+after a fault, and stays.
+"""
+
+import base64
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def dump(value):
+    """JSON as the targets read it: compact, keys in the vectors' order."""
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def name_of(text):
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", text)[:80]
+
+
+def typed_blob(vectors):
+    kinds = {"signature-public-key": 1, "signature-secret-key": 2, "signature": 3, "kem-public-key": 4,
+             "kem-private-key": 5, "kem-ciphertext": 6, "aead-sealed": 7}
+    alg = json.loads((vectors / "alg_id_vectors.json").read_text())
+    for i, blob in enumerate(alg["blobs"]):
+        kind = kinds.get(blob["blob_kind"])
+        if kind is None:
+            continue
+        yield f"alg_id-{i}-{name_of(blob['blob_kind'])}", bytes([kind - 1]) + bytes.fromhex(blob["blob_hex"])
+
+
+def kem_binding(vectors):
+    kem = json.loads((vectors / "kem_binding_vectors.json").read_text())
+    for case in kem["receive"]:
+        yield f"kem_binding-{name_of(case['name'])}", dump(case)
+
+
+def relay_certificate(vectors):
+    for file in ("relay_certificate_vectors.json", "relay_certificate_v2_vectors.json"):
+        data = json.loads((vectors / file).read_text())
+        for case in data["cases"]:
+            if "certificate_b64" in case:
+                yield f"{file.split('_vectors')[0]}-{name_of(case['name'])}", base64.b64decode(case["certificate_b64"])
+
+
+def node_relay_records(vectors):
+    data = json.loads((vectors / "node_relay_vectors.json").read_text())
+    side = {
+        "relay_id": data["relay_id"],
+        "owner": data["relay_owner"],
+        "owner_key_b64": data["keys"]["provider"]["typed_public_key_b64"],
+        "now_ms": data["now_ms"],
+    }
+    for case in data["invites"]["cases"]:
+        invite = case.get("invite")
+        if isinstance(invite, dict):
+            frame = {"kind": "invite", **side, "invitee": invite.get("invitee_account_id", ""), "record": invite}
+            yield f"invite-{name_of(case['name'])}", dump(frame)
+    offers = data["offers"]
+    for group in ("records", "unreadable", "offer_set"):
+        for case in offers[group]:
+            offer = case.get("offer")
+            if isinstance(offer, dict):
+                yield f"offer-{group}-{name_of(case['name'])}", dump({"kind": "offer", **side, "record": offer})
+    ends = data["end_notices"]
+    for case in ends["end_set"]:
+        frame = {"kind": "end", **side, "grace_s": ends["grace_s"], "record": case["notice"]}
+        if isinstance(case.get("held"), dict):
+            frame["held"] = case["held"]
+        yield f"end-{name_of(case['name'])}", dump(frame)
+
+
+def provider_receipt(vectors):
+    data = json.loads((vectors / "provider_receipt_vectors.json").read_text())
+    card = data["cards"]["provider"]
+    owned = data["certificates"]["owned"]
+    for case in data["cases"]:
+        frame = {
+            "provider": card["account_id"],
+            "signing_key_b64": card["signing_public_key_b64"],
+            "owned_relays": [data["relay_id"]],
+            "now_ms": case["now_ms"],
+        }
+        for key in ("receipt", "revoke"):
+            if isinstance(case.get(key), dict):
+                frame[key] = case[key]
+                frame["signer"] = case[key].get("signer", "")
+        if frame.get("signer", "").startswith("relay:"):
+            # A relay signed it: the relay's certificate, ~10 KB, only where it is needed.
+            frame["certificate_relay_id"] = data["relay_id"]
+            frame["certificate_b64"] = owned["certificate_b64"]
+        yield f"provider_receipt-{name_of(case['name'])}", dump(frame)
+
+
+def account_card(vectors):
+    data = json.loads((vectors / "account_card_vectors.json").read_text())
+    for case in data["cards"]:
+        yield f"account_card-{name_of(case['name'])}", dump(case["card"])
+    yield "key_card", dump(data["key_card"]["key_card"])
+
+
+def account_card_messages(vectors):
+    data = json.loads((vectors / "account_card_vectors.json").read_text())
+    peers = json.loads((vectors / "peer_request_vectors.json").read_text())
+    key_card = data["key_card"]["key_card"]
+    card = data["cards"][0]["card"]
+    # The shapes EncodeAccountCardRequest / EncodeAccountCardReply write (the signature is not checked by the reader).
+    yield "request", dump({"op": "get_card", "account_id": card["account_id"], "auth": {
+        "auth_version": peers["auth_version"], "requester_account_id": key_card["account_id"],
+        "requester_peer_id": "QmV9s9yvLL12P1eTxDfYX2tcjtYd4kMHY3i5mgm5jDz5mc", "timestamp_ms": peers["timestamp_ms"],
+        "signature": "", "requester_keys": key_card}})
+    yield "reply-card", dump({"card": card})
+    yield "reply-key_card", dump({"key_card": key_card})
+    yield "reply-refused", dump({"ok": False, "code": "update_needed"})
+
+
+def relay_grant(vectors):
+    data = json.loads((vectors / "relay_grant_vectors.json").read_text())
+    for case in data["fixtures"]:
+        grant = case["grant"]
+        if not isinstance(grant, dict):
+            continue
+        frame = {
+            "recipient_account_id": grant.get("recipient_account_id", ""),
+            "sender_account_id": grant.get("sender_account_id", ""),
+            "recipient_public_key_b64": data["recipient_public_key_b64"],
+            "now_ms": grant.get("issued_at", 0) + 86400000 if isinstance(grant.get("issued_at"), int) else 0,
+            "grant": grant,
+        }
+        yield f"relay_grant-{name_of(case['name'])}", dump(frame)
+
+
+def relay_identity(vectors):
+    for file in ("relay_certificate_vectors.json", "relay_certificate_v2_vectors.json"):
+        data = json.loads((vectors / file).read_text())
+        for case in data["cases"]:
+            relay_id = case.get("pinned_relay_id", data.get("relay_id"))
+            if "certificate_b64" in case and relay_id:
+                answer = {"schema_version": 2, "relay_id": relay_id, "certificate_b64": case["certificate_b64"]}
+                yield f"{file.split('_vectors')[0]}-{name_of(case['name'])}", dump(answer)
+
+
+def relay_link(vectors):
+    data = json.loads((vectors / "relay_link_vectors.json").read_text())
+    for group in ("links", "claim_codes"):
+        for case in data[group]:
+            if isinstance(case.get("text"), str):
+                yield f"{group}-{name_of(case['name'])}", case["text"].encode()
+
+
+def blob_id(vectors):
+    store = json.loads((vectors / "node_relay_vectors.json").read_text())["store"]
+    for case in store["blob_ids"]:
+        yield f"id-{name_of(case['name'])}", case["id"].encode()
+        yield f"raw-{name_of(case['name'])}", bytes.fromhex(case["id_hex"])
+    proofs = store["proofs"]
+    for case in proofs["cases"]:
+        yield f"proof-{case['index']}", "\n".join([proofs["id"], *case["path"]]).encode()
+    for case in store["refused_proofs"]:
+        yield f"refused-{name_of(case['name'])}", "\n".join(case["path"]).encode()
+
+
+TARGETS = {
+    "src/core/crypto/tests/fuzz/typed_blob": typed_blob,
+    "src/core/crypto/tests/fuzz/kem_binding": kem_binding,
+    "src/core/crypto/blob/tests/fuzz/blob_id": blob_id,
+    "src/core/net/certificate/tests/fuzz/relay_certificate": relay_certificate,
+    "src/core/net/certificate/tests/fuzz/node_relay_records": node_relay_records,
+    "src/core/net/certificate/tests/fuzz/provider_receipt": provider_receipt,
+    "src/core/net/tests/fuzz/relay_identity": relay_identity,
+    "src/core/net/tests/fuzz/relay_link": relay_link,
+    "src/core/people/tests/fuzz/account_card": account_card,
+    "src/core/people/tests/fuzz/account_card_messages": account_card_messages,
+    "src/core/people/tests/fuzz/relay_grant": relay_grant,
+}
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    vectors = Path(sys.argv[1])
+    for folder, make in TARGETS.items():
+        out = ROOT / folder
+        out.mkdir(parents=True, exist_ok=True)
+        for old in out.glob("vec-*"):
+            old.unlink()
+        count = 0
+        for name, data in make(vectors):
+            (out / f"vec-{name}").write_bytes(data)
+            count += 1
+        print(f"{folder}: {count} seeds")
+
+
+if __name__ == "__main__":
+    main()

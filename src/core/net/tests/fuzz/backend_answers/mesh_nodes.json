@@ -1,0 +1,1 @@
+{"nodes": [{"account_id": "account:new", "amp_wire": 2, "node_version": "4.1.0", "features": ["hop_data_lane"], "endpoints": [{"peer_id": "QmNew", "multiaddrs": ["/ip4/192.168.1.20/udp/4001/quic-v1"]}]}, {"account_id": "account:old", "endpoints": [{"peer_id": "QmOld", "multiaddrs": []}]}, {"account_id": "account:junk", "amp_wire": 99}]}
