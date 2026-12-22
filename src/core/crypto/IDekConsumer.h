@@ -8,8 +8,9 @@
 namespace pp::core {
 
 /**
- * Profile DEK consumer — ConversationsHub fans out unlock/lock via this interface.
- * New at-rest stores implement SetDek/ClearDek and register with the hub.
+ * Profile DEK consumer: an at-rest store that needs the profile's DEK implements SetDek/ClearDek and registers with
+ * the profile's ProfileSecretsEngine, which fans unlock and lock out through this interface (on the engine's caller's
+ * thread; see ProfileSecretsEngine's thread rule).
  */
 class IDekConsumer {
 public:
