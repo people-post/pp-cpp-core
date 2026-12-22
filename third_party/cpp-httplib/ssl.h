@@ -12,10 +12,12 @@ namespace httplib {
 #ifdef CPPHTTPLIB_SSL_ENABLED
 class SSLServer : public Server {
 public:
+  // Each constructor takes the server's ServerConfig (its limits, timeouts and pool), as Server's does.
   SSLServer(const char *cert_path, const char *private_key_path,
             const char *client_ca_cert_file_path = nullptr,
             const char *client_ca_cert_dir_path = nullptr,
-            const char *private_key_password = nullptr);
+            const char *private_key_password = nullptr,
+            const ServerConfig &config = {});
 
   struct PemMemory {
     const char *cert_pem;
@@ -26,12 +28,13 @@ public:
     size_t client_ca_pem_len;
     const char *private_key_password;
   };
-  explicit SSLServer(const PemMemory &pem);
+  explicit SSLServer(const PemMemory &pem, const ServerConfig &config = {});
 
   // The callback receives the ctx_t handle which can be cast to the
   // appropriate backend type (SSL_CTX* for OpenSSL,
   // tls::impl::MbedTlsContext* for Mbed TLS)
-  explicit SSLServer(const tls::ContextSetupCallback &setup_callback);
+  explicit SSLServer(const tls::ContextSetupCallback &setup_callback,
+                     const ServerConfig &config = {});
 
   ~SSLServer() override;
 

@@ -21,7 +21,8 @@ Post. Built as `pp_core_http` (`pp::http`, [CMakeLists.txt](CMakeLists.txt)); ad
    `ThreadPoolConfig::refuse_when_busy` (a new connection while every worker is busy is closed at once instead of
    queued). They live in `Stream` (`set_request_limits`, `end_request_limits`; a WebSocket lifts them after its
    upgrade), `ThreadPool` and `Server::process_request`. Base workers still starting count as free, so the first
-   connections after `listen_after_bind` are not refused.
+   connections after `listen_after_bind` are not refused. `SSLServer` takes the same `ServerConfig` (each
+   constructor's last argument), so an HTTPS server has these limits too.
 4. **Listener options.** The listener sets `SO_REUSEADDR` (on Windows `SO_EXCLUSIVEADDRUSE`), not upstream's
    `SO_REUSEPORT`: another process cannot bind the same port and share its connections unless both ask for
    `ServerConfig::reuse_port`.
