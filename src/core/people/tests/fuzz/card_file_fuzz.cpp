@@ -25,6 +25,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
 
   (void)ReadCardFileChecked(text, kNowMs);
   if (const auto read = ReadCardFile(text, kNowMs)) {
+    // A card CardFileJson refuses is skipped, not an error: an earlier file's keys read, but their holders did not
+    // sign them, so they do not write back (the pp-specs `*_v1` card files).
     if (const auto json = CardFileJson(read->card)) {
       const auto again = ReadCardFile(*json, kNowMs);
       if (!again || again->card != read->card) {
