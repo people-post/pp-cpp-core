@@ -16,3 +16,5 @@ pp_core_add_lib_folder_tests(
 pp_core_add_fuzz_target(relay_certificate LINK pp_core_net_cert MAX_LEN 32768 RUNS 5000)
 pp_core_add_fuzz_target(node_relay_records LINK pp_core_net_cert MAX_LEN 16384)
 pp_core_add_fuzz_target(provider_receipt LINK pp_core_net_cert MAX_LEN 32768)
+# Files and links the user opens or pastes (docs/FUZZ.md, the third group).
+pp_core_add_fuzz_target(relay_origin LINK pp_core_net_cert)

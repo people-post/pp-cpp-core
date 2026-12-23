@@ -16,3 +16,6 @@ pp_core_add_fuzz_target(kem_binding LINK pp_core_crypto MAX_LEN 16384)
 # What a contact sends (docs/FUZZ.md, the second group).
 pp_core_add_fuzz_target(sealed_payload LINK pp_core_crypto)
 pp_core_add_fuzz_target(link_reply LINK pp_core_crypto MAX_LEN 8192)
+# Files and links the user opens or pastes (docs/FUZZ.md, the third group).
+pp_core_add_fuzz_target(link_offer LINK pp_core_crypto MAX_LEN 8192)
+pp_core_add_fuzz_target(recovery_phrase LINK pp_core_crypto)
