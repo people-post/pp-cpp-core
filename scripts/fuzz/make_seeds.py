@@ -211,6 +211,53 @@ def link_reply(vectors):
             yield f"link_handshake-{name_of(case['name'])}", base64.b64decode(case["reply_b64"])
 
 
+def card_file(vectors):
+    data = json.loads((vectors / "card_vectors.json").read_text())
+    for case in data["file_cases"]:
+        file = case["file"]
+        yield f"card_file-{name_of(case['name'])}", dump(file) if isinstance(file, dict) else file.encode()
+    for case in data["text_cases"]:
+        yield f"card_text-{name_of(case['name'])}", case["text"].encode()
+
+
+def shared_file(vectors):
+    data = json.loads((vectors / "card_vectors.json").read_text())
+    for case in data["file_cases"]:
+        if isinstance(case["file"], dict):
+            yield f"card_file-{name_of(case['name'])}", dump(case["file"])
+    certificates = json.loads((vectors / "relay_certificate_v2_vectors.json").read_text())
+    for case in certificates["cases"]:
+        yield f"certificate-{name_of(case['name'])}", dump({
+            "format": "pp-certificate", "version": 1, "kind": "relay-certificate", "note": case["name"],
+            "certificate_b64": case["certificate_b64"]})
+
+
+def link_offer(vectors):
+    data = json.loads((vectors / "link_handshake_vectors.json").read_text())
+    yield "offer_text", data["offer_text"].encode()
+    yield "offer_text_in_words", f"scan this: {data['offer_text']} (expires soon)".encode()
+    yield "offer_bytes", base64.b64decode(data["offer_b64"])
+
+
+def recovery_phrase(vectors):
+    data = json.loads((vectors / "recovery_seed_vectors.json").read_text())
+    for case in data["cases"]:
+        yield f"phrase-{name_of(case['name'])}", case["phrase"].encode()
+
+
+def pay_text(vectors):
+    data = json.loads((vectors / "node_relay_vectors.json").read_text())
+    for case in data["payment_requests"]:
+        yield f"request-{name_of(case['name'])}", case["text"].encode()
+    for case in data["references"]:
+        yield f"reference-{name_of(case['name'])}", case["text"].encode()
+    for i, text in enumerate(data["unreadable_references"]):
+        yield f"unreadable_reference-{i}", text.encode()
+    request = json.loads(data["payment_requests"][0]["json"])
+    for key in ("pay_to", "amount"):
+        yield f"decimal-{key}", request[key].encode()
+
+
 TARGETS = {
     "src/core/crypto/tests/fuzz/typed_blob": typed_blob,
     "src/core/crypto/tests/fuzz/kem_binding": kem_binding,
@@ -227,6 +274,11 @@ TARGETS = {
     "src/core/people/tests/fuzz/account_card": account_card,
     "src/core/people/tests/fuzz/account_card_messages": account_card_messages,
     "src/core/people/tests/fuzz/relay_grant": relay_grant,
+    "src/core/people/tests/fuzz/card_file": card_file,
+    "src/core/people/card/tests/fuzz/shared_file": shared_file,
+    "src/core/crypto/tests/fuzz/link_offer": link_offer,
+    "src/core/crypto/tests/fuzz/recovery_phrase": recovery_phrase,
+    "src/core/payment/codec/tests/fuzz/pay_text": pay_text,
 }
 
 

@@ -2,8 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <new>
+#include <span>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -44,6 +48,39 @@ TEST(SecretTextTest, AMovedOrClearedSecretHoldsNothing) {
   SecretText replaced("old");
   replaced = SecretText("new");
   EXPECT_EQ(replaced.Reveal(), "new");
+}
+
+bool Holds(std::span<const unsigned char> bytes, std::string_view text) {
+  return std::search(bytes.begin(), bytes.end(), text.begin(), text.end()) != bytes.end();
+}
+
+// A short secret (a PIN) lives inside the object, in the string's small buffer. A move leaves that buffer's bytes past
+// the new size of zero, so a wipe over the text alone leaves the secret there.
+TEST(SecretTextTest, AShortSecretLeavesNoByteInAValueItWasMovedFrom) {
+  constexpr std::string_view kPin = "739518";
+  const std::string_view tail = kPin.substr(1); // a move may clear the first byte, not the rest
+  alignas(SecretText) unsigned char moved[sizeof(SecretText)];
+  auto* from = new (moved) SecretText(kPin);
+  const SecretText to(std::move(*from));
+  from->~SecretText();
+  EXPECT_FALSE(Holds(moved, tail)) << "move construction";
+
+  alignas(SecretText) unsigned char assigned[sizeof(SecretText)];
+  from = new (assigned) SecretText(kPin);
+  SecretText target("x");
+  target = std::move(*from);
+  from->~SecretText();
+  EXPECT_FALSE(Holds(assigned, tail)) << "move assignment";
+
+  alignas(std::string) unsigned char given[sizeof(std::string)];
+  auto* text = new (given) std::string(kPin);
+  const SecretText taken(std::move(*text));
+  text->~basic_string();
+  EXPECT_FALSE(Holds(given, tail)) << "a std::string moved in";
+
+  EXPECT_EQ(to.Reveal(), kPin);
+  EXPECT_EQ(target.Reveal(), kPin);
+  EXPECT_EQ(taken.Reveal(), kPin);
 }
 
 } // namespace

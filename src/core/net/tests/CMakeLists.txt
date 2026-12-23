@@ -16,9 +16,10 @@ pp_core_add_lib_folder_tests(
     pp_core_net_registration)
 
 # Fuzz targets of the answers and links the app reads from outside (CS027; docs/FUZZ.md). An identity answer carries a
-# certificate of about 10 KB.
-pp_core_add_fuzz_target(relay_identity LINK pp_core_net MAX_LEN 32768)
+# certificate, about 39 KB with a set change. MAX_LEN stays above the largest seed, or libFuzzer cuts it short without a
+# word.
+pp_core_add_fuzz_target(relay_identity LINK pp_core_net MAX_LEN 49152)
 pp_core_add_fuzz_target(relay_link LINK pp_core_net)
 pp_core_add_fuzz_target(backend_answers LINK pp_core_net MAX_LEN 16384)
-# The answers of a relay the app chose (docs/FUZZ.md, the second group).
-pp_core_add_fuzz_target(relay_answers LINK pp_core_net MAX_LEN 32768)
+# The answers of a relay the app chose (docs/FUZZ.md, the second group); an offers answer reaches about 41 KB.
+pp_core_add_fuzz_target(relay_answers LINK pp_core_net MAX_LEN 49152)

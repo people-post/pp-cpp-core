@@ -24,3 +24,6 @@ pp_core_add_fuzz_target(relay_grant LINK pp_core_people MAX_LEN 16384)
 # What a contact or a server we sign in to sends (docs/FUZZ.md, the second group).
 pp_core_add_fuzz_target(account_locker_record LINK pp_core_people MAX_LEN 16384)
 pp_core_add_fuzz_target(card_ext LINK pp_core_people)
+# Files and links the user opens or pastes (docs/FUZZ.md, the third group). A card file with every entry type is about
+# 35 KB: MAX_LEN stays above the largest seed, or libFuzzer cuts it short without a word.
+pp_core_add_fuzz_target(card_file LINK pp_core_people MAX_LEN 40960)

@@ -14,14 +14,19 @@ namespace pp::core {
  * compile), no conversion to a string and no `c_str()`. `Reveal()` is the one way to the text, for the code that
  * really uses the secret (a KDF, a cipher, a codec, an HTTP header); `rg 'Reveal\(\)'` lists every such place.
  *
- * The held text is wiped when the value is destroyed or replaced (best effort: what a caller copies out of
- * `Reveal()` is the caller's to keep short-lived).
+ * The held text is wiped when the value is destroyed or replaced, and so is a value it was moved out of and a
+ * std::string moved into it: their whole buffers, since a short text lives inside the string object and a move leaves
+ * its bytes there. Best effort: what a caller copies out of `Reveal()`, or copies in, is the caller's to keep
+ * short-lived.
  */
 class SecretText {
 public:
   // Implicit from text: a string may become a secret freely; only the way back out is guarded.
   SecretText() = default;
-  SecretText(std::string text) : text_(std::move(text)) {}  // NOLINT(google-explicit-constructor)
+  SecretText(const std::string& text) : text_(text) {}      // NOLINT(google-explicit-constructor)
+  SecretText(std::string&& text) : text_(std::move(text)) { // NOLINT(google-explicit-constructor)
+    WipeString(text); // NOLINT(bugprone-use-after-move): the moved-from buffer still holds a short text's bytes
+  }
   SecretText(std::string_view text) : text_(text) {}        // NOLINT(google-explicit-constructor)
   SecretText(const char* text) : text_(text ? text : "") {} // NOLINT(google-explicit-constructor)
 
@@ -68,13 +73,18 @@ private:
     return diff == 0;
   }
 
-  void Wipe() noexcept {
+  void Wipe() noexcept { WipeString(text_); }
+
+  // The whole buffer, not only the text: a moved-from string keeps old bytes past its size (a short one inside the
+  // object). Growing to capacity() does not reallocate, so this cannot throw.
+  static void WipeString(std::string& text) noexcept {
+    text.resize(text.capacity());
     // volatile: the compiler may not drop stores to memory that is about to be freed.
-    volatile char* bytes = text_.data();
-    for (std::size_t i = 0; i < text_.size(); ++i) {
+    volatile char* bytes = text.data();
+    for (std::size_t i = 0; i < text.size(); ++i) {
       bytes[i] = 0;
     }
-    text_.clear();
+    text.clear();
   }
 
   std::string text_;

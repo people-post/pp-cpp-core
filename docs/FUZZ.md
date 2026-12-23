@@ -80,12 +80,12 @@ it found and stays for good. Seed folders are bytes (`.gitattributes`).
 
 | Who sends it | Decoder | Target |
 |---|---|---|
-| A pasted or opened card | `ReadCardFile`, `FindCardText`, `ReadCardFileChecked` | none yet |
-| An operator's file | `ReadCertificateFile`, `ReadSharedFile` | none yet |
-| A link the user types | `ParseRelayOrigin`, `ParseRelayLink` | none yet |
-| A wallet's QR or paste | `ReadPayRequest`, `ReadPayDecimal`, `ReadPayReference` | none yet |
-| A scanned link offer | `ReadLinkOffer`, `FindLinkPayload` | none yet |
-| The user's recovery phrase | `DecodeRecoveryPhrase` | none yet |
+| A pasted or opened card | `ReadCardFile`, `FindCardText` (round trips through `CardFileJson`, `CardText`), `ReadCardFileChecked` | `card_file` |
+| An operator's file | `ReadCertificateFile` (round trip), `ReadSharedFile` | `shared_file` |
+| A link the user types | `ParseRelayOrigin`, `ParseRelayLink` (what is taken parses as itself) | `relay_origin` |
+| A wallet's QR or paste | `ReadPayRequest`, `ReadPayDecimal`, `ReadPayReference` (round trips) | `pay_text` |
+| A scanned link offer | `ReadLinkOffer`, `FindLinkPayload` (round trip) | `link_offer` |
+| The user's recovery phrase | `DecodeRecoveryPhrase` (round trip) | `recovery_phrase` |
 
 Not listed, because the program wrote the bytes itself or they are its configuration: the stores (relays, pins,
 receipts, inbox cursors, promises, contacts, identity, profiles), the client-compat cache, `ParseStatusHttpBind`, the

@@ -66,9 +66,13 @@ std::optional<int64_t> ParseLimit(const char* value, const LimitRange range, con
   }
 }
 
-void WarnNotAWholeNumber(const char* name, const char* value, const LimitRange range) {
+void detail::WarnNotAWholeNumber(const char* name, const char* value, const LimitRange range) {
   logging::getLogger("Config").warning << name << "=" << value << " is not a " << RangeWord(range)
                                        << " whole number: ignored";
+}
+
+void WarnNotAWholeNumber(const char* name, const char* value, const LimitRange range) {
+  detail::WarnNotAWholeNumber(name, value, range);
 }
 
 std::optional<int64_t> ReadOldNameCountEnv(const char* old_name, const char* name, const LimitRange range) {

@@ -26,10 +26,21 @@ enum class LimitRange { Positive, NonNegative };
 /** `value` as a whole number in [0 or 1, max]; nothing otherwise (not a number, trailing text, negative, too big). */
 std::optional<int64_t> ParseLimit(const char* value, LimitRange range, int64_t max);
 
-/** Warns, on the "Config" logger, that `name`=`value` is not a positive (or non-negative) whole number: ignored. */
+namespace detail {
+/**
+ * Warns, on the "Config" logger, that `name`=`value` is not a positive (or non-negative) whole number: ignored. Here
+ * only for the templates below; not an API.
+ */
+void WarnNotAWholeNumber(const char* name, const char* value, LimitRange range);
+} // namespace detail
+
+/**
+ * Deprecated: not an API (the templates below use detail::WarnNotAWholeNumber); removed at the next major. Same as
+ * detail::WarnNotAWholeNumber.
+ */
 void WarnNotAWholeNumber(const char* name, const char* value, LimitRange range);
 
-/** A count from `name` into `out`; a bad value keeps `out`, with a warning (WarnNotAWholeNumber). */
+/** A count from `name` into `out`; a bad value keeps `out`, with a warning. */
 template <typename Count>
 void ApplyLimitCountEnv(const char* name, const LimitRange range, std::optional<Count>& out) {
   const char* value = EnvOrNull(name);
@@ -41,7 +52,7 @@ void ApplyLimitCountEnv(const char* name, const LimitRange range, std::optional<
   if (const auto parsed = ParseLimit(value, range, max)) {
     out = static_cast<Count>(*parsed);
   } else {
-    WarnNotAWholeNumber(name, value, range);
+    detail::WarnNotAWholeNumber(name, value, range);
   }
 }
 
@@ -55,7 +66,7 @@ void ApplyLimitDurationEnv(const char* name, std::optional<Duration>& out) {
   if (const auto parsed = ParseLimit(value, LimitRange::NonNegative, std::numeric_limits<int64_t>::max())) {
     out = Duration(*parsed);
   } else {
-    WarnNotAWholeNumber(name, value, LimitRange::NonNegative);
+    detail::WarnNotAWholeNumber(name, value, LimitRange::NonNegative);
   }
 }
 
