@@ -27,5 +27,7 @@ enable_testing()
 set(PP_CORE_PAYMENT_CODEC_BUILD_TESTS ON)
 include(PpCorePaymentCodec)
 
-# The codec's folder is added EXCLUDE_FROM_ALL, as in any consumer: build it and its tests by default here.
-add_custom_target(payment_codec_alone ALL DEPENDS pp_core_payment_codec pp_core_payment_codec_test)
+# The codec's folder is added EXCLUDE_FROM_ALL, as in any consumer: build it, its tests and its fuzz target's seed
+# replay by default here.
+add_custom_target(payment_codec_alone ALL
+  DEPENDS pp_core_payment_codec pp_core_payment_codec_test pp_core_fuzz_pay_text)
