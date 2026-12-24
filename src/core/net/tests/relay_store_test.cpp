@@ -848,7 +848,9 @@ TEST_P(RelayStoreTransferTest, CancelStopsAtTheNextMessage) {
 }
 
 TEST_P(RelayStoreTransferTest, FilesGoInAndOut) {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "pp_core_relay_store_test";
+  // One folder per carriage: the two run side by side, and on Windows they share the temp folder.
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / ("pp_core_relay_store_test_" + CarriageName(GetParam()));
   std::filesystem::create_directories(dir);
   const std::vector<uint8_t> bytes = Pattern(2 * kC + 9, 7);
   {
