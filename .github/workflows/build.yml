@@ -260,6 +260,21 @@ jobs:
             fi
           done
 
+      # Identity alone (cmake/PpCoreIdentity.cmake): on the card's floor, with no pp-cpp-mesh-types, curl or OpenSSL
+      # (pp-specs programs/dependency-graph DG008).
+      - name: Identity alone
+        shell: bash
+        run: |
+          cmake -S cmake/consumers/identity -B build-identity -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON
+          cmake --build build-identity --config Release -j "$(cmake -P cmake/HostCores.cmake)"
+          ctest --test-dir build-identity -C Release --output-on-failure --no-tests=error
+          for dep in pp_cpp_mesh_types curl; do
+            if [ -d "build-identity/_deps/${dep}-src" ]; then
+              echo "::error::identity alone fetched ${dep}"
+              exit 1
+            fi
+          done
+
       # The payment codecs alone (cmake/PpCorePaymentCodec.cmake), as a wallet builds them: on pp-cpp-common only, with
       # no pp-cpp-crypto, pp-cpp-mesh-types or curl (pp-specs contracts/relay/PAYMENT.md).
       - name: The payment codec alone

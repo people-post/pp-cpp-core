@@ -3,7 +3,6 @@ include(PpCoreBase)
 pp_core_capability(people)
 
 add_library(pp_core_people_types STATIC
-  types/KeyCard.cpp
   types/PeopleDiscoveryBlocks.cpp)
 add_library(pp::core_people_types ALIAS pp_core_people_types)
 target_include_directories(pp_core_people_types PUBLIC ${PP_CAPABILITY_SRC})
@@ -12,6 +11,8 @@ pp_core_apply_warnings(pp_core_people_types)
 
 # The card and the shared files, network-free (card/: its own folder and target).
 add_subdirectory(card)
+# Identity: the account, its keys, its card and its entries, the device's id, and checking them (pp_core_identity).
+include(${CMAKE_CURRENT_SOURCE_DIR}/Identity.cmake)
 
 set(PP_DOMAIN_PEOPLE_SOURCES
   AvatarGlyph.cpp
@@ -24,7 +25,6 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   ContactReachability.cpp
   ContactsStore.cpp
   ContactAddressDisclosure.cpp
-  IdentityStore.cpp
   LinkDeviceCoordinator.cpp
   LinkDeviceExchange.cpp
   LinkOffer.cpp
@@ -36,27 +36,19 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   LastGoodRelayStore.cpp
   RelayGrantSigner.cpp
   RelaySetRules.cpp
-  OwnedRelays.cpp
-  DeviceFeatures.cpp
   AmpRelays.cpp
   PeerAccountBook.cpp
   PeopleLookupFailure.cpp
   PeerDisplayLabel.cpp
   RegistrationStatus.cpp
-  AccountCard.cpp
-  CardKeys.cpp
-  CardMessaging.cpp
-  DevicePeerId.cpp
-  PeerCards.cpp
   AccountCardRequest.cpp
-  PeerKemKeyStore.cpp
-  PeerSigningKeyStore.cpp
 )
 
 pp_core_add_lib_library(pp_core_people
   SOURCES ${PP_DOMAIN_PEOPLE_SOURCES}
   PUBLIC_LIBS
     pp_core_people_types
+    pp_core_identity
     pp_core_people_card
     pp_core_error
     pp_core_crypto
