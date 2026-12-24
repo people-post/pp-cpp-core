@@ -5,6 +5,7 @@
 #include "core/crypto/MessageCipher.h"
 #include "core/crypto/RecoverySeed.h"
 #include "core/crypto/SignedBytes.h"
+#include "core/crypto/internal/HkdfPrk.h"
 #include "core/crypto/TypedBlob.h"
 #include "core/error/AppError.h"
 
@@ -88,17 +89,13 @@ Roe<void> CheckExtensions(const pp::ExtArea& ext, const char* what) {
 }
 
 Roe<ByteVector> ReplyKey(const ByteVector& shared_secret) {
-  EnsureSodiumInit();
-  unsigned char prk[crypto_kdf_hkdf_sha256_KEYBYTES];
-  if (crypto_kdf_hkdf_sha256_extract(prk, reinterpret_cast<const unsigned char*>(kReplyHkdfSalt),
-                                     std::strlen(kReplyHkdfSalt), shared_secret.data(), shared_secret.size()) != 0) {
+  const auto prk = ExtractPrk(kReplyHkdfSalt, shared_secret);
+  if (!prk) {
     return Error("link reply: HKDF extract failed");
   }
   ByteVector key(kReplyKeyBytes);
-  const int expanded =
-      crypto_kdf_hkdf_sha256_expand(key.data(), key.size(), kReplyKeyInfo, std::strlen(kReplyKeyInfo), prk);
-  sodium_memzero(prk, sizeof(prk));
-  if (expanded != 0) {
+  if (crypto_kdf_hkdf_sha256_expand(key.data(), key.size(), kReplyKeyInfo, std::strlen(kReplyKeyInfo),
+                                    prk->View().data()) != 0) {
     return Error("link reply: HKDF expand failed");
   }
   return key;
