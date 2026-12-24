@@ -54,10 +54,30 @@ Roe<void> CheckVaultHeader(const ByteVector& bytes) {
   return {};
 }
 
+/** `bytes` as a key, then the buffer wiped whatever its size: no path after this has a plain DEK to wipe. */
+std::optional<pp::crypto::SecretArray<kDataEncryptionKeySize>> TakeKey(ByteVector& bytes) {
+  auto key = pp::crypto::SecretArray<kDataEncryptionKeySize>::CopyOf(bytes);
+  pp::crypto::WipeWhole(bytes);
+  return key;
+}
+
 } // namespace
 
 DataKeyVault::DataKeyVault(std::string vault_path, std::string profile_id)
     : vault_path_(std::move(vault_path)), profile_id_(std::move(profile_id)) {}
+
+DataKeyVault::DataKeyVault(const DataKeyVault& other) : vault_path_(other.vault_path_), profile_id_(other.profile_id_) {
+  if (other.dek_) {
+    dek_.emplace(other.dek_->Copy());
+  }
+}
+
+DataKeyVault::DataKeyVault(DataKeyVault&& other) noexcept
+    : vault_path_(std::move(other.vault_path_)),
+      profile_id_(std::move(other.profile_id_)),
+      dek_(std::move(other.dek_)) {
+  other.dek_.reset();
+}
 
 DataKeyVault::~DataKeyVault() {
   Lock();
@@ -68,7 +88,9 @@ DataKeyVault& DataKeyVault::operator=(const DataKeyVault& other) {
     Lock();
     vault_path_ = other.vault_path_;
     profile_id_ = other.profile_id_;
-    dek_ = other.dek_;
+    if (other.dek_) {
+      dek_.emplace(other.dek_->Copy());
+    }
   }
   return *this;
 }
@@ -79,7 +101,7 @@ DataKeyVault& DataKeyVault::operator=(DataKeyVault&& other) noexcept {
     vault_path_ = std::move(other.vault_path_);
     profile_id_ = std::move(other.profile_id_);
     dek_ = std::move(other.dek_);
-    other.dek_.clear();
+    other.dek_.reset();
   }
   return *this;
 }
@@ -98,31 +120,29 @@ bool DataKeyVault::Exists() const {
 }
 
 void DataKeyVault::Lock() {
-  if (!dek_.empty()) {
-    sodium_memzero(dek_.data(), dek_.size());
-    dek_.clear();
-  }
+  dek_.reset(); // the key wipes itself
 }
 
 Roe<ByteVector> DataKeyVault::Dek() const {
-  if (dek_.empty()) {
+  if (!dek_) {
     return AppError::Pin(Err::Pin::Required, "Profile vault is locked");
   }
-  return dek_;
+  const auto bytes = dek_->View();
+  return ByteVector(bytes.begin(), bytes.end());
 }
 
 Roe<void> DataKeyVault::UnlockWithDek(ByteVector dek) {
-  if (dek.size() != kDataEncryptionKeySize) {
+  auto key = TakeKey(dek);
+  if (!key) {
     return Error("Invalid DEK size");
   }
-  Lock();
-  dek_ = std::move(dek);
+  dek_ = std::move(*key);
   return {};
 }
 
-Roe<ByteVector> DataKeyVault::WrapDek(const ByteVector& kek, const ByteVector& dek) const {
+Roe<ByteVector> DataKeyVault::WrapDek(const Key& kek, const Key& dek) const {
   const std::string aad = FileCipher::BuildAad("vault-dek", profile_id_);
-  return FileCipher::Encrypt(kek, dek, aad);
+  return FileCipher::Encrypt(kek.View(), dek.View(), aad);
 }
 
 Roe<ByteVector> DataKeyVault::ReadVaultFile() const {
@@ -186,8 +206,7 @@ Roe<ByteVector> DataKeyVault::SealDek(const ByteVector& dek, const std::string_v
   if (!kek) {
     return kek.error();
   }
-  auto wrapped = FileCipher::Encrypt(*kek, dek, FileCipher::BuildAad("vault-dek", profile_id));
-  sodium_memzero(kek->data(), kek->size());
+  auto wrapped = FileCipher::Encrypt(kek->View(), dek, FileCipher::BuildAad("vault-dek", profile_id));
   if (!wrapped) {
     return wrapped.error();
   }
@@ -201,10 +220,7 @@ Roe<void> DataKeyVault::WriteSealed(const ByteVector& vault_bytes) const {
   return AtomicFileWrite::Write(vault_path_, vault_bytes);
 }
 
-Roe<void> DataKeyVault::WrapAndStore(std::string_view pin, ByteVector dek) {
-  if (dek.size() != kDataEncryptionKeySize) {
-    return Error("Invalid DEK size");
-  }
+Roe<void> DataKeyVault::WrapAndStore(std::string_view pin, Key dek) {
   auto params = PinKeyDeriver::GenerateParams();
   if (!params) {
     return params.error();
@@ -214,36 +230,37 @@ Roe<void> DataKeyVault::WrapAndStore(std::string_view pin, ByteVector dek) {
     return kek.error();
   }
   auto wrapped = WrapDek(*kek, dek);
-  sodium_memzero(kek->data(), kek->size());
   if (!wrapped) {
-    sodium_memzero(dek.data(), dek.size());
     return wrapped.error();
   }
   if (auto written = WriteVaultFile(*params, *wrapped); !written) {
-    sodium_memzero(dek.data(), dek.size());
     return written.error();
   }
-  Lock();
   dek_ = std::move(dek);
   return {};
 }
 
 Roe<void> DataKeyVault::Create(std::string_view pin) {
-  EnsureSodiumInit();
-  ByteVector dek(kDataEncryptionKeySize);
-  randombytes_buf(dek.data(), dek.size());
-  return CreateWithDek(pin, std::move(dek));
-}
-
-Roe<void> DataKeyVault::CreateWithDek(std::string_view pin, ByteVector dek) {
   if (Exists()) {
     return Error("vault.bin already exists");
   }
-  return WrapAndStore(pin, std::move(dek));
+  return WrapAndStore(pin, Key::Random());
+}
+
+Roe<void> DataKeyVault::CreateWithDek(std::string_view pin, ByteVector dek) {
+  auto key = TakeKey(dek);
+  if (Exists()) {
+    return Error("vault.bin already exists");
+  }
+  if (!key) {
+    return Error("Invalid DEK size");
+  }
+  return WrapAndStore(pin, std::move(*key));
 }
 
 Roe<void> DataKeyVault::ReplaceWithDek(std::string_view pin, ByteVector dek) {
-  if (dek.size() != kDataEncryptionKeySize) {
+  auto key = TakeKey(dek);
+  if (!key) {
     return Error("Invalid DEK size");
   }
   if (Exists()) {
@@ -251,7 +268,7 @@ Roe<void> DataKeyVault::ReplaceWithDek(std::string_view pin, ByteVector dek) {
       return unlocked.error();
     }
   }
-  return WrapAndStore(pin, std::move(dek));
+  return WrapAndStore(pin, std::move(*key));
 }
 
 Roe<void> DataKeyVault::Unlock(std::string_view pin) {
@@ -259,17 +276,26 @@ Roe<void> DataKeyVault::Unlock(std::string_view pin) {
   if (!bytes) {
     return bytes.error();
   }
-  auto dek = UnwrapDekFromVaultBytes(*bytes, profile_id_, pin);
+  auto dek = UnwrapKey(*bytes, profile_id_, pin);
   if (!dek) {
     return dek.error();
   }
-  Lock();
   dek_ = std::move(*dek);
   return {};
 }
 
 Roe<ByteVector> DataKeyVault::UnwrapDekFromVaultBytes(const ByteVector& vault_bytes, std::string_view profile_id,
                                                       std::string_view pin) {
+  auto dek = UnwrapKey(vault_bytes, profile_id, pin);
+  if (!dek) {
+    return dek.error();
+  }
+  const auto bytes = dek->View();
+  return ByteVector(bytes.begin(), bytes.end());
+}
+
+Roe<DataKeyVault::Key> DataKeyVault::UnwrapKey(const ByteVector& vault_bytes, std::string_view profile_id,
+                                               std::string_view pin) {
   if (auto checked = CheckVaultHeader(vault_bytes); !checked) {
     return checked.error();
   }
@@ -297,12 +323,15 @@ Roe<ByteVector> DataKeyVault::UnwrapDekFromVaultBytes(const ByteVector& vault_by
   if (!kek) {
     return kek.error();
   }
-  auto dek = FileCipher::Decrypt(*kek, *wrapped, FileCipher::BuildAad("vault-dek", profile_id));
-  sodium_memzero(kek->data(), kek->size());
+  auto dek = FileCipher::Decrypt(kek->View(), std::move(*wrapped), FileCipher::BuildAad("vault-dek", profile_id));
   if (!dek) {
     return AppError::Pin(Err::Pin::Generic, "Incorrect PIN or corrupt vault").WithUser(Localized("pin.error.wrong"));
   }
-  return dek;
+  auto key = TakeKey(*dek);
+  if (!key) {
+    return Error("vault.bin holds a DEK of the wrong size");
+  }
+  return std::move(*key);
 }
 
 Roe<void> DataKeyVault::ChangePin(std::string_view old_pin, std::string_view new_pin) {
@@ -312,11 +341,10 @@ Roe<void> DataKeyVault::ChangePin(std::string_view old_pin, std::string_view new
   if (!bytes) {
     return bytes.error();
   }
-  auto unwrapped = UnwrapDekFromVaultBytes(*bytes, profile_id_, old_pin);
-  if (!unwrapped) {
-    return unwrapped.error();
+  auto dek = UnwrapKey(*bytes, profile_id_, old_pin);
+  if (!dek) {
+    return dek.error();
   }
-  ByteVector dek = std::move(*unwrapped);
   auto params = PinKeyDeriver::GenerateParams();
   if (!params) {
     return params.error();
@@ -325,19 +353,15 @@ Roe<void> DataKeyVault::ChangePin(std::string_view old_pin, std::string_view new
   if (!kek) {
     return kek.error();
   }
-  auto wrapped = WrapDek(*kek, dek);
-  sodium_memzero(kek->data(), kek->size());
+  auto wrapped = WrapDek(*kek, *dek);
   if (!wrapped) {
     return wrapped.error();
   }
   if (auto written = WriteVaultFile(*params, *wrapped); !written) {
-    sodium_memzero(dek.data(), dek.size());
     return written.error();
   }
-  if (dek_.empty()) {
-    dek_ = std::move(dek);
-  } else {
-    sodium_memzero(dek.data(), dek.size());
+  if (!dek_) {
+    dek_ = std::move(*dek);
   }
   return {};
 }

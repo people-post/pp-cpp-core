@@ -142,6 +142,42 @@ TEST_F(KeyWipeTest, AVaultAssignedOverLeavesNoKey) {
   EXPECT_EQ(watch.Unwiped(), 0);
 }
 
+// A DEK handed in is wiped whatever the call does with it, refusals included.
+TEST_F(KeyWipeTest, ARefusedDekLeavesNoKey) {
+  const std::string path = (dir_ / "vault.bin").string();
+  {
+    DataKeyVault maker(path, "profile");
+    ASSERT_TRUE(static_cast<bool>(maker.CreateWithDek("1234", ByteVector(kDataEncryptionKeySize, 0x11))));
+  }
+  WatchFrees watch;
+  {
+    DataKeyVault vault(path, "profile");
+    EXPECT_FALSE(vault.CreateWithDek("1234", ByteVector(kDataEncryptionKeySize, kKeyByte))) << "the vault exists";
+    EXPECT_FALSE(vault.ReplaceWithDek("9999", ByteVector(kDataEncryptionKeySize, kKeyByte))) << "wrong PIN";
+    EXPECT_FALSE(vault.UnlockWithDek(ByteVector(kDataEncryptionKeySize + 1, kKeyByte))) << "wrong size";
+    EXPECT_FALSE(vault.IsUnlocked());
+  }
+  EXPECT_EQ(watch.Unwiped(), 0);
+}
+
+// Unlocking decrypts the DEK into a buffer of its own: that buffer goes wiped, and so does the DEK a refused PIN
+// change unwrapped before it failed.
+TEST_F(KeyWipeTest, UnlockingAndAFailedPinChangeLeaveNoKey) {
+  const std::string path = (dir_ / "vault.bin").string();
+  {
+    DataKeyVault maker(path, "profile");
+    ASSERT_TRUE(static_cast<bool>(maker.CreateWithDek("1234", ByteVector(kDataEncryptionKeySize, kKeyByte))));
+  }
+  WatchFrees watch;
+  {
+    DataKeyVault vault(path, "profile");
+    ASSERT_TRUE(static_cast<bool>(vault.Unlock("1234")));
+    vault.Lock();
+    EXPECT_FALSE(vault.ChangePin("1234", "")) << "the new PIN is refused after the old one unwrapped the DEK";
+  }
+  EXPECT_EQ(watch.Unwiped(), 0);
+}
+
 TEST_F(KeyWipeTest, AnEngineDroppedWhileUnlockedLeavesNoKey) {
   {
     // The vault file under a known DEK, made outside the watch.
