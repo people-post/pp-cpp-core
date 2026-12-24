@@ -13,7 +13,8 @@ pp_core_add_lib_folder_tests(
     pp_core_net_testing
     CURL::libcurl
     pp_core_sockets
-    pp_core_net_registration)
+    pp_core_net_registration
+    ${CMAKE_DL_LIBS})
 
 # Fuzz targets of the answers and links the app reads from outside (CS027; docs/FUZZ.md). An identity answer carries a
 # certificate, about 39 KB with a set change. MAX_LEN stays above the largest seed, or libFuzzer cuts it short without a

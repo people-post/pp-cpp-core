@@ -35,9 +35,12 @@ struct HttpTransferResult {
   enum class Ended {
     /** An answer came: `status_code` and `body` (a redirect is never followed: a 3xx is the answer). */
     kAnswered,
-    /** The answer was longer than `max_response_bytes`: it was cut off. */
+    /**
+     * The answer was longer than `max_response_bytes`: it was cut off. `status_code` is the answer's and `body` what
+     * was taken of it, no more than `max_response_bytes`.
+     */
     kTooLong,
-    /** Every address the host gave was refused by the public-address check: nothing connected. */
+    /** Nothing connected, and the public-address check refused at least one address the host gave. */
     kAddressRefused,
     /** No answer: `error`. */
     kFailed,

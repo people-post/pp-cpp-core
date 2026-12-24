@@ -410,20 +410,25 @@ public:
       switch (result.ended) {
         case HttpTransferResult::Ended::kFailed:
           return NoAnswer(result); // nothing answered: maybe this device's own network; try again
-        case HttpTransferResult::Ended::kTooLong:
         case HttpTransferResult::Ended::kAddressRefused:
           return Dropped(result.tag); // the URL's own fault, every time: another source
+        case HttpTransferResult::Ended::kTooLong:
+          if (result.status_code == 200) {
+            return Dropped(result.tag); // more than the chunk: the URL's own fault, every time
+          }
+          break; // a refusal, however long its page: judged below like any other
         case HttpTransferResult::Ended::kAnswered:
           break;
       }
-      if (result.status_code == 200) {
+      if (result.ended == HttpTransferResult::Ended::kAnswered && result.status_code == 200) {
         return StoreGotChunk{.chunk = result.tag,
                              .proof = std::move(read.proof),
                              .bytes = std::vector<uint8_t>(result.body.begin(), result.body.end())};
       }
-      // Refused: judged when the refusal came. In the URL's last 5 s (or after) its time had passed, and it is asked
-      // for again; earlier, it is dropped and the reader uses another source.
-      if (result.ended_ms - read.given_ms < url_ttl_ms_ - kUrlLastMs) {
+      // Refused (any answer but 200): judged when the refusal came, against the time of the answer that gave the URL.
+      // In the URL's last 5 s (or after) its time had passed, and it is asked for again; earlier, it is dropped and
+      // the reader uses another source.
+      if (result.ended_ms - read.given_ms < read.ttl_ms - kUrlLastMs) {
         return Dropped(result.tag);
       }
       if (!asked_again_.insert(result.tag).second) {
@@ -436,7 +441,9 @@ public:
 private:
   struct Read {
     std::vector<std::string> proof;
+    /** When the answer that gave the URL came, and the time it gave the URL. */
     int64_t given_ms = 0;
+    int64_t ttl_ms = 0;
   };
 
   static StoreGotChunk Dropped(const uint64_t chunk) {
@@ -524,7 +531,7 @@ private:
       if (!url || proof_json == nullptr) {
         return Error("relay store: a get answer gives no URL");
       }
-      Read read{.given_ms = given_ms};
+      Read read{.given_ms = given_ms, .ttl_ms = url_ttl_ms_};
       for (const Value& hash : proof_json->elements) {
         const auto* text = std::get_if<std::string>(&hash);
         read.proof.push_back(text != nullptr ? *text : std::string());
@@ -573,6 +580,7 @@ private:
   std::string base_host_;
   uint64_t byte_length_ = 0;
   uint64_t chunk_count_ = 0;
+  /** The time the latest answer gave its URLs; each read keeps its own. */
   int64_t url_ttl_ms_ = 0;
   std::deque<uint64_t> to_ask_;
   /** The chunks of the request for URLs in flight, if one is. */

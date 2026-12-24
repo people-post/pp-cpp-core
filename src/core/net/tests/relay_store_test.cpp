@@ -31,7 +31,29 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
+
+#if defined(__linux__)
+#include <cstring>
+#include <dlfcn.h>
+#include <netdb.h>
+
+namespace {
+constexpr const char* kSlowName = "slow-name.invalid";
+}
+
+/** The system's lookup, except that kSlowName takes five seconds and then is not found. */
+extern "C" int getaddrinfo(const char* node, const char* service, const addrinfo* hints, addrinfo** found) {
+  using Lookup = int (*)(const char*, const char*, const addrinfo*, addrinfo**);
+  static const auto system_lookup = reinterpret_cast<Lookup>(dlsym(RTLD_NEXT, "getaddrinfo"));
+  if (node != nullptr && std::strcmp(node, kSlowName) == 0) {
+    std::this_thread::sleep_for(std::chrono::seconds(5));
+    return EAI_NONAME;
+  }
+  return system_lookup(node, service, hints, found);
+}
+#endif
 
 namespace pp::core {
 namespace {
@@ -233,6 +255,8 @@ struct FakeRelay {
   /** Every path answers 404 with no store code: a relay without the HTTPS binding. */
   bool not_served = false;
   uint64_t url_ttl_s = 60;
+  /** The page a chunk URL's refusal carries. */
+  std::string refusal_page;
   /** How a chunk's URL read goes, when not plainly: refused, expired (the clock jumps first), redirected, longer. */
   enum class ReadFault { kRefused, kExpired, kExpiredOnce, kRedirect, kLonger };
   std::map<uint64_t, ReadFault> read_faults;
@@ -611,13 +635,13 @@ private:
     }
     switch (fault->second) {
       case FakeRelay::ReadFault::kRefused:
-        return {.status = 403, .headers = {}, .body = ""};
+        return {.status = 403, .headers = {}, .body = relay_.refusal_page};
       case FakeRelay::ReadFault::kExpiredOnce:
         relay_.read_faults.erase(fault);
         [[fallthrough]];
       case FakeRelay::ReadFault::kExpired:
         clock_ += static_cast<int64_t>(relay_.url_ttl_s) * 1000 - 4000; // into its last 5 s
-        return {.status = 403, .headers = {}, .body = ""};
+        return {.status = 403, .headers = {}, .body = relay_.refusal_page};
       case FakeRelay::ReadFault::kRedirect:
         return {.status = 302, .headers = {{"Location", server_.Origin() + "/c/0"}}, .body = ""};
       case FakeRelay::ReadFault::kLonger: {
@@ -1054,6 +1078,24 @@ TEST(RelayStoreHttpsTest, AChunkUrlIsAskedAgainOnlyWhenItsTimeHasPassed) {
   ASSERT_TRUE(dropped) << dropped.error().message;
   EXPECT_EQ(dropped->outcome.code, StoreCode::kBadChunk) << "refused in its time: another source";
   EXPECT_EQ(dropped->outcome.chunk, 1u);
+
+  // A refusal is any answer but 200, however long its page: a small chunk's longer page is still read as a refusal.
+  for (const auto fault : {FakeRelay::ReadFault::kExpiredOnce, FakeRelay::ReadFault::kRefused}) {
+    TransferFixture small(Carriage::kHttps, Pattern(kC + 10));
+    small.relay.HasAll();
+    small.relay.read_faults[1] = fault;
+    small.relay.refusal_page = std::string(300, 'x');
+    MemorySink got;
+    const auto result = small.transfer.Get(small.relay.tree.id(), got, true, kReceiptNowMs);
+    ASSERT_TRUE(result) << result.error().message;
+    if (fault == FakeRelay::ReadFault::kExpiredOnce) {
+      EXPECT_TRUE(result->complete())
+          << "a 10-byte chunk's URL refused in its last 5 s with a 300-byte page: asked again";
+    } else {
+      EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "refused in its time, with a long page: dropped";
+      EXPECT_EQ(result->outcome.chunk, 1u);
+    }
+  }
 }
 
 TEST(RelayStoreHttpsTest, TheReaderTakesNothingOnTrustFromAChunkUrl) {
@@ -1184,6 +1226,27 @@ TEST(RelayStoreHttpsTest, AnEndedTransferDoesNotWaitForTheReadsStillInFlight) {
     EXPECT_EQ(result->outcome.chunk, 1u);
     EXPECT_LT(Clock::now() - began, std::chrono::seconds(3));
   }
+#if defined(__linux__)
+  for (const bool cancel : {false, true}) {
+    // Chunk 1's host is a name whose lookup takes five seconds: ending the transfer does not wait for the lookup.
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    if (!cancel) {
+      f.relay.tamper = {0};
+    }
+    f.relay.urls[1] = std::string("https://") + kSlowName + "/c/1";
+    MemorySink sink;
+    std::atomic<bool> fetched{false};
+    const auto began = Clock::now();
+    const auto result = f.transfer.Get(
+        f.relay.tree.id(), sink, true, kReceiptNowMs, {},
+        {.progress = [&](uint64_t, uint64_t) { fetched = cancel; }, .cancelled = [&] { return fetched.load(); }});
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->cancelled, cancel);
+    EXPECT_LT(Clock::now() - began, std::chrono::seconds(2))
+        << (cancel ? "a cancel" : "a bad chunk") << " ends the transfer while a name is still being looked up";
+  }
+#endif
 }
 
 TEST(RelayStoreHttpsTest, APutRefusalNamesAChunkOnlyWhenItIsTheChunks) {

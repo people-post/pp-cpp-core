@@ -627,7 +627,7 @@ struct Transfer {
   curl_slist* headers = nullptr;
   ResponseBuffer response;
   PublicOnlySocketTestExemption exemption;
-  /** The public-address check refused an address this request tried. */
+  /** The public-address check refused an address this request tried (and nothing connected, if it failed). */
   bool address_refused = false;
   ~Transfer() {
     if (headers != nullptr) {
@@ -698,6 +698,9 @@ void HttpTransfers::Start(HttpTransferRequest request) {
   transfer->curl = curl;
   ApplyCurlSslDefaults(curl);
   ApplyStallLimit(curl);
+  // A request removed while its name is still being looked up does not wait for the lookup: it is left to end on its
+  // own thread, which frees what it holds. Without this, ending at once waits as long as the system's resolver.
+  curl_easy_setopt(curl, CURLOPT_QUICK_EXIT, 1L);
   if (r.restrict_to_public_https) {
     const bool first_hop_local = g_first_hop_local_for_test.load();
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, first_hop_local ? "http,https" : "https");
@@ -768,6 +771,8 @@ std::optional<HttpTransferResult> HttpTransfers::Next(const std::chrono::millise
       HttpTransferResult result{.tag = transfer->request.tag, .ended_ms = state_->now_ms()};
       if (transfer->response.limit_exceeded) {
         result.ended = HttpTransferResult::Ended::kTooLong;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &result.status_code);
+        result.body = std::move(transfer->response.body);
       } else if (code != CURLE_OK && transfer->address_refused) {
         result.ended = HttpTransferResult::Ended::kAddressRefused;
       } else if (code != CURLE_OK) {
