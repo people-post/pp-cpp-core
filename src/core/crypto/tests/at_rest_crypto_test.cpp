@@ -127,6 +127,32 @@ TEST_F(AtRestCryptoTest, CopiesAndMovesKeepTheKeyWhereItBelongs) {
   EXPECT_TRUE(open.IsUnlocked()) << "the original keeps its own";
 }
 
+// The edges of the same: a locked vault copies its lock, a vault assigned to itself keeps its key, and a refused key
+// leaves the one held alone.
+TEST_F(AtRestCryptoTest, CopiesAndMovesAtTheEdges) {
+  const ByteVector dek(kDataEncryptionKeySize, 0x5A);
+  DataKeyVault vault((dir_ / "a.bin").string(), "profile-a");
+  ASSERT_TRUE(static_cast<bool>(vault.UnlockWithDek(dek)));
+
+  DataKeyVault moved(std::move(vault));
+  EXPECT_FALSE(vault.IsUnlocked()) << "moved from by construction: locked"; // NOLINT(bugprone-use-after-move)
+  EXPECT_EQ(*moved.Dek(), dek);
+
+  const DataKeyVault locked((dir_ / "b.bin").string(), "profile-b");
+  DataKeyVault over = moved;
+  over = locked;
+  EXPECT_FALSE(over.IsUnlocked()) << "a locked vault copied over an unlocked one locks it";
+
+  DataKeyVault& same = moved;
+  moved = same;
+  EXPECT_EQ(*moved.Dek(), dek) << "copy-assigned to itself";
+  moved = std::move(same);
+  EXPECT_EQ(*moved.Dek(), dek) << "move-assigned to itself";
+
+  EXPECT_FALSE(moved.UnlockWithDek(ByteVector(kDataEncryptionKeySize - 1, 0x11)));
+  EXPECT_EQ(*moved.Dek(), dek) << "a refused key leaves the held one";
+}
+
 TEST_F(AtRestCryptoTest, ReplaceWithDekOverwritesExistingVault) {
   const auto vault_path = (dir_ / "vault-replace.bin").string();
   ByteVector local_dek(kDataEncryptionKeySize, 0x11);

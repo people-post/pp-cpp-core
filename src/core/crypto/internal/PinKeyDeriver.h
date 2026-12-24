@@ -1,6 +1,8 @@
 #pragma once
 
+#include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoTypes.h"
+#include "crypto/Secret.h"
 
 #include "common/Error.h"
 
@@ -21,7 +23,9 @@ class PinKeyDeriver {
 public:
   static PinKdfParams DefaultParams();
   static Roe<PinKdfParams> GenerateParams();
-  static Roe<ByteVector> DeriveKek(std::string_view pin, const PinKdfParams& params);
+  /** The key that wraps the DEK, from `pin` (Argon2id); held as a secret, wiped when it goes. */
+  static Roe<pp::crypto::SecretArray<kDataEncryptionKeySize>> DeriveKek(std::string_view pin,
+                                                                        const PinKdfParams& params);
 };
 
 } // namespace pp::core

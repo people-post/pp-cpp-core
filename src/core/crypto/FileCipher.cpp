@@ -4,6 +4,7 @@
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/EncryptedPayload.h"
 #include "core/crypto/MessageCipher.h"
+#include "crypto/Aead.h"
 #include <sodium.h>
 #include <algorithm>
 #include "core/types/CommonNames.h"
@@ -14,7 +15,8 @@ std::string FileCipher::BuildAad(std::string_view purpose, std::string_view prof
   return std::string(purpose) + "|" + std::string(profile_id) + "|" + std::to_string(schema_version);
 }
 
-Roe<ByteVector> FileCipher::Encrypt(const ByteVector& dek, const ByteVector& plaintext, std::string_view aad) {
+Roe<ByteVector> FileCipher::Encrypt(std::span<const uint8_t> dek, std::span<const uint8_t> plaintext,
+                                    std::string_view aad) {
   if (dek.size() != kDataEncryptionKeySize) {
     return Error("Invalid DEK size");
   }
@@ -41,19 +43,11 @@ Roe<ByteVector> FileCipher::Encrypt(const ByteVector& dek, const ByteVector& pla
   return out;
 }
 
-Roe<ByteVector> FileCipher::Decrypt(const ByteVector& dek, const ByteVector& blob, std::string_view aad) {
-  if (dek.size() != kDataEncryptionKeySize) {
-    return Error("Invalid DEK size");
-  }
-  auto decoded = EncryptedPayload::DecodeBlob(blob);
-  if (!decoded) {
-    return decoded.error();
-  }
-  const ByteVector aad_bytes(aad.begin(), aad.end());
-  return MessageCipher::Decrypt(dek, *decoded, aad_bytes);
+Roe<ByteVector> FileCipher::Decrypt(std::span<const uint8_t> dek, const ByteVector& blob, std::string_view aad) {
+  return Decrypt(dek, ByteVector(blob), aad);
 }
 
-Roe<ByteVector> FileCipher::Decrypt(const ByteVector& dek, ByteVector&& blob, std::string_view aad) {
+Roe<ByteVector> FileCipher::Decrypt(std::span<const uint8_t> dek, ByteVector&& blob, std::string_view aad) {
   if (dek.size() != kDataEncryptionKeySize) {
     return Error("Invalid DEK size");
   }
@@ -61,8 +55,14 @@ Roe<ByteVector> FileCipher::Decrypt(const ByteVector& dek, ByteVector&& blob, st
   if (!decoded) {
     return decoded.error();
   }
-  const ByteVector aad_bytes(aad.begin(), aad.end());
-  return MessageCipher::Decrypt(dek, *decoded, aad_bytes);
+  ByteVector& text = decoded->ciphertext;
+  const std::span<const uint8_t> aad_bytes(reinterpret_cast<const uint8_t*>(aad.data()), aad.size());
+  auto length = pp::crypto::XChaCha20Poly1305::OpenInto(dek, decoded->nonce, text, aad_bytes, text);
+  if (!length) {
+    return length.error();
+  }
+  text.resize(*length);
+  return std::move(text);
 }
 
 } // namespace pp::core

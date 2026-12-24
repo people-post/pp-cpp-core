@@ -23,7 +23,8 @@ Roe<PinKdfParams> PinKeyDeriver::GenerateParams() {
   return params;
 }
 
-Roe<ByteVector> PinKeyDeriver::DeriveKek(std::string_view pin, const PinKdfParams& params) {
+Roe<pp::crypto::SecretArray<kDataEncryptionKeySize>> PinKeyDeriver::DeriveKek(std::string_view pin,
+                                                                              const PinKdfParams& params) {
   if (pin.empty()) {
     return Error("PIN must not be empty");
   }
@@ -34,12 +35,15 @@ Roe<ByteVector> PinKeyDeriver::DeriveKek(std::string_view pin, const PinKdfParam
     return Error("Invalid PIN KDF limits");
   }
   EnsureSodiumInit();
-  ByteVector kek(kDataEncryptionKeySize);
-  if (crypto_pwhash(kek.data(), kek.size(), pin.data(), pin.size(), params.salt.data(), params.opslimit,
-                    params.memlimit, crypto_pwhash_ALG_ARGON2ID13) != 0) {
+  auto kek =
+      pp::crypto::SecretArray<kDataEncryptionKeySize>::Filled([&](std::span<uint8_t, kDataEncryptionKeySize> out) {
+        return crypto_pwhash(out.data(), out.size(), pin.data(), pin.size(), params.salt.data(), params.opslimit,
+                             params.memlimit, crypto_pwhash_ALG_ARGON2ID13) == 0;
+      });
+  if (!kek) {
     return Error("PIN key derivation failed");
   }
-  return kek;
+  return std::move(*kek);
 }
 
 } // namespace pp::core

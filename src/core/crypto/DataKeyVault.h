@@ -1,10 +1,13 @@
 #pragma once
 
+#include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoTypes.h"
 #include "core/crypto/internal/PinKeyDeriver.h"
 
 #include "common/Error.h"
+#include "crypto/Secret.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include "core/types/CommonNames.h"
@@ -14,14 +17,19 @@ namespace pp::core {
 /**
  * PIN-wrapped profile DEK vault (`vault.bin`).
  * Unlocked DEK lives in memory until Lock(); forgotten PIN → wipe profile (no recovery).
+ *
+ * The DEK is held as a secret (crypto::SecretArray), and so is the PIN-derived key that wraps it: both are wiped when
+ * they go, on error paths too. A DEK handed in as ByteVector is taken in and its buffer wiped, whatever the call's
+ * outcome; one handed out (Dek, UnwrapDekFromVaultBytes) is the caller's to wipe.
  */
 class DataKeyVault {
 public:
   explicit DataKeyVault(std::string vault_path, std::string profile_id);
   /** Wipes the unlocked DEK (as Lock): a vault dropped while unlocked leaves no key in freed memory. */
   ~DataKeyVault();
-  DataKeyVault(const DataKeyVault&) = default;
-  DataKeyVault(DataKeyVault&&) noexcept = default;
+  DataKeyVault(const DataKeyVault& other);
+  /** The moved-from vault is locked. */
+  DataKeyVault(DataKeyVault&& other) noexcept;
   /** Assignments wipe the DEK they replace first. */
   DataKeyVault& operator=(const DataKeyVault& other);
   DataKeyVault& operator=(DataKeyVault&& other) noexcept;
@@ -30,7 +38,7 @@ public:
   static bool Exists(const std::string& vault_path);
 
   bool Exists() const;
-  bool IsUnlocked() const { return !dek_.empty(); }
+  bool IsUnlocked() const { return dek_.has_value(); }
   const std::string& ProfileId() const { return profile_id_; }
 
   Roe<void> Create(std::string_view pin);
@@ -69,14 +77,17 @@ public:
   Roe<void> WriteSealed(const ByteVector& vault_bytes) const;
 
 private:
+  using Key = pp::crypto::SecretArray<kDataEncryptionKeySize>;
+
+  static Roe<Key> UnwrapKey(const ByteVector& vault_bytes, std::string_view profile_id, std::string_view pin);
   static Roe<ByteVector> BuildVaultBytes(const PinKdfParams& params, const ByteVector& wrapped_dek);
   Roe<void> WriteVaultFile(const PinKdfParams& params, const ByteVector& wrapped_dek) const;
-  Roe<void> WrapAndStore(std::string_view pin, ByteVector dek);
-  Roe<ByteVector> WrapDek(const ByteVector& kek, const ByteVector& dek) const;
+  Roe<void> WrapAndStore(std::string_view pin, Key dek);
+  Roe<ByteVector> WrapDek(const Key& kek, const Key& dek) const;
 
   std::string vault_path_;
   std::string profile_id_;
-  ByteVector dek_;
+  std::optional<Key> dek_; // engaged only while unlocked, and then always set
 };
 
 } // namespace pp::core
