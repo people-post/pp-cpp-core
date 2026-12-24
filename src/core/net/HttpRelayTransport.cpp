@@ -3,6 +3,7 @@
 #include "core/error/AppError.h"
 #include "core/tls/RelayClientHeader.h"
 #include "core/net/HttpClient.h"
+#include "core/net/RelayStore.h"
 
 #include <array>
 #include <utility>
@@ -28,6 +29,10 @@ constexpr std::array kPaths = {
     RelayPath{relay_op::kRevoke, "/v1/register/revoke"},
     RelayPath{relay_op::kReceipt, "/v1/receipts/renew"},
     RelayPath{relay_op::kReceiptRevoke, "/v1/receipts/revoke"},
+    RelayPath{relay_op::kStoreHold, "/v1/store/hold"},
+    RelayPath{relay_op::kStoreRelease, "/v1/store/release"},
+    RelayPath{relay_op::kStoreList, "/v1/store/list"},
+    RelayPath{relay_op::kStoreReport, "/v1/store/report"},
 };
 
 } // namespace

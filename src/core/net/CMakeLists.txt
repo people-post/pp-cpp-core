@@ -18,6 +18,8 @@ pp_core_add_lib_library(pp_core_net
     RelayBlobSignPayload.cpp
     RelayStore.cpp
     RelayStoreSignPayload.cpp
+    RelayStoreAmp.cpp
+    RelayStoreHttps.cpp
     RelayStoreTransfer.cpp
     RelayAudience.cpp
     RelayIdentity.cpp

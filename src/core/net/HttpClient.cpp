@@ -10,6 +10,7 @@
 
 #include "core/types/CommonNames.h"
 
+#include "core/net/internal/HttpTransfers.h"
 #include "core/net/internal/PublicOnlySocket.h"
 
 #include <curl/curl.h>
@@ -19,6 +20,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -612,6 +614,187 @@ std::map<std::string, std::string> HttpClient::WithContentSha256(const std::stri
     out.emplace(std::string(kContentSha256Header), Sha256Hex(body));
   }
   return out;
+}
+
+// ---- HttpTransfers ----
+
+namespace {
+
+/** One running request of HttpTransfers: its easy handle and everything curl points into. */
+struct Transfer {
+  HttpTransferRequest request;
+  CURL* curl = nullptr;
+  curl_slist* headers = nullptr;
+  ResponseBuffer response;
+  PublicOnlySocketTestExemption exemption;
+  /** The public-address check refused an address this request tried (and nothing connected, if it failed). */
+  bool address_refused = false;
+  ~Transfer() {
+    if (headers != nullptr) {
+      curl_slist_free_all(headers);
+    }
+    if (curl != nullptr) {
+      curl_easy_cleanup(curl);
+    }
+  }
+};
+
+/** OpenPublicOnlySocket, noting a refusal (`clientp`: the Transfer). */
+curl_socket_t OpenCheckedSocket(void* clientp, const curlsocktype purpose, struct curl_sockaddr* address) {
+  auto* transfer = static_cast<Transfer*>(clientp);
+  const curl_socket_t socket = OpenPublicOnlySocket(&transfer->exemption, purpose, address);
+  if (socket == CURL_SOCKET_BAD) {
+    transfer->address_refused = true;
+  }
+  return socket;
+}
+
+} // namespace
+
+struct HttpTransfers::State {
+  std::function<int64_t()> now_ms;
+  CURLM* multi = nullptr;
+  std::map<CURL*, std::unique_ptr<Transfer>> running;
+  std::deque<HttpTransferResult> done;
+};
+
+HttpTransfers::HttpTransfers(std::function<int64_t()> now_ms) : state_(std::make_unique<State>()) {
+  state_->now_ms = std::move(now_ms);
+  state_->multi = curl_multi_init();
+}
+
+HttpTransfers::~HttpTransfers() {
+  for (auto& [curl, transfer] : state_->running) {
+    curl_multi_remove_handle(state_->multi, curl);
+  }
+  state_->running.clear();
+  if (state_->multi != nullptr) {
+    curl_multi_cleanup(state_->multi);
+  }
+}
+
+void HttpTransfers::Start(HttpTransferRequest request) {
+  const auto fail = [&](Error error) {
+    state_->done.push_back(HttpTransferResult{.tag = request.tag,
+                                              .ended = HttpTransferResult::Ended::kFailed,
+                                              .error = std::move(error),
+                                              .ended_ms = state_->now_ms()});
+  };
+  if (!PassesRequestGate(request.method.c_str(), request.url)) {
+    fail(AppError::Network(Err::Network::HttpError, "request refused by the test gate"));
+    return;
+  }
+  auto transfer = std::make_unique<Transfer>();
+  transfer->request = std::move(request);
+  const HttpTransferRequest& r = transfer->request;
+  CURL* curl = curl_easy_init();
+  if (state_->multi == nullptr || curl == nullptr) {
+    if (curl != nullptr) {
+      curl_easy_cleanup(curl);
+    }
+    fail(AppError::Internal("Failed to init curl"));
+    return;
+  }
+  transfer->curl = curl;
+  ApplyCurlSslDefaults(curl);
+  ApplyStallLimit(curl);
+  // A request removed while its name is still being looked up does not wait for the lookup: it is left to end on its
+  // own thread, which frees what it holds. Without this, ending at once waits as long as the system's resolver.
+  curl_easy_setopt(curl, CURLOPT_QUICK_EXIT, 1L);
+  if (r.restrict_to_public_https) {
+    const bool first_hop_local = g_first_hop_local_for_test.load();
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, first_hop_local ? "http,https" : "https");
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    curl_easy_setopt(curl, CURLOPT_OPENSOCKETFUNCTION, OpenCheckedSocket);
+    curl_easy_setopt(curl, CURLOPT_OPENSOCKETDATA, transfer.get());
+    transfer->exemption.opens_left = first_hop_local ? 1 : 0;
+    curl_easy_setopt(curl, CURLOPT_PROXY, "");
+    curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
+  }
+  transfer->response.max_bytes = r.max_response_bytes;
+  curl_easy_setopt(curl, CURLOPT_URL, r.url.c_str());
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &transfer->response);
+  curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, r.method.c_str());
+  curl_easy_setopt(curl, CURLOPT_PRIVATE, transfer.get());
+  static const std::string kNoBody;
+  const std::string& body = r.body != nullptr ? *r.body : kNoBody;
+  const auto headers = SendContentSha256() ? HttpClient::WithContentSha256(r.method, body, r.headers) : r.headers;
+  for (const auto& [key, value] : headers) {
+    transfer->headers = curl_slist_append(transfer->headers, (key + ": " + value).c_str());
+  }
+  if (transfer->headers != nullptr) {
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, transfer->headers);
+  }
+  if (r.body != nullptr && !r.body->empty()) {
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, r.body->data());
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(r.body->size()));
+  }
+  if (curl_multi_add_handle(state_->multi, curl) != CURLM_OK) {
+    fail(AppError::Internal("Failed to start a request"));
+    return;
+  }
+  state_->running.emplace(curl, std::move(transfer));
+}
+
+size_t HttpTransfers::Pending() const {
+  return state_->running.size() + state_->done.size();
+}
+
+std::optional<HttpTransferResult> HttpTransfers::Next(const std::chrono::milliseconds wait) {
+  const auto deadline = std::chrono::steady_clock::now() + wait;
+  while (true) {
+    if (!state_->done.empty()) {
+      HttpTransferResult result = std::move(state_->done.front());
+      state_->done.pop_front();
+      return result;
+    }
+    if (state_->running.empty()) {
+      return std::nullopt;
+    }
+    int still_running = 0;
+    curl_multi_perform(state_->multi, &still_running);
+    int queued = 0;
+    while (CURLMsg* message = curl_multi_info_read(state_->multi, &queued)) {
+      if (message->msg != CURLMSG_DONE) {
+        continue;
+      }
+      CURL* curl = message->easy_handle;
+      const CURLcode code = message->data.result;
+      curl_multi_remove_handle(state_->multi, curl);
+      const auto found = state_->running.find(curl);
+      if (found == state_->running.end()) {
+        continue;
+      }
+      std::unique_ptr<Transfer> transfer = std::move(found->second);
+      state_->running.erase(found);
+      HttpTransferResult result{.tag = transfer->request.tag, .ended_ms = state_->now_ms()};
+      if (transfer->response.limit_exceeded) {
+        result.ended = HttpTransferResult::Ended::kTooLong;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &result.status_code);
+        result.body = std::move(transfer->response.body);
+      } else if (code != CURLE_OK && transfer->address_refused) {
+        result.ended = HttpTransferResult::Ended::kAddressRefused;
+      } else if (code != CURLE_OK) {
+        result.ended = HttpTransferResult::Ended::kFailed;
+        result.error = TransferFailure(code, 0);
+      } else {
+        result.ended = HttpTransferResult::Ended::kAnswered;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &result.status_code);
+        result.body = std::move(transfer->response.body);
+      }
+      state_->done.push_back(std::move(result));
+    }
+    if (!state_->done.empty()) {
+      continue;
+    }
+    const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    if (left.count() <= 0) {
+      return std::nullopt;
+    }
+    curl_multi_poll(state_->multi, nullptr, 0, static_cast<int>(std::min<int64_t>(left.count(), 1000)), nullptr);
+  }
 }
 
 } // namespace pp::core

@@ -1,32 +1,65 @@
 // The store, the client's side (pp-specs contracts/relay/STORE.md): the calls on the relay protocol with their answers
-// and refusals, and the bytes protocol's put and get against a relay played here.
+// and refusals, and the bytes' put and get against a relay played here, on Amp and over HTTPS (§ Over HTTPS).
 
+#include "core/net/HttpClient.h"
+#include "core/net/HttpRelayTransport.h"
 #include "core/net/RelayStore.h"
 #include "core/net/RelayStoreSignPayload.h"
 #include "core/net/RelayStoreTransfer.h"
+#include "core/sockets/testing/ScriptedHttpServer.h"
+#include "core/tls/RelayClientHeader.h"
 
 #include "core/net/certificate/tests/ReceiptTestKeys.h"
 
+#include "core/crypto/CryptoUtil.h"
 #include "core/crypto/TypedBlob.h"
 
 #include "common/ValueJson.h"
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <deque>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <ostream>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
+
+#if defined(__linux__)
+#include <cstring>
+#include <dlfcn.h>
+#include <netdb.h>
+
+namespace {
+constexpr const char* kSlowName = "slow-name.invalid";
+}
+
+/** The system's lookup, except that kSlowName takes five seconds and then is not found. */
+extern "C" int getaddrinfo(const char* node, const char* service, const addrinfo* hints, addrinfo** found) {
+  using Lookup = int (*)(const char*, const char*, const addrinfo*, addrinfo**);
+  static const auto system_lookup = reinterpret_cast<Lookup>(dlsym(RTLD_NEXT, "getaddrinfo"));
+  if (node != nullptr && std::strcmp(node, kSlowName) == 0) {
+    std::this_thread::sleep_for(std::chrono::seconds(5));
+    return EAI_NONAME;
+  }
+  return system_lookup(node, service, hints, found);
+}
+#endif
 
 namespace pp::core {
 namespace {
 
 using test::kReceiptNowMs;
+using test::ScriptedHttpServer;
 using test::World;
 
 constexpr uint64_t kC = kBlobChunkBytes;
@@ -214,6 +247,21 @@ struct FakeRelay {
   int opens = 0;
   std::vector<Object> open_bodies;
   uint64_t written = 0;
+  // Over HTTPS only.
+  /** The holds asked again (each a round's start after the first). */
+  std::vector<Object> hold_bodies;
+  /** Requests answered 401 before the relay takes an open (a relay that no longer takes it). */
+  int refuse_401 = 0;
+  /** Every path answers 404 with no store code: a relay without the HTTPS binding. */
+  bool not_served = false;
+  uint64_t url_ttl_s = 60;
+  /** The page a chunk URL's refusal carries. */
+  std::string refusal_page;
+  /** How a chunk's URL read goes, when not plainly: refused, expired (the clock jumps first), redirected, longer. */
+  enum class ReadFault { kRefused, kExpired, kExpiredOnce, kRedirect, kLonger };
+  std::map<uint64_t, ReadFault> read_faults;
+  /** A chunk's URL as given; empty: the relay's own. */
+  std::map<uint64_t, std::string> urls;
 
   explicit FakeRelay(std::vector<uint8_t> bytes) : blob(std::move(bytes)) {
     tree = BlobIdBuilder().Update(blob).Finish();
@@ -226,6 +274,22 @@ struct FakeRelay {
       n += b ? 0 : 1;
     }
     return n;
+  }
+  StoreHoldAnswer HoldAnswer(const int64_t until = 0, const StoreRead read = StoreRead::kAccounts) const {
+    return StoreHoldAnswer{.state = Missing() == 0 ? StoreState::kComplete : StoreState::kPending,
+                           .until = until,
+                           .read = read,
+                           .chunk_count = tree.chunk_count(),
+                           .need = Missing() == 0 ? std::vector<StoreChunkRange>{} : Need()};
+  }
+  std::vector<uint8_t> Chunk(const uint64_t k) const {
+    const uint64_t from = k * kC;
+    std::vector<uint8_t> bytes(blob.begin() + static_cast<std::ptrdiff_t>(from),
+                               blob.begin() + static_cast<std::ptrdiff_t>(from + BlobChunkSize(blob.size(), k)));
+    if (tamper.contains(k)) {
+      bytes[0] ^= 1;
+    }
+    return bytes;
   }
   std::vector<StoreChunkRange> Need() const {
     std::vector<StoreChunkRange> need;
@@ -308,14 +372,7 @@ public:
     }
     body.set("proof", Object::array(std::move(proof)));
     out_.push_back(Bytes(StoreAnswerFrame(200, "", body)));
-    const uint64_t from = *chunk * kC;
-    std::vector<uint8_t> bytes(
-        relay_.blob.begin() + static_cast<std::ptrdiff_t>(from),
-        relay_.blob.begin() + static_cast<std::ptrdiff_t>(from + BlobChunkSize(relay_.blob.size(), *chunk)));
-    if (relay_.tamper.contains(*chunk)) {
-      bytes[0] ^= 1;
-    }
-    out_.push_back(std::move(bytes));
+    out_.push_back(relay_.Chunk(*chunk));
     return {};
   }
   Roe<std::vector<uint8_t>> Receive(std::chrono::milliseconds) override {
@@ -406,23 +463,262 @@ public:
   std::vector<uint8_t> bytes;
 };
 
-struct TransferFixture {
-  explicit TransferFixture(std::vector<uint8_t> bytes) : relay(std::move(bytes)) {}
-  FakeRelay relay;
-  std::shared_ptr<FixedRelayAudience> audience = std::make_shared<FixedRelayAudience>(kPeer);
-  RelayStoreTransfer transfer{std::make_shared<FakeOpener>(relay), audience, World().account.account_id,
-                              World().account.Signer()};
+std::string HeaderOf(const std::string& head, const std::string& name) {
+  const std::string needle = "\r\n" + name + ": ";
+  const auto at = head.find(needle);
+  if (at == std::string::npos) {
+    return {};
+  }
+  const auto start = at + needle.size();
+  return head.substr(start, head.find("\r\n", start) - start);
+}
+
+ScriptedHttpServer::Reply Json(const long status, const Object& body) {
+  return {
+      .status = static_cast<int>(status), .headers = {{"Content-Type", "application/json"}}, .body = DumpJson(body)};
+}
+
+ScriptedHttpServer::Reply Refusal(const long status, const std::string& code, Object extras = {}) {
+  extras.set("error", "refused");
+  extras.set("code", code);
+  return Json(status, extras);
+}
+
+/** The same relay over HTTPS (STORE.md § Over HTTPS), on a loopback server: the chunk URLs are its own. */
+class HttpsFakeRelay {
+public:
+  HttpsFakeRelay(FakeRelay& relay, ScriptedHttpServer& server, std::atomic<int64_t>& clock)
+      : relay_(relay), server_(server), clock_(clock) {
+    server_.SetHandler([this](const ScriptedHttpServer::Request& request) {
+      std::lock_guard lock(mutex_);
+      return Answer(request);
+    });
+  }
+  /** The put opens the relay took, from their headers, and each put's proof header ("-" when absent). */
+  std::vector<Object> put_opens;
+  std::vector<std::string> put_proofs;
+  /** The chunk URLs read. */
+  std::vector<std::string> reads;
+  std::vector<std::string> read_heads;
+
+private:
+  ScriptedHttpServer::Reply Answer(const ScriptedHttpServer::Request& request) {
+    const std::string path = request.target.substr(0, request.target.find('?'));
+    if (relay_.not_served) {
+      return {.status = 404, .headers = {}, .body = "not here"};
+    }
+    if (request.method == "GET" && path.starts_with("/c/")) {
+      return Read(request, std::stoull(path.substr(3)));
+    }
+    if (relay_.refuse_401 > 0) {
+      --relay_.refuse_401;
+      return Refusal(401, "invalid_signature");
+    }
+    if (request.method == "POST" && path == "/v1/store/hold") {
+      relay_.hold_bodies.push_back(*TryParseObject(request.body));
+      ++relay_.opens;
+      const Object& body = relay_.hold_bodies.back();
+      const StoreRead read = body.getString("read") == "anyone" ? StoreRead::kAnyone : StoreRead::kAccounts;
+      return Json(200, StoreHoldAnswerToJson(relay_.HoldAnswer(body.getIf<int64_t>("until").value_or(0), read)));
+    }
+    const std::string blobs = "/v1/store/blobs/";
+    if (request.method == "PUT" && path.starts_with(blobs)) {
+      return Put(request, path.substr(blobs.size()));
+    }
+    if (request.method == "POST" && path == "/v1/store/get") {
+      return Get(*TryParseObject(request.body));
+    }
+    return {.status = 404, .headers = {}, .body = ""};
+  }
+
+  ScriptedHttpServer::Reply Put(const ScriptedHttpServer::Request& request, const std::string& rest) {
+    const auto at = rest.find("/chunks/");
+    const std::string blob_id = rest.substr(0, at);
+    const uint64_t k = std::stoull(rest.substr(at + 8));
+    const auto open_json = Base64UrlDecode(HeaderOf(request.head, "X-PP-Store-Open"));
+    if (!open_json) {
+      return Refusal(400, "invalid_request");
+    }
+    const auto open = TryParseObject(std::string(open_json->begin(), open_json->end()));
+    if (!open || open->getString("blob_id") != blob_id) {
+      return Refusal(400, "invalid_request");
+    }
+    put_opens.push_back(*open);
+    relay_.open_bodies.push_back(*open);
+    const std::string proof_text = HeaderOf(request.head, "X-PP-Store-Proof");
+    put_proofs.push_back(request.head.find("X-PP-Store-Proof") == std::string::npos ? "-" : proof_text);
+    if (relay_.refuse_open) {
+      Object extras;
+      extras.set("reason", "full");
+      extras.set("retry_at", int64_t{77});
+      return Refusal(relay_.refuse_open->first, relay_.refuse_open->second, extras);
+    }
+    std::vector<std::string> proof;
+    for (size_t from = 0; !proof_text.empty() && from <= proof_text.size();) {
+      const auto dot = std::min(proof_text.find('.', from), proof_text.size());
+      proof.push_back(proof_text.substr(from, dot - from));
+      from = dot + 1;
+    }
+    const std::vector<uint8_t> bytes(request.body.begin(), request.body.end());
+    const auto path = ReadBlobProof(proof).value_or(std::vector<BlobHash>{});
+    if (CheckBlobChunk(relay_.tree.id(), relay_.tree.byte_length(), k, bytes, path) != BlobChunkCheck::kOk) {
+      Object extras;
+      extras.set("need_count", static_cast<int64_t>(relay_.Missing()));
+      return Refusal(400, kBadChunkCode, extras);
+    }
+    if (!relay_.has[k]) {
+      relay_.has[k] = true;
+      ++relay_.written;
+    }
+    Object body;
+    body.set("chunk", static_cast<int64_t>(k));
+    body.set("need_count", static_cast<int64_t>(relay_.Missing()));
+    if (relay_.Missing() == 0) {
+      body.set("state", "complete");
+    }
+    return Json(200, body);
+  }
+
+  ScriptedHttpServer::Reply Get(Object request) {
+    const Array* asked = request.getArray("chunks");
+    std::vector<uint64_t> chunks;
+    for (const Value& v : asked != nullptr ? asked->elements : std::vector<Value>{}) {
+      chunks.push_back(static_cast<uint64_t>(std::get<int64_t>(v)));
+    }
+    request.erase("chunks");
+    if (chunks.empty()) {
+      relay_.open_bodies.push_back(request);
+      ++relay_.opens;
+    }
+    if (relay_.refuse_open) {
+      Object extras;
+      extras.set("reason", "full");
+      extras.set("retry_at", int64_t{77});
+      return Refusal(relay_.refuse_open->first, relay_.refuse_open->second, extras);
+    }
+    Object body;
+    body.set("byte_length", static_cast<int64_t>(relay_.tree.byte_length()));
+    body.set("chunk_count", static_cast<int64_t>(relay_.tree.chunk_count()));
+    body.set("url_ttl_s", static_cast<int64_t>(relay_.url_ttl_s));
+    std::vector<Value> listed;
+    for (const uint64_t k : chunks) {
+      if (k >= relay_.tree.chunk_count()) {
+        return Refusal(400, kBadChunkCode);
+      }
+      Object entry;
+      entry.set("chunk", static_cast<int64_t>(k));
+      if (relay_.damaged.contains(k)) {
+        entry.set("code", kBlobDamagedCode);
+      } else {
+        std::vector<Value> proof;
+        for (std::string& text : BlobProofText(relay_.tree.ProofOf(k))) {
+          proof.emplace_back(std::move(text));
+        }
+        entry.set("proof", Object::array(std::move(proof)));
+        const auto given = relay_.urls.find(k);
+        entry.set("url",
+                  given != relay_.urls.end() ? given->second : server_.Origin() + "/c/" + std::to_string(k) + "?t=tok");
+      }
+      listed.emplace_back(std::make_shared<Object>(std::move(entry)));
+    }
+    body.set("chunks", Object::array(std::move(listed)));
+    return Json(200, body);
+  }
+
+  ScriptedHttpServer::Reply Read(const ScriptedHttpServer::Request& request, const uint64_t k) {
+    reads.push_back(request.target);
+    read_heads.push_back(request.head);
+    const auto fault = relay_.read_faults.find(k);
+    if (fault == relay_.read_faults.end()) {
+      const auto bytes = relay_.Chunk(k);
+      return {.status = 200, .headers = {}, .body = std::string(bytes.begin(), bytes.end())};
+    }
+    switch (fault->second) {
+      case FakeRelay::ReadFault::kRefused:
+        return {.status = 403, .headers = {}, .body = relay_.refusal_page};
+      case FakeRelay::ReadFault::kExpiredOnce:
+        relay_.read_faults.erase(fault);
+        [[fallthrough]];
+      case FakeRelay::ReadFault::kExpired:
+        clock_ += static_cast<int64_t>(relay_.url_ttl_s) * 1000 - 4000; // into its last 5 s
+        return {.status = 403, .headers = {}, .body = relay_.refusal_page};
+      case FakeRelay::ReadFault::kRedirect:
+        return {.status = 302, .headers = {{"Location", server_.Origin() + "/c/0"}}, .body = ""};
+      case FakeRelay::ReadFault::kLonger: {
+        auto bytes = relay_.Chunk(k);
+        bytes.push_back(0);
+        return {.status = 200, .headers = {}, .body = std::string(bytes.begin(), bytes.end())};
+      }
+    }
+    return {.status = 500, .headers = {}, .body = ""};
+  }
+
+  FakeRelay& relay_;
+  ScriptedHttpServer& server_;
+  std::atomic<int64_t>& clock_;
+  std::mutex mutex_;
 };
 
-TEST(RelayStoreTransferTest, APutSendsWhatTheRelayNeedsAndCompletesIt) {
-  TransferFixture f(Pattern(5 * kC + 7));
+enum class Carriage { kAmp, kHttps };
+
+std::string CarriageName(const Carriage carriage) {
+  return carriage == Carriage::kAmp ? "Amp" : "Https";
+}
+
+/** The test's name in a listing says the carriage. */
+void PrintTo(const Carriage carriage, std::ostream* out) {
+  *out << CarriageName(carriage);
+}
+
+/** The loopback relay's chunk URLs are plain http: the reader takes them in these tests. */
+struct PlainHttpChunkUrls {
+  PlainHttpChunkUrls() { RelayStoreTransfer::SetPlainHttpChunkUrlsForTest(true); }
+  ~PlainHttpChunkUrls() { RelayStoreTransfer::SetPlainHttpChunkUrlsForTest(false); }
+};
+
+struct TransferFixture {
+  TransferFixture(const Carriage carriage, std::vector<uint8_t> bytes)
+      : relay(std::move(bytes)),
+        server(carriage == Carriage::kHttps ? std::make_unique<ScriptedHttpServer>() : nullptr),
+        https(server ? std::make_unique<HttpsFakeRelay>(relay, *server, clock) : nullptr),
+        transfer(Make(carriage)) {}
+
+  RelayStoreTransfer Make(const Carriage carriage) {
+    if (carriage == Carriage::kAmp) {
+      return {std::make_shared<FakeOpener>(relay), audience, World().account.account_id, World().account.Signer()};
+    }
+    return {StoreHttpsBinding{.base_url = server->Origin(), .now_ms = [this] { return clock.load(); }}, audience,
+            World().account.account_id, World().account.Signer()};
+  }
+
+  /** A put from the hold's answer, as the relay gives it now. */
+  Roe<StorePutResult> Put(IStoreChunkSource& source, const StoreTransferControl& control = {}) {
+    return transfer.Put(relay.tree, relay.HoldAnswer(kReceiptNowMs + 1000), source, kReceiptNowMs, control);
+  }
+
+  PlainHttpChunkUrls plain_http;
+  FakeRelay relay;
+  std::atomic<int64_t> clock{kReceiptNowMs};
+  std::unique_ptr<ScriptedHttpServer> server;
+  std::unique_ptr<HttpsFakeRelay> https;
+  std::shared_ptr<FixedRelayAudience> audience = std::make_shared<FixedRelayAudience>(kPeer);
+  RelayStoreTransfer transfer;
+};
+
+/** The transfer's tests, on either carriage: what they check holds on both. */
+class RelayStoreTransferTest : public ::testing::TestWithParam<Carriage> {};
+
+INSTANTIATE_TEST_SUITE_P(Carriages, RelayStoreTransferTest, ::testing::Values(Carriage::kAmp, Carriage::kHttps),
+                         [](const ::testing::TestParamInfo<Carriage>& info) { return CarriageName(info.param); });
+
+TEST_P(RelayStoreTransferTest, APutSendsWhatTheRelayNeedsAndCompletesIt) {
+  TransferFixture f(GetParam(), Pattern(5 * kC + 7));
   f.relay.has[1] = true;
   f.relay.has[4] = true;
   MemorySource source(f.relay.blob);
   std::vector<std::pair<uint64_t, uint64_t>> progress;
   const auto result =
-      f.transfer.Put(f.relay.tree, source, kReceiptNowMs,
-                     {.progress = [&](uint64_t done, uint64_t total) { progress.emplace_back(done, total); }});
+      f.Put(source, {.progress = [&](uint64_t done, uint64_t total) { progress.emplace_back(done, total); }});
   ASSERT_TRUE(result) << result.error().message;
   EXPECT_TRUE(result->outcome.ok());
   EXPECT_TRUE(result->complete);
@@ -439,39 +735,39 @@ TEST(RelayStoreTransferTest, APutSendsWhatTheRelayNeedsAndCompletesIt) {
       ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, open.getString("signature").value_or(""), "signature");
   EXPECT_TRUE(VerifyTyped(key, bytes, signature));
 
-  const auto again = f.transfer.Put(f.relay.tree, source, kReceiptNowMs);
-  EXPECT_TRUE(again->complete) << "nothing missing: the open says complete";
+  const auto again = f.Put(source);
+  EXPECT_TRUE(again->complete) << "nothing missing: the hold says complete";
   EXPECT_EQ(source.reads, 4);
 }
 
-TEST(RelayStoreTransferTest, APutOpensAgainWhileChunksPastTheListedRangesAreMissing) {
-  TransferFixture f(Pattern(9 * kC));
+TEST_P(RelayStoreTransferTest, APutOpensAgainWhileChunksPastTheListedRangesAreMissing) {
+  TransferFixture f(GetParam(), Pattern(9 * kC));
   f.relay.max_ranges = 2;
   for (const uint64_t k : {1u, 3u, 5u, 7u}) {
     f.relay.has[k] = true; // five gaps of one: two ranges per open
   }
   MemorySource source(f.relay.blob);
-  const auto result = f.transfer.Put(f.relay.tree, source, kReceiptNowMs);
+  const auto result = f.Put(source);
   ASSERT_TRUE(result) << result.error().message;
   EXPECT_TRUE(result->complete);
-  EXPECT_EQ(f.relay.opens, 3);
+  EXPECT_EQ(f.relay.opens, GetParam() == Carriage::kAmp ? 3 : 2) << "a round each, the first from the hold given";
   EXPECT_EQ(source.reads, 5);
 }
 
-TEST(RelayStoreTransferTest, APutOfBytesThatAreNotTheBlobsEndsWithBadChunk) {
-  TransferFixture f(Pattern(2 * kC));
+TEST_P(RelayStoreTransferTest, APutOfBytesThatAreNotTheBlobsEndsWithBadChunk) {
+  TransferFixture f(GetParam(), Pattern(2 * kC));
   std::vector<uint8_t> changed = f.relay.blob;
   changed[kC + 3] ^= 1;
   MemorySource source(changed);
-  const auto result = f.transfer.Put(f.relay.tree, source, kReceiptNowMs);
+  const auto result = f.Put(source);
   ASSERT_TRUE(result) << result.error().message;
   EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk);
   EXPECT_EQ(result->outcome.chunk, 1u);
   EXPECT_FALSE(result->complete);
 }
 
-TEST(RelayStoreTransferTest, NothingOpensOnARelayedLink) {
-  TransferFixture f(Pattern(10));
+TEST(RelayStoreAmpTest, NothingOpensOnARelayedLink) {
+  TransferFixture f(Carriage::kAmp, Pattern(10));
   f.relay.relayed = true;
   MemorySource source(f.relay.blob);
   const auto put = f.transfer.Put(f.relay.tree, source, kReceiptNowMs);
@@ -483,8 +779,8 @@ TEST(RelayStoreTransferTest, NothingOpensOnARelayedLink) {
   EXPECT_FALSE(sink.prepared);
 }
 
-TEST(RelayStoreTransferTest, AGetChecksEveryChunkAndResumesFromWhatItHas) {
-  TransferFixture f(Pattern(5 * kC + 7));
+TEST_P(RelayStoreTransferTest, AGetChecksEveryChunkAndResumesFromWhatItHas) {
+  TransferFixture f(GetParam(), Pattern(5 * kC + 7));
   f.relay.HasAll();
   MemorySink sink;
   StoreGetOptions options{.expected_length = 5 * kC + 7};
@@ -511,8 +807,8 @@ TEST(RelayStoreTransferTest, AGetChecksEveryChunkAndResumesFromWhatItHas) {
   EXPECT_FALSE(f.relay.open_bodies.back().contains("signature")) << "the unsigned open";
 }
 
-TEST(RelayStoreTransferTest, AGetRefusesALengthItWasNotToldBeforeTakingSpace) {
-  TransferFixture f(Pattern(3 * kC));
+TEST_P(RelayStoreTransferTest, AGetRefusesALengthItWasNotToldBeforeTakingSpace) {
+  TransferFixture f(GetParam(), Pattern(3 * kC));
   f.relay.HasAll();
   MemorySink sink;
   const auto told = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs, {.expected_length = 3 * kC - 1});
@@ -523,8 +819,8 @@ TEST(RelayStoreTransferTest, AGetRefusesALengthItWasNotToldBeforeTakingSpace) {
   EXPECT_FALSE(sink.prepared);
 }
 
-TEST(RelayStoreTransferTest, AChunkThatFailsTheCheckEndsTheGet) {
-  TransferFixture f(Pattern(5 * kC));
+TEST_P(RelayStoreTransferTest, AChunkThatFailsTheCheckEndsTheGet) {
+  TransferFixture f(GetParam(), Pattern(5 * kC));
   f.relay.HasAll();
   f.relay.tamper = {3};
   MemorySink sink;
@@ -536,8 +832,8 @@ TEST(RelayStoreTransferTest, AChunkThatFailsTheCheckEndsTheGet) {
   EXPECT_FALSE(result->complete());
 }
 
-TEST(RelayStoreTransferTest, ADamagedChunkIsSkippedAndTheOthersFetched) {
-  TransferFixture f(Pattern(5 * kC));
+TEST_P(RelayStoreTransferTest, ADamagedChunkIsSkippedAndTheOthersFetched) {
+  TransferFixture f(GetParam(), Pattern(5 * kC));
   f.relay.HasAll();
   f.relay.damaged = {1};
   MemorySink sink;
@@ -548,8 +844,8 @@ TEST(RelayStoreTransferTest, ADamagedChunkIsSkippedAndTheOthersFetched) {
   EXPECT_EQ(result->have, (std::vector<bool>{true, false, true, true, true}));
 }
 
-TEST(RelayStoreTransferTest, ARefusedOpenIsItsOutcome) {
-  TransferFixture f(Pattern(10));
+TEST_P(RelayStoreTransferTest, ARefusedOpenIsItsOutcome) {
+  TransferFixture f(GetParam(), Pattern(10));
   f.relay.refuse_open = std::pair<long, std::string>{429, kReadLimitCode};
   MemorySink sink;
   const auto limit = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs);
@@ -564,8 +860,8 @@ TEST(RelayStoreTransferTest, ARefusedOpenIsItsOutcome) {
   EXPECT_EQ(f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs)->outcome.code, StoreCode::kBlobWithheld);
 }
 
-TEST(RelayStoreTransferTest, CancelStopsAtTheNextMessage) {
-  TransferFixture f(Pattern(5 * kC));
+TEST_P(RelayStoreTransferTest, CancelStopsAtTheNextMessage) {
+  TransferFixture f(GetParam(), Pattern(5 * kC));
   f.relay.HasAll();
   MemorySink sink;
   int fetched = 0;
@@ -577,8 +873,10 @@ TEST(RelayStoreTransferTest, CancelStopsAtTheNextMessage) {
   EXPECT_EQ(std::count(result->have.begin(), result->have.end(), true), 2);
 }
 
-TEST(RelayStoreTransferTest, FilesGoInAndOut) {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "pp_core_relay_store_test";
+TEST_P(RelayStoreTransferTest, FilesGoInAndOut) {
+  // One folder per carriage: the two run side by side, and on Windows they share the temp folder.
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / ("pp_core_relay_store_test_" + CarriageName(GetParam()));
   std::filesystem::create_directories(dir);
   const std::vector<uint8_t> bytes = Pattern(2 * kC + 9, 7);
   {
@@ -589,15 +887,386 @@ TEST(RelayStoreTransferTest, FilesGoInAndOut) {
   ASSERT_TRUE(tree);
   EXPECT_EQ(tree->id(), BlobId::Of(bytes));
 
-  TransferFixture f(bytes);
+  TransferFixture f(GetParam(), bytes);
   FileChunkSource source(dir / "in.bin");
-  ASSERT_TRUE(f.transfer.Put(*tree, source, kReceiptNowMs)->complete);
+  ASSERT_TRUE(f.Put(source)->complete);
 
   std::filesystem::remove(dir / "out.bin");
   FileChunkSink sink(dir / "out.bin");
   ASSERT_TRUE(f.transfer.Get(tree->id(), sink, true, kReceiptNowMs)->complete());
   EXPECT_EQ(BlobTreeOfFile(dir / "out.bin")->id(), tree->id());
   std::filesystem::remove_all(dir);
+}
+
+// Over HTTPS only (STORE.md § Over HTTPS).
+
+TEST(RelayStoreHttpsTest, TheCallsGoToTheirPathsAndTheirRefusalsRead) {
+  ScriptedHttpServer server;
+  server.SetHandler([](const ScriptedHttpServer::Request& request) {
+    if (request.target == "/v1/store/hold") {
+      Object extras;
+      extras.set("usage", StoreUsageToJson(Usage()));
+      return Refusal(413, kQuotaExceededCode, extras);
+    }
+    if (request.target == "/v1/store/list") {
+      Object extras;
+      extras.set("retry_at", int64_t{1234});
+      return Refusal(429, kReadLimitCode, extras);
+    }
+    return Json(200, Object{});
+  });
+  const auto audience = std::make_shared<FixedRelayAudience>(kPeer);
+  RelayStoreClient client(std::make_shared<HttpRelayTransport>(server.Origin()), audience, World().account.account_id,
+                          World().account.Signer());
+  const BlobId id = BlobId::Of(Pattern(10));
+  const auto hold = client.Hold(id, 10, 0, StoreRead::kAccounts, kReceiptNowMs);
+  ASSERT_TRUE(hold) << hold.error().message;
+  EXPECT_EQ(hold->outcome.code, StoreCode::kQuotaExceeded);
+  EXPECT_EQ(hold->outcome.usage, Usage()) << "what Amp's body carries stands beside the code";
+  const auto list = client.List("", 10, kReceiptNowMs);
+  EXPECT_EQ(list->outcome.code, StoreCode::kReadLimit);
+  EXPECT_EQ(list->outcome.retry_at, 1234);
+  EXPECT_TRUE(client.Release(id, kReceiptNowMs)->ok());
+  EXPECT_TRUE(client.Report(id, "spam"));
+  std::vector<std::string> paths;
+  for (const auto& request : server.Requests()) {
+    paths.push_back(request.method + " " + request.target);
+  }
+  EXPECT_EQ(paths, (std::vector<std::string>{"POST /v1/store/hold", "POST /v1/store/list", "POST /v1/store/release",
+                                             "POST /v1/store/report"}));
+}
+
+TEST(RelayStoreHttpsTest, ARelayThatDoesNotServeTheStoreOverHttpsSaysSo) {
+  TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+  f.relay.not_served = true;
+  RelayStoreClient client(std::make_shared<HttpRelayTransport>(f.server->Origin()), f.audience,
+                          World().account.account_id, World().account.Signer());
+  const auto hold = client.Hold(f.relay.tree.id(), 2 * kC, 0, StoreRead::kAccounts, kReceiptNowMs);
+  ASSERT_TRUE(hold) << hold.error().message;
+  EXPECT_EQ(hold->outcome.code, StoreCode::kStoreUnavailable);
+  EXPECT_EQ(hold->outcome.reason, StoreUnavailableReason::kNotServed);
+  MemorySource source(f.relay.blob);
+  const auto put = f.Put(source);
+  ASSERT_TRUE(put) << put.error().message;
+  EXPECT_EQ(put->outcome.reason, StoreUnavailableReason::kNotServed);
+  MemorySink sink;
+  const auto get = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs);
+  ASSERT_TRUE(get) << get.error().message;
+  EXPECT_EQ(get->outcome.reason, StoreUnavailableReason::kNotServed);
+  EXPECT_FALSE(sink.prepared);
+}
+
+TEST(RelayStoreHttpsTest, APutCarriesItsOpenAndProofInHeaders) {
+  TransferFixture f(Carriage::kHttps, Pattern(3 * kC));
+  f.relay.has[1] = true;
+  MemorySource source(f.relay.blob);
+  ASSERT_TRUE(f.Put(source)->complete);
+  ASSERT_EQ(f.https->put_opens.size(), 2u);
+  for (const Object& open : f.https->put_opens) {
+    EXPECT_EQ(open.getString("account_id"), World().account.account_id);
+    EXPECT_EQ(open.getString("audience"), kPeer);
+    EXPECT_EQ(open.getIf<int64_t>("timestamp"), kReceiptNowMs) << "one open serves every chunk while it is fresh";
+  }
+  std::set<std::string> proofs(f.https->put_proofs.begin(), f.https->put_proofs.end());
+  std::set<std::string> expected;
+  for (const uint64_t k : {0u, 2u}) {
+    expected.insert(StoreProofHeaderValue(f.relay.tree.ProofOf(k)));
+  }
+  EXPECT_EQ(proofs, expected);
+  for (const auto& request : f.server->Requests()) {
+    if (request.method == "PUT") {
+      EXPECT_EQ(HeaderOf(request.head, "Content-Type"), "application/octet-stream");
+      EXPECT_EQ(request.body.size(), kC) << "the body is the chunk's bytes";
+    }
+  }
+
+  TransferFixture one(Carriage::kHttps, Pattern(10));
+  MemorySource small(one.relay.blob);
+  ASSERT_TRUE(one.Put(small)->complete);
+  EXPECT_EQ(one.https->put_proofs, (std::vector<std::string>{"-"})) << "a blob of one chunk sends no proof header";
+}
+
+TEST(RelayStoreHttpsTest, APutPastTheListedRangesSendsTheSameHoldAgain) {
+  TransferFixture f(Carriage::kHttps, Pattern(9 * kC));
+  f.relay.max_ranges = 2;
+  for (const uint64_t k : {1u, 3u, 5u, 7u}) {
+    f.relay.has[k] = true;
+  }
+  MemorySource source(f.relay.blob);
+  const auto held = f.relay.HoldAnswer(kReceiptNowMs + 5000, StoreRead::kAnyone);
+  const auto result = f.transfer.Put(f.relay.tree, held, source, kReceiptNowMs);
+  ASSERT_TRUE(result) << result.error().message;
+  EXPECT_TRUE(result->complete);
+  ASSERT_EQ(f.relay.hold_bodies.size(), 2u);
+  for (const Object& hold : f.relay.hold_bodies) {
+    EXPECT_EQ(hold.getIf<int64_t>("until"), kReceiptNowMs + 5000);
+    EXPECT_EQ(hold.getString("read"), "anyone");
+    EXPECT_EQ(hold.getIf<int64_t>("byte_length"), static_cast<int64_t>(9 * kC));
+  }
+  MemorySource again(f.relay.blob);
+  EXPECT_FALSE(f.transfer.Put(f.relay.tree, again, kReceiptNowMs)) << "over HTTPS a put starts from the hold";
+}
+
+/** A source whose every read moves the clock on by a minute and a second. */
+class SlowSource : public MemorySource {
+public:
+  SlowSource(const std::vector<uint8_t>& bytes, std::atomic<int64_t>& clock) : MemorySource(bytes), clock_(clock) {}
+  Roe<std::vector<uint8_t>> ReadChunk(const uint64_t index, const uint64_t size) override {
+    clock_ += 61'000;
+    return MemorySource::ReadChunk(index, size);
+  }
+
+private:
+  std::atomic<int64_t>& clock_;
+};
+
+TEST(RelayStoreHttpsTest, AnOpenIsSignedAfreshAtAMinuteOldAndOnceAfterA401) {
+  TransferFixture f(Carriage::kHttps, Pattern(3 * kC));
+  SlowSource source(f.relay.blob, f.clock);
+  ASSERT_TRUE(f.Put(source)->complete);
+  std::set<int64_t> stamps;
+  for (const Object& open : f.https->put_opens) {
+    stamps.insert(open.getIf<int64_t>("timestamp").value_or(0));
+  }
+  EXPECT_EQ(stamps, (std::set<int64_t>{kReceiptNowMs + 61'000, kReceiptNowMs + 122'000, kReceiptNowMs + 183'000}))
+      << "each chunk found the open a minute old; a fresh one moves on from the caller's timestamp";
+
+  TransferFixture refused(Carriage::kHttps, Pattern(3 * kC));
+  refused.relay.refuse_401 = 3;
+  MemorySource all(refused.relay.blob);
+  ASSERT_TRUE(refused.Put(all)->complete) << "each put refused 401 tried once more";
+  std::set<std::string> signatures;
+  for (const Object& open : refused.https->put_opens) {
+    signatures.insert(open.getString("signature").value_or(""));
+  }
+  EXPECT_EQ(signatures.size(), 1u) << "the puts that carried the same open share one fresh open";
+
+  TransferFixture g(Carriage::kHttps, Pattern(2 * kC));
+  g.relay.HasAll();
+  g.relay.refuse_401 = 1;
+  MemorySink sink;
+  const auto got = g.transfer.Get(g.relay.tree.id(), sink, true, kReceiptNowMs);
+  ASSERT_TRUE(got) << got.error().message;
+  EXPECT_TRUE(got->complete()) << "a fresh open after the 401";
+  g.relay.refuse_401 = 2;
+  MemorySink twice;
+  EXPECT_FALSE(g.transfer.Get(g.relay.tree.id(), twice, true, kReceiptNowMs)) << "once more, not again";
+}
+
+TEST(RelayStoreHttpsTest, AChunkUrlIsAskedAgainOnlyWhenItsTimeHasPassed) {
+  TransferFixture f(Carriage::kHttps, Pattern(3 * kC));
+  f.relay.HasAll();
+  f.relay.read_faults[1] = FakeRelay::ReadFault::kExpiredOnce;
+  MemorySink sink;
+  const auto result = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs);
+  ASSERT_TRUE(result) << result.error().message;
+  EXPECT_TRUE(result->complete()) << "asked again; it says nothing against the relay";
+  EXPECT_EQ(f.https->reads.size(), 4u);
+
+  TransferFixture twice(Carriage::kHttps, Pattern(3 * kC));
+  twice.relay.HasAll();
+  twice.relay.read_faults[1] = FakeRelay::ReadFault::kExpired;
+  MemorySink again;
+  EXPECT_FALSE(twice.transfer.Get(twice.relay.tree.id(), again, true, kReceiptNowMs))
+      << "a URL whose time passed twice: the transfer ends, to be tried again";
+
+  TransferFixture early(Carriage::kHttps, Pattern(3 * kC));
+  early.relay.HasAll();
+  early.relay.read_faults[1] = FakeRelay::ReadFault::kRefused;
+  MemorySink refused;
+  const auto dropped = early.transfer.Get(early.relay.tree.id(), refused, true, kReceiptNowMs);
+  ASSERT_TRUE(dropped) << dropped.error().message;
+  EXPECT_EQ(dropped->outcome.code, StoreCode::kBadChunk) << "refused in its time: another source";
+  EXPECT_EQ(dropped->outcome.chunk, 1u);
+
+  // A refusal is any answer but 200, however long its page: a small chunk's longer page is still read as a refusal.
+  for (const auto fault : {FakeRelay::ReadFault::kExpiredOnce, FakeRelay::ReadFault::kRefused}) {
+    TransferFixture one_small_chunk(Carriage::kHttps, Pattern(kC + 10));
+    one_small_chunk.relay.HasAll();
+    one_small_chunk.relay.read_faults[1] = fault;
+    one_small_chunk.relay.refusal_page = std::string(300, 'x');
+    MemorySink got;
+    const auto read = one_small_chunk.transfer.Get(one_small_chunk.relay.tree.id(), got, true, kReceiptNowMs);
+    ASSERT_TRUE(read) << read.error().message;
+    if (fault == FakeRelay::ReadFault::kExpiredOnce) {
+      EXPECT_TRUE(read->complete())
+          << "a 10-byte chunk's URL refused in its last 5 s with a 300-byte page: asked again";
+    } else {
+      EXPECT_EQ(read->outcome.code, StoreCode::kBadChunk) << "refused in its time, with a long page: dropped";
+      EXPECT_EQ(read->outcome.chunk, 1u);
+    }
+  }
+}
+
+TEST(RelayStoreHttpsTest, TheReaderTakesNothingOnTrustFromAChunkUrl) {
+  const ScopedRelayClientHeaderForTest client_header("pp-test/1.0 linux");
+  {
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    MemorySink sink;
+    ASSERT_TRUE(f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs)->complete());
+    ASSERT_EQ(f.https->read_heads.size(), 2u);
+    for (const std::string& head : f.https->read_heads) {
+      EXPECT_EQ(head.find("X-PP-"), std::string::npos) << "none of the app's headers";
+      EXPECT_EQ(head.find("Cookie"), std::string::npos);
+      EXPECT_EQ(head.find("Authorization"), std::string::npos);
+    }
+    for (const auto& request : f.server->Requests()) {
+      if (request.method == "POST") {
+        EXPECT_EQ(HeaderOf(request.head, kRelayClientHeaderName), "pp-test/1.0 linux") << "the relay's calls carry it";
+      }
+    }
+  }
+  const auto dropped = [](const std::function<void(TransferFixture&)>& setup) {
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    setup(f);
+    MemorySink sink;
+    auto result = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs);
+    return std::pair{std::move(result), f.https->reads.size()};
+  };
+  {
+    const auto [result, reads] = dropped(
+        [](TransferFixture& f) { f.relay.urls[1] = "http://user:pass@" + f.server->Origin().substr(7) + "/c/1"; });
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "credentials in the URL";
+    EXPECT_EQ(result->outcome.chunk, 1u);
+    EXPECT_LE(reads, 1u) << "the URL with credentials was never read";
+  }
+  {
+    const auto [result, reads] =
+        dropped([](TransferFixture& f) { f.relay.urls[1] = "ftp://" + f.server->Origin().substr(7) + "/c/1"; });
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "https only";
+  }
+  {
+    const auto [result, reads] =
+        dropped([](TransferFixture& f) { f.relay.read_faults[1] = FakeRelay::ReadFault::kRedirect; });
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "a redirect is a refusal, not followed";
+    EXPECT_EQ(reads, 2u) << "the redirect's target was not read";
+  }
+  {
+    const auto [result, reads] =
+        dropped([](TransferFixture& f) { f.relay.read_faults[1] = FakeRelay::ReadFault::kLonger; });
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "no more than the chunk's length is read";
+    EXPECT_EQ(result->outcome.chunk, 1u);
+  }
+  {
+    const auto [result, reads] = dropped([](TransferFixture& f) {
+      // Another host than the relay's: public addresses only, and loopback is not one.
+      f.relay.urls[1] = "https://localhost:" + std::to_string(f.server->Port()) + "/c/1";
+    });
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "a host of the relay's choice, at a public address only";
+    EXPECT_EQ(result->outcome.chunk, 1u);
+    EXPECT_LE(reads, 1u) << "nothing connected to it";
+  }
+}
+
+/** A host that takes the connection and never answers: a socket that listens and never accepts. */
+struct SilentHost {
+  SilentHost() {
+    auto listener = sockets::Listen("127.0.0.1", 0);
+    if (!listener) {
+      throw std::runtime_error("silent host: " + listener.error().message);
+    }
+    socket.Reset(listener->socket);
+    port = listener->port;
+  }
+  std::string Url(const uint64_t chunk) const {
+    return "http://127.0.0.1:" + std::to_string(port) + "/c/" + std::to_string(chunk);
+  }
+  sockets::OwnedSocket socket;
+  unsigned short port = 0;
+};
+
+TEST(RelayStoreHttpsTest, AnEndedTransferDoesNotWaitForTheReadsStillInFlight) {
+  using Clock = std::chrono::steady_clock;
+  const SilentHost silent;
+  {
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    f.relay.tamper = {0};
+    f.relay.urls[1] = silent.Url(1);
+    MemorySink sink;
+    const auto began = Clock::now();
+    const auto result = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs);
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "chunk 0 failed its check";
+    EXPECT_LT(Clock::now() - began, std::chrono::seconds(3)) << "the silent read was ended, not waited for";
+  }
+  {
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    f.relay.urls[1] = silent.Url(1);
+    MemorySink sink;
+    std::atomic<bool> fetched{false};
+    const auto began = Clock::now();
+    const auto result = f.transfer.Get(
+        f.relay.tree.id(), sink, true, kReceiptNowMs, {},
+        {.progress = [&](uint64_t, uint64_t) { fetched = true; }, .cancelled = [&] { return fetched.load(); }});
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_TRUE(result->cancelled);
+    EXPECT_TRUE(result->have[0]);
+    EXPECT_LT(Clock::now() - began, std::chrono::seconds(3)) << "a cancel ends the silent read at once";
+  }
+  {
+    // Chunk 0 never answers and chunk 1 is refused at once: the refusal is seen when it comes, as a refusal in time.
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    f.relay.urls[0] = silent.Url(0);
+    f.relay.read_faults[1] = FakeRelay::ReadFault::kRefused;
+    MemorySink sink;
+    const auto began = Clock::now();
+    const auto result = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs);
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk);
+    EXPECT_EQ(result->outcome.chunk, 1u);
+    EXPECT_LT(Clock::now() - began, std::chrono::seconds(3));
+  }
+#if defined(__linux__)
+  for (const bool cancel : {false, true}) {
+    // Chunk 1's host is a name whose lookup takes five seconds: ending the transfer does not wait for the lookup.
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    if (!cancel) {
+      f.relay.tamper = {0};
+    }
+    f.relay.urls[1] = std::string("https://") + kSlowName + "/c/1";
+    MemorySink sink;
+    std::atomic<bool> fetched{false};
+    const auto began = Clock::now();
+    const auto result = f.transfer.Get(
+        f.relay.tree.id(), sink, true, kReceiptNowMs, {},
+        {.progress = [&](uint64_t, uint64_t) { fetched = cancel; }, .cancelled = [&] { return fetched.load(); }});
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->cancelled, cancel);
+    EXPECT_LT(Clock::now() - began, std::chrono::seconds(2))
+        << (cancel ? "a cancel" : "a bad chunk") << " ends the transfer while a name is still being looked up";
+  }
+#endif
+}
+
+TEST(RelayStoreHttpsTest, APutRefusalNamesAChunkOnlyWhenItIsTheChunks) {
+  TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+  f.relay.refuse_open = std::pair<long, std::string>{503, kStoreUnavailableCode};
+  MemorySource source(f.relay.blob);
+  const auto refused = f.Put(source);
+  ASSERT_TRUE(refused) << refused.error().message;
+  EXPECT_EQ(refused->outcome.code, StoreCode::kStoreUnavailable);
+  EXPECT_FALSE(refused->outcome.chunk) << "store_unavailable is not a chunk's fault";
+
+  TransferFixture g(Carriage::kHttps, Pattern(2 * kC));
+  std::vector<uint8_t> changed = g.relay.blob;
+  changed[kC + 3] ^= 1;
+  g.relay.has[0] = true;
+  MemorySource bad(changed);
+  const auto bad_chunk = g.Put(bad);
+  ASSERT_TRUE(bad_chunk) << bad_chunk.error().message;
+  EXPECT_EQ(bad_chunk->outcome.code, StoreCode::kBadChunk);
+  EXPECT_EQ(bad_chunk->outcome.chunk, 1u) << "bad_chunk is the chunk this put carried";
 }
 
 } // namespace
