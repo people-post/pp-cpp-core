@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/people/ContactIdentity.h" // PeerIdFromContact and its kin moved there (DG008)
 #include "core/people/ContactTypes.h"
 #include "mesh/types/MeshConfigTypes.h"
 #include "mesh/types/MeshHopDial.h"
@@ -103,15 +104,6 @@ std::vector<mesh::MeshHopCandidate> ExcludeSelfHop(std::vector<mesh::MeshHopCand
 /** Drop hops whose peer_id is in `excluded`. */
 std::vector<mesh::MeshHopCandidate> ExcludePeerIds(std::vector<mesh::MeshHopCandidate> candidates,
                                                    const std::unordered_set<std::string>& excluded);
-
-/** Preferred PeerId from a contact (newest directory endpoint, else first PeerId / multiaddr). */
-std::string PeerIdFromContact(const Contact& contact);
-
-/** All device Peer IDs on a contact (directory endpoints + PeerId ids + multiaddrs). */
-std::vector<std::string> PeerIdsFromContact(const Contact& contact);
-
-/** True if peer_id appears as ContactIdKind::PeerId on any contact. */
-bool IsContactPeerId(const std::vector<Contact>& contacts, const std::string& peer_id);
 
 /** All PeerId values from contacts (for provider admission). */
 std::vector<std::string> ContactPeerIds(const std::vector<Contact>& contacts);

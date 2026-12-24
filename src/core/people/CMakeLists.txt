@@ -76,8 +76,9 @@ if(NOT PP_HEADLESS)
       pp_core_people
       pp_mesh_types
       pp_core_runtime
-      # AccountKeyResolver.h forwards to the client's resolver (net/) until core's next major (DG008).
-      pp_core_net)
+      # AccountKeyResolver.h forwards to the client's resolver (net/) until core's next major (DG008). Linked only
+      # where this build has net, so the people capability still configures alone.
+      $<TARGET_NAME_IF_EXISTS:pp_core_net>)
   if(PP_BUILD_TESTS)
     pp_core_add_own_test_subdirectory(peers/tests)
   endif()

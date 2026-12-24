@@ -8,7 +8,8 @@
 # old path (pp-specs programs/dependency-graph DG008, step 1). Each goes at core's next major (step 6), and its lines
 # with it:
 #   types/MeshConfig.h -> product/MeshConfig.h
-#   people/AccountKeyResolver.h -> net/AccountKeyResolver.h, with people's peers library linking pp_core_net
+#   people/AccountKeyResolver.h -> net/AccountKeyResolver.h, with people's peers library linking pp_core_net where
+#   the build has net (the people capability alone still configures)
 base -> product 1
 people -> net 1
 link people -> net 1

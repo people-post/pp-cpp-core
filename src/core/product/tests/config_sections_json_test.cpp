@@ -133,6 +133,22 @@ TEST(ConfigSectionsJsonTest, PathTimersAloneAreWrittenUnderTheLimitsKeys) {
   EXPECT_FALSE(limits->contains("migrate_timeout_ms"));
 }
 
+// Both hold a timer read from the file, so clearing it in one leaves the other's to be written (MeshConfig::path_timers).
+TEST(ConfigSectionsJsonTest, ATimerReadIsClearedInBoth) {
+  MeshConfig config = ReadMesh(R"({ "limits": { "max_links": 100, "active_heartbeat_ms": 400 } })");
+  config.limits.active_heartbeat.reset();
+  const Object kept = MeshConfigToObject(config);
+  const Object* limits = kept.getObject("limits");
+  ASSERT_NE(limits, nullptr);
+  EXPECT_EQ(limits->getIf<int64_t>("active_heartbeat_ms"), 400) << "the path timer still holds it";
+
+  config.path_timers.active_heartbeat.reset();
+  const Object cleared = MeshConfigToObject(config);
+  limits = cleared.getObject("limits");
+  ASSERT_NE(limits, nullptr);
+  EXPECT_FALSE(limits->contains("active_heartbeat_ms"));
+}
+
 TEST(ConfigSectionsJsonTest, UnsetLimitsAreNotWritten) {
   MeshConfig config;
   EXPECT_FALSE(MeshConfigToObject(config).contains("limits")) << "no limit set: no key";

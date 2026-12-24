@@ -114,7 +114,8 @@ struct MeshConfig {
   mesh::MediaRelayVideoConfig media_relay_video;
   /**
    * The live paths' timers, read from the same keys as `limits`' five and kept equal to them on read. A writer that
-   * sets only these still has them written (under the same keys) where `limits` leaves them unset.
+   * sets only these still has them written (under the same keys) where `limits` leaves them unset; a timer `limits`
+   * sets is written as `limits` has it. So, until core's next major, a timer is cleared by clearing it in both.
    */
   PathTimers path_timers;
 };

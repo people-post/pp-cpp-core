@@ -2,6 +2,8 @@
 
 #include "core/people/types/KeyCard.h"
 #include "core/people/IAccountCardKeeper.h"
+// Until core's next major (DG008): code that got the resolver through this header still gets it.
+#include "core/people/AccountKeyResolver.h"
 #include "core/people/AccountCard.h"
 #include "core/people/internal/AmpRelays.h"
 #include "core/people/IdentityStore.h"
