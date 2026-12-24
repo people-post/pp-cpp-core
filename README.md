@@ -40,6 +40,8 @@ former `PP_BROWSER_*` names are still read, with a warning, when the new one is 
 A build that only needs the card (pp-specs `contracts/sharing`), such as the ledger's client, includes
 `cmake/PpCoreCard.cmake` instead, after its own pp-cpp-common and pp-cpp-crypto: it adds `pp_core_people_card` and the
 modules it links, with no pp-cpp-mesh-types, curl or OpenSSL. `cmake/consumers/card` is such a build, run by CI.
+`cmake/PpCoreIdentity.cmake` does the same for identity (`pp_core_identity`: the account, its keys, the card and its
+entries, the device's id, and checking them), on the card; `cmake/consumers/identity` is its build, run by CI.
 
 A wallet that pays a relay's quote (pp-specs `contracts/relay/PAYMENT.md`) includes `cmake/PpCorePaymentCodec.cmake`
 after its own pp-cpp-common: it adds `pp_core_payment_codec`, the `pp-pay/1:` reference and the `pp-pay-v1:` payment

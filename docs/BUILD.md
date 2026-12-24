@@ -20,8 +20,8 @@ Two ways in (pp-specs cpp-source-layout § 8):
 - **Its root, from another project.** `add_subdirectory`, `FetchContent` or `pp_pin_make_available` of this
   repository: it builds the capabilities `PP_CAPABILITIES` names (default `product;payment;net`, each with what it
   needs), and none of its tests.
-- **Parts alone:** `cmake/PpCoreCard.cmake` (the card) and `cmake/PpCoreHttp.cmake` (HTTP), each with nothing else of
-  this repository.
+- **Parts alone:** `cmake/PpCoreCard.cmake` (the card), `cmake/PpCoreIdentity.cmake` (identity, on the card) and
+  `cmake/PpCoreHttp.cmake` (HTTP), each with nothing else of this repository.
 
 ### What the root of the build sets
 
