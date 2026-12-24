@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -28,6 +29,7 @@
 #include <ostream>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -1105,16 +1107,103 @@ TEST(RelayStoreHttpsTest, TheReaderTakesNothingOnTrustFromAChunkUrl) {
   {
     const auto [result, reads] =
         dropped([](TransferFixture& f) { f.relay.read_faults[1] = FakeRelay::ReadFault::kLonger; });
-    EXPECT_FALSE(result) << "no more than the chunk's length is read";
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "no more than the chunk's length is read";
+    EXPECT_EQ(result->outcome.chunk, 1u);
   }
   {
     const auto [result, reads] = dropped([](TransferFixture& f) {
       // Another host than the relay's: public addresses only, and loopback is not one.
       f.relay.urls[1] = "https://localhost:" + std::to_string(f.server->Port()) + "/c/1";
     });
-    EXPECT_FALSE(result) << "a host of the relay's choice is read only at a public address";
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "a host of the relay's choice, at a public address only";
+    EXPECT_EQ(result->outcome.chunk, 1u);
     EXPECT_LE(reads, 1u) << "nothing connected to it";
   }
+}
+
+/** A host that takes the connection and never answers: a socket that listens and never accepts. */
+struct SilentHost {
+  SilentHost() {
+    auto listener = sockets::Listen("127.0.0.1", 0);
+    if (!listener) {
+      throw std::runtime_error("silent host: " + listener.error().message);
+    }
+    socket.Reset(listener->socket);
+    port = listener->port;
+  }
+  std::string Url(const uint64_t chunk) const {
+    return "http://127.0.0.1:" + std::to_string(port) + "/c/" + std::to_string(chunk);
+  }
+  sockets::OwnedSocket socket;
+  unsigned short port = 0;
+};
+
+TEST(RelayStoreHttpsTest, AnEndedTransferDoesNotWaitForTheReadsStillInFlight) {
+  using Clock = std::chrono::steady_clock;
+  const SilentHost silent;
+  {
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    f.relay.tamper = {0};
+    f.relay.urls[1] = silent.Url(1);
+    MemorySink sink;
+    const auto began = Clock::now();
+    const auto result = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs);
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "chunk 0 failed its check";
+    EXPECT_LT(Clock::now() - began, std::chrono::seconds(3)) << "the silent read was ended, not waited for";
+  }
+  {
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    f.relay.urls[1] = silent.Url(1);
+    MemorySink sink;
+    std::atomic<bool> fetched{false};
+    const auto began = Clock::now();
+    const auto result = f.transfer.Get(
+        f.relay.tree.id(), sink, true, kReceiptNowMs, {},
+        {.progress = [&](uint64_t, uint64_t) { fetched = true; }, .cancelled = [&] { return fetched.load(); }});
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_TRUE(result->cancelled);
+    EXPECT_TRUE(result->have[0]);
+    EXPECT_LT(Clock::now() - began, std::chrono::seconds(3)) << "a cancel ends the silent read at once";
+  }
+  {
+    // Chunk 0 never answers and chunk 1 is refused at once: the refusal is seen when it comes, as a refusal in time.
+    TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+    f.relay.HasAll();
+    f.relay.urls[0] = silent.Url(0);
+    f.relay.read_faults[1] = FakeRelay::ReadFault::kRefused;
+    MemorySink sink;
+    const auto began = Clock::now();
+    const auto result = f.transfer.Get(f.relay.tree.id(), sink, true, kReceiptNowMs);
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk);
+    EXPECT_EQ(result->outcome.chunk, 1u);
+    EXPECT_LT(Clock::now() - began, std::chrono::seconds(3));
+  }
+}
+
+TEST(RelayStoreHttpsTest, APutRefusalNamesAChunkOnlyWhenItIsTheChunks) {
+  TransferFixture f(Carriage::kHttps, Pattern(2 * kC));
+  f.relay.refuse_open = std::pair<long, std::string>{503, kStoreUnavailableCode};
+  MemorySource source(f.relay.blob);
+  const auto refused = f.Put(source);
+  ASSERT_TRUE(refused) << refused.error().message;
+  EXPECT_EQ(refused->outcome.code, StoreCode::kStoreUnavailable);
+  EXPECT_FALSE(refused->outcome.chunk) << "store_unavailable is not a chunk's fault";
+
+  TransferFixture g(Carriage::kHttps, Pattern(2 * kC));
+  std::vector<uint8_t> changed = g.relay.blob;
+  changed[kC + 3] ^= 1;
+  g.relay.has[0] = true;
+  MemorySource bad(changed);
+  const auto bad_chunk = g.Put(bad);
+  ASSERT_TRUE(bad_chunk) << bad_chunk.error().message;
+  EXPECT_EQ(bad_chunk->outcome.code, StoreCode::kBadChunk);
+  EXPECT_EQ(bad_chunk->outcome.chunk, 1u) << "bad_chunk is the chunk this put carried";
 }
 
 } // namespace

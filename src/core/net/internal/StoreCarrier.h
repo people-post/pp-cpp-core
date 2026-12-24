@@ -43,6 +43,8 @@ struct StorePutAnswer {
   uint64_t chunk = 0;
   uint64_t need_count = 0;
   bool complete = false;
+  /** The transfer was cancelled while this waited: nothing else is set. */
+  bool cancelled = false;
 };
 
 /** A get's start: a refusal, or the relay's word for the blob's length. */
@@ -50,6 +52,8 @@ struct StoreGetOpening {
   StoreOutcome outcome;
   uint64_t byte_length = 0;
   uint64_t chunk_count = 0;
+  /** The transfer was cancelled while this waited: nothing else is set. */
+  bool cancelled = false;
 };
 
 /**
@@ -62,9 +66,14 @@ struct StoreGotChunk {
   uint64_t chunk = 0;
   std::vector<std::string> proof;
   std::vector<uint8_t> bytes;
+  /** The transfer was cancelled while this waited: nothing else is set. */
+  bool cancelled = false;
 };
 
-/** One put's carriage, round after round. Errors mean the carriage failed: the put ends and is tried again later. */
+/**
+ * One put's carriage, round after round. Errors mean the carriage failed: the put ends and is tried again later.
+ * Destroying a carriage ends what it has in flight at once.
+ */
 class IStorePutCarriage {
 public:
   virtual ~IStorePutCarriage() = default;

@@ -107,8 +107,12 @@ private:
 struct StoreTransferControl {
   /** Chunks done (sent and taken, or fetched and checked) of those the transfer set out to move. */
   std::function<void(uint64_t done, uint64_t total)> progress;
-  /** True to stop: the transfer closes its channel at the next message and says it was cancelled. */
+  /**
+   * True to stop: the transfer says it was cancelled. On Amp it closes its channel at the next message; over HTTPS it
+   * looks every 100 ms while it waits, and ends the requests in flight at once.
+   */
   std::function<bool()> cancelled;
+  /** On Amp, how long each side waits for the next message. Over HTTPS a request ends when it stalls instead. */
   std::chrono::milliseconds timeout = kStoreMessageTimeout;
 };
 
@@ -183,8 +187,11 @@ public:
   /**
    * Over HTTPS. A put starts from the hold's `need` and learns it again by sending the same hold; a chunk's bytes are
    * read from the URL the relay gives, under the reader's rules (https only; the relay's own host or a public one,
-   * checked when connecting; nothing that names the reader; no redirect; no more than the chunk). A relay that does
-   * not serve the store over HTTPS gives kStoreUnavailable, kNotServed.
+   * checked when connecting; nothing that names the reader; no redirect; no more than the chunk). A URL the reader
+   * does not take, or that is refused before its last 5 s, or whose bytes do not check, gives kBadChunk with its
+   * chunk (use another source); one that gets no answer at all is an error (try again). Requests have no total time
+   * limit: one ends when it stalls. A relay that does not serve the store over HTTPS gives kStoreUnavailable,
+   * kNotServed.
    */
   RelayStoreTransfer(StoreHttpsBinding https, std::shared_ptr<IRelayAudience> audience, std::string account_id,
                      RelayAuthSigner sign);

@@ -243,6 +243,11 @@ Roe<StorePutResult> RelayStoreTransfer::PutWith(const BlobTree& tree, const Stor
       if (!answer) {
         return answer.error();
       }
+      if (answer->cancelled) {
+        result.cancelled = true;
+        result.need_count = need_count;
+        return result;
+      }
       if (!answer->outcome.ok()) {
         // A refused chunk of ours (bad_chunk: the source no longer holds the bytes the tree was made of) or any
         // refusal naming no chunk ends the put; the relay keeps what it took.
@@ -290,6 +295,10 @@ Roe<StoreGetResult> RelayStoreTransfer::Get(const BlobId& blob_id, IStoreChunkSi
   if (!opened) {
     return opened.error();
   }
+  if (opened->cancelled) {
+    result.cancelled = true;
+    return result;
+  }
   if (!opened->outcome.ok()) {
     result.outcome = opened->outcome;
     return result;
@@ -336,6 +345,10 @@ Roe<StoreGetResult> RelayStoreTransfer::Get(const BlobId& blob_id, IStoreChunkSi
     auto got = carriage->Next();
     if (!got) {
       return got.error();
+    }
+    if (got->cancelled) {
+      result.cancelled = true;
+      return result;
     }
     if (!got->outcome.ok()) {
       if (got->outcome.code == StoreCode::kBlobDamaged && got->outcome.chunk && asked.erase(*got->outcome.chunk) == 1) {

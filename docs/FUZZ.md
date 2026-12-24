@@ -67,7 +67,7 @@ it found and stays for good. Seed folders are bytes (`.gitattributes`).
 |---|---|---|
 | Our relay | `ReadRelayOffersAnswer`, `ReadRelayOffers` (the first entry per known `who` checked, the rest dropped unchecked) | `relay_answers` |
 | Our relay | `StoreHoldAnswerFromJson`, `StoreUsageFromJson`, `StoreListPageFromJson`, `StoreNeedFromJson`, `RelayOwnerStatusFromJson`, `RelayOwnerMembersPageFromJson`, `RelayPayQuoteFromJson`, `RelayLimitsFromJson` (round trips) | `relay_answers` |
-| Our relay | `RelayStoreTransfer::Get` (`ReadAnswer`): its byte_length is bounded by the caller's options | none yet |
+| Our relay | `RelayStoreTransfer::Get`: on Amp the answer frames (`ReadAnswer`, `RelayStoreAmp.cpp`); over HTTPS the answer that gives each chunk's URL (`StartReads`, and `ReadUrl` and `ReaderTakes` on each URL, `RelayStoreHttps.cpp`). Its byte_length is bounded by the caller's options; a chunk's bytes, from whatever host, are checked against the id before they are used | none yet |
 | The locker server | `ReceiveRecord`, `RecordFromJson` (round trip) | `account_locker_record` |
 | The locker server | `LockerRecordFromJson` | `relay_answers` |
 | A contact | `PaymentPromiseCodec::Decode` (round trip) | `payment_promise` |
