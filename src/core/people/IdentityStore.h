@@ -15,7 +15,6 @@
 #include <mutex>
 #include <optional>
 #include <span>
-#include <optional>
 #include <string>
 #include <vector>
 #include "core/types/CommonNames.h"
