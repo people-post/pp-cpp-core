@@ -1,5 +1,7 @@
 #pragma once
 
+#include "crypto/Secret.h"
+
 #include <cstddef>
 #include <iosfwd>
 #include <string>
@@ -25,7 +27,7 @@ public:
   SecretText() = default;
   SecretText(const std::string& text) : text_(text) {}      // NOLINT(google-explicit-constructor)
   SecretText(std::string&& text) : text_(std::move(text)) { // NOLINT(google-explicit-constructor)
-    WipeString(text); // NOLINT(bugprone-use-after-move): the moved-from buffer still holds a short text's bytes
+    crypto::WipeWhole(text); // NOLINT(bugprone-use-after-move): the moved-from buffer still holds a short text's bytes
   }
   SecretText(std::string_view text) : text_(text) {}        // NOLINT(google-explicit-constructor)
   SecretText(const char* text) : text_(text ? text : "") {} // NOLINT(google-explicit-constructor)
@@ -73,19 +75,7 @@ private:
     return diff == 0;
   }
 
-  void Wipe() noexcept { WipeString(text_); }
-
-  // The whole buffer, not only the text: a moved-from string keeps old bytes past its size (a short one inside the
-  // object). Growing to capacity() does not reallocate, so this cannot throw.
-  static void WipeString(std::string& text) noexcept {
-    text.resize(text.capacity());
-    // volatile: the compiler may not drop stores to memory that is about to be freed.
-    volatile char* bytes = text.data();
-    for (std::size_t i = 0; i < text.size(); ++i) {
-      bytes[i] = 0;
-    }
-    text.clear();
-  }
+  void Wipe() noexcept { crypto::WipeWhole(text_); } // its whole buffer: a short text lives in the object
 
   std::string text_;
 };
