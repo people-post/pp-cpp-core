@@ -2,7 +2,7 @@
 """Module include edges for src/core (cpp-source-layout CS001, CS003).
 
 A module may include itself and the modules below it. people/types includes only
-types/ headers and the libraries' vocabulary. Nothing outside a module's hub/
+types/ headers, the directory's words (directory/) and the libraries' vocabulary. Nothing outside a module's hub/
 includes that hub/. A module's internal/ headers are its own: no other module includes them
 (consumers see the same "internal/" in the path). The allowlist only shrinks.
 
@@ -29,6 +29,7 @@ ORDER = (
     "runtime",
     "tls",
     "crypto",
+    "directory",
     "people",
     "payment",
     "product",
@@ -80,7 +81,7 @@ def main() -> int:
                     in_types
                     and "/tests/" not in rel
                     and target
-                    and target != "types"
+                    and target not in ("types", "directory")
                     and not secret_in_identity
                     and not (source != "types" and include.startswith(f"core/{source}/types/"))
                 ):

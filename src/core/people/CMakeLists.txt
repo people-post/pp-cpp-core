@@ -3,12 +3,11 @@ include(PpCoreBase)
 pp_core_capability(people)
 
 add_library(pp_core_people_types STATIC
-  types/DirectoryJson.cpp
   types/KeyCard.cpp
   types/PeopleDiscoveryBlocks.cpp)
 add_library(pp::core_people_types ALIAS pp_core_people_types)
 target_include_directories(pp_core_people_types PUBLIC ${PP_CAPABILITY_SRC})
-target_link_libraries(pp_core_people_types PUBLIC pp_core_base)
+target_link_libraries(pp_core_people_types PUBLIC pp_core_base pp_core_directory)
 pp_core_apply_warnings(pp_core_people_types)
 
 # The card and the shared files, network-free (card/: its own folder and target).
