@@ -10,7 +10,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <sodium.h>
 #include <thread>
 #include <utility>
 #include "core/types/CommonNames.h"
@@ -18,13 +17,6 @@
 namespace pp::core {
 
 namespace {
-
-void Wipe(ByteVector& bytes) {
-  if (!bytes.empty()) {
-    sodium_memzero(bytes.data(), bytes.size());
-    bytes.clear();
-  }
-}
 
 Error NotInitialized() {
   return AppError::Pin(Err::Pin::VaultUnavailable, "Profile secrets service not initialized");
@@ -225,7 +217,7 @@ Roe<void> ProfileSecretsEngine::FanOutLocked() {
     return dek.error();
   }
   auto distributed = DistributeDekLocked(*dek);
-  Wipe(*dek);
+  pp::crypto::WipeWhole(*dek);
   if (!distributed) {
     return distributed.error();
   }
@@ -233,8 +225,8 @@ Roe<void> ProfileSecretsEngine::FanOutLocked() {
   return {};
 }
 
-Roe<void> ProfileSecretsEngine::OpenAndFanOutLocked(ByteVector dek) {
-  if (auto set = vault_->UnlockWithDek(std::move(dek)); !set) {
+Roe<void> ProfileSecretsEngine::OpenAndFanOutLocked(DekKey dek) {
+  if (auto set = vault_->UnlockWithDek(PlainDek(dek)); !set) { // the vault wipes the copy it is handed
     return set.error();
   }
   if (auto fanned = FanOutLocked(); !fanned) {
@@ -302,7 +294,7 @@ Roe<void> ProfileSecretsEngine::Unlock(const SecretText& pin) {
   }
 
   // The slow part, outside the lock: the PIN derivation, or on a first run a new DEK sealed under the PIN.
-  ByteVector dek;
+  std::optional<DekKey> dek;
   ByteVector sealed;
   if (exists) {
     auto bytes = DataKeyVault::ReadVaultFile(snapshot.vault_path);
@@ -313,14 +305,14 @@ Roe<void> ProfileSecretsEngine::Unlock(const SecretText& pin) {
     if (!opened) {
       return opened.error();
     }
-    dek = std::move(*opened);
+    dek = TakeDek(*opened);
+    if (!dek) {
+      return Error("Invalid DEK size");
+    }
   } else {
-    EnsureSodiumInit();
-    dek.resize(kDataEncryptionKeySize);
-    randombytes_buf(dek.data(), dek.size());
-    auto made = DataKeyVault::SealDek(dek, snapshot.profile_id, pin.Reveal());
+    dek = DekKey::Random();
+    auto made = DataKeyVault::SealDek(dek->View(), snapshot.profile_id, pin.Reveal());
     if (!made) {
-      Wipe(dek);
       return made.error();
     }
     sealed = std::move(*made);
@@ -329,28 +321,23 @@ Roe<void> ProfileSecretsEngine::Unlock(const SecretText& pin) {
   {
     std::lock_guard<std::mutex> lock(mu_);
     if (!SameRunLocked(snapshot)) {
-      Wipe(dek);
       return ShutDownMeanwhile();
     }
     if (LockedSinceLocked(snapshot)) {
-      Wipe(dek); // a Lock after this unlock began holds
-      return LockedMeanwhile();
+      return LockedMeanwhile(); // a Lock after this unlock began holds
     }
     if (unlocked_) {
-      Wipe(dek); // another unlock finished first
-      return {};
+      return {}; // another unlock finished first
     }
     if (!sealed.empty()) {
       if (vault_->Exists()) {
-        Wipe(dek);
         return AppError::Pin(Err::Pin::VaultUnavailable, "Another unlock created the profile vault; try again");
       }
       if (auto written = vault_->WriteSealed(sealed); !written) {
-        Wipe(dek);
         return written.error();
       }
     }
-    if (auto opened = OpenAndFanOutLocked(std::move(dek)); !opened) {
+    if (auto opened = OpenAndFanOutLocked(std::move(*dek)); !opened) {
       return opened.error();
     }
     notify = on_unlocked_;
@@ -433,40 +420,29 @@ Roe<GraceUnlock::Result> ProfileSecretsEngine::TryGraceUnlock() {
   if (!found) {
     return found.error();
   }
-  // The result carries the DEK in the clear and callers only read `status`: wipe it on every way out.
+  // The result carries the DEK in the clear and callers only read `status`: it is taken out (and wiped) first.
+  auto dek = TakeDek(found->dek);
   if (found->status != GraceUnlock::Status::Found) {
-    Wipe(found->dek);
     return found;
   }
   std::function<void()> notify;
   {
     std::lock_guard<std::mutex> lock(mu_);
     if (!SameRunLocked(snapshot)) {
-      Wipe(found->dek);
       return ShutDownMeanwhile();
     }
     if (LockedSinceLocked(snapshot)) {
-      Wipe(found->dek); // a Lock after the read or the prompt began holds
-      return LockedMeanwhile();
+      return LockedMeanwhile(); // a Lock after the read or the prompt began holds
     }
     if (unlocked_) {
-      Wipe(found->dek);
       return found;
     }
-    if (!vault_->Exists()) {
-      Wipe(found->dek);
-      grace->Forget();
-      return missing;
-    }
-    ByteVector dek = std::move(found->dek);
-    found->dek.clear();
-    if (dek.size() != kDataEncryptionKeySize) {
-      Wipe(dek);
+    if (!vault_->Exists() || !dek) {
       grace->Forget();
       return missing;
     }
     // The same tail as Unlock(): fan the DEK out, mark unlocked, tell the listener.
-    if (auto opened = OpenAndFanOutLocked(std::move(dek)); !opened) {
+    if (auto opened = OpenAndFanOutLocked(std::move(*dek)); !opened) {
       return opened.error();
     }
     notify = on_unlocked_;
@@ -499,7 +475,7 @@ Roe<void> ProfileSecretsEngine::RememberGrace(const int minutes) {
     clock = grace_clock_;
   }
   auto remembered = grace->Remember(dek, minutes, clock());
-  Wipe(dek);
+  pp::crypto::WipeWhole(dek);
   return remembered;
 }
 
@@ -598,38 +574,27 @@ Roe<BiometricUnlock::Result> ProfileSecretsEngine::TryBiometricUnlock(const std:
   }
   // The same handling as TryGraceUnlock: the DEK is wiped on every way out. Nothing on disk can check it against
   // the vault without the PIN, so the vault's own size check is the check; the DEK-replacing paths Disable.
+  auto dek = TakeDek(found->dek);
   if (found->status != BiometricUnlock::Status::Found) {
-    Wipe(found->dek);
     return found;
   }
   std::function<void()> notify;
   {
     std::lock_guard<std::mutex> lock(mu_);
     if (!SameRunLocked(snapshot)) {
-      Wipe(found->dek);
       return ShutDownMeanwhile();
     }
     if (LockedSinceLocked(snapshot)) {
-      Wipe(found->dek); // a Lock after the read or the prompt began holds
-      return LockedMeanwhile();
+      return LockedMeanwhile(); // a Lock after the read or the prompt began holds
     }
     if (unlocked_) {
-      Wipe(found->dek);
       return found;
     }
-    if (!vault_->Exists()) {
-      Wipe(found->dek);
+    if (!vault_->Exists() || !dek) {
       biometric->Disable();
       return missing;
     }
-    ByteVector dek = std::move(found->dek);
-    found->dek.clear();
-    if (dek.size() != kDataEncryptionKeySize) {
-      Wipe(dek);
-      biometric->Disable();
-      return missing;
-    }
-    if (auto opened = OpenAndFanOutLocked(std::move(dek)); !opened) {
+    if (auto opened = OpenAndFanOutLocked(std::move(*dek)); !opened) {
       return opened.error();
     }
     notify = on_unlocked_;
@@ -665,7 +630,7 @@ Roe<void> ProfileSecretsEngine::EnableBiometric(std::string_view pin) {
     return dek.error();
   }
   auto enabled = biometric->Enable(*dek);
-  Wipe(*dek);
+  pp::crypto::WipeWhole(*dek);
   return enabled;
 }
 
@@ -704,7 +669,7 @@ Roe<void> ProfileSecretsEngine::VerifyPin(std::string_view pin) const {
   if (!dek) {
     return dek.error();
   }
-  Wipe(*dek);
+  pp::crypto::WipeWhole(*dek);
   return {};
 }
 
@@ -730,7 +695,7 @@ Roe<void> ProfileSecretsEngine::ChangePin(std::string_view current_pin, std::str
     return dek.error();
   }
   auto sealed = DataKeyVault::SealDek(*dek, snapshot.profile_id, new_pin);
-  Wipe(*dek);
+  pp::crypto::WipeWhole(*dek);
   if (!sealed) {
     return sealed.error();
   }

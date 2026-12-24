@@ -2,12 +2,14 @@
 
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoTypes.h"
+#include "core/crypto/internal/DekKey.h"
 #include "core/crypto/internal/PinKeyDeriver.h"
 
 #include "common/Error.h"
 #include "crypto/Secret.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include "core/types/CommonNames.h"
@@ -72,12 +74,12 @@ public:
    * `dek` wrapped under `pin` with a fresh salt, as whole `vault.bin` bytes bound to `profile_id`. The PIN derivation
    * (the slow part) runs here; nothing is written and no vault changes. WriteSealed stores the result.
    */
-  static Roe<ByteVector> SealDek(const ByteVector& dek, std::string_view profile_id, std::string_view pin);
+  static Roe<ByteVector> SealDek(std::span<const uint8_t> dek, std::string_view profile_id, std::string_view pin);
   /** Writes bytes from SealDek (header checked) atomically over `vault.bin`. The in-memory DEK is not touched. */
   Roe<void> WriteSealed(const ByteVector& vault_bytes) const;
 
 private:
-  using Key = pp::crypto::SecretArray<kDataEncryptionKeySize>;
+  using Key = DekKey;
 
   static Roe<Key> UnwrapKey(const ByteVector& vault_bytes, std::string_view profile_id, std::string_view pin);
   static Roe<ByteVector> BuildVaultBytes(const PinKdfParams& params, const ByteVector& wrapped_dek);
