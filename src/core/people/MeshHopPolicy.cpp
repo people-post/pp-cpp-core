@@ -309,39 +309,6 @@ std::vector<mesh::MeshHopCandidate> RankMediaHopsEscalating(std::vector<mesh::Me
   return result;
 }
 
-std::vector<std::string> PeerIdsFromContact(const Contact& contact) {
-  std::vector<std::string> out;
-  const auto add = [&](const std::string& peer_id) {
-    if (peer_id.empty() || std::find(out.begin(), out.end(), peer_id) != out.end()) {
-      return;
-    }
-    out.push_back(peer_id);
-  };
-  if (const mesh::DirectoryEndpoint* preferred = mesh::PreferredDirectoryEndpoint(contact.remote.endpoints)) {
-    add(preferred->peer_id);
-  }
-  for (const mesh::DirectoryEndpoint& endpoint : contact.remote.endpoints) {
-    add(endpoint.peer_id);
-  }
-  for (const mesh::ContactId& id : contact.ids) {
-    if (id.kind == mesh::ContactIdKind::PeerId) {
-      add(id.value);
-    }
-  }
-  for (const std::string& ma : contact.multiaddrs) {
-    add(PeerIdFromMultiaddr(ma));
-  }
-  return out;
-}
-
-std::string PeerIdFromContact(const Contact& contact) {
-  const std::vector<std::string> ids = PeerIdsFromContact(contact);
-  if (ids.empty()) {
-    return {};
-  }
-  return ids.front();
-}
-
 std::vector<mesh::MeshHopCandidate> ExcludeSelfHop(std::vector<mesh::MeshHopCandidate> candidates,
                                                    const std::string& local_peer_id) {
   if (local_peer_id.empty()) {
@@ -364,19 +331,6 @@ std::vector<mesh::MeshHopCandidate> ExcludePeerIds(std::vector<mesh::MeshHopCand
     out.push_back(std::move(c));
   }
   return out;
-}
-
-bool IsContactPeerId(const std::vector<Contact>& contacts, const std::string& peer_id) {
-  if (peer_id.empty()) {
-    return false;
-  }
-  for (const Contact& contact : contacts) {
-    const std::vector<std::string> ids = PeerIdsFromContact(contact);
-    if (std::find(ids.begin(), ids.end(), peer_id) != ids.end()) {
-      return true;
-    }
-  }
-  return false;
 }
 
 std::vector<std::string> ContactPeerIds(const std::vector<Contact>& contacts) {

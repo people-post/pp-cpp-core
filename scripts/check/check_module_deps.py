@@ -2,9 +2,13 @@
 """Module include edges for src/core (cpp-source-layout CS001, CS003).
 
 A module may include itself and the modules below it. people/types includes only
-types/ headers and the libraries' vocabulary. Nothing outside a module's hub/
+types/ headers, the directory's words (directory/) and the libraries' vocabulary. Nothing outside a module's hub/
 includes that hub/. A module's internal/ headers are its own: no other module includes them
 (consumers see the same "internal/" in the path). The allowlist only shrinks.
+
+Identity (pp_core_identity, src/core/people/Identity.cmake; DG008) includes only its own files, the card
+(people/card/) and its floor: pp-cpp-common, pp-cpp-crypto, core's types/, base/, error/ and crypto/. No mesh
+include and no `mesh::` name in its files (a name can arrive through a header that is allowed).
 
   python3 scripts/check/check_module_deps.py
   python3 scripts/check/check_module_deps.py --list
@@ -29,6 +33,7 @@ ORDER = (
     "runtime",
     "tls",
     "crypto",
+    "directory",
     "people",
     "payment",
     "product",
@@ -38,6 +43,19 @@ RANK = {name: index for index, name in enumerate(ORDER)}
 # product may not include people or payment, and they may not include product.
 BESIDE = {("people", "product"), ("product", "people"), ("payment", "product"), ("product", "payment")}
 
+# Forwarding headers at an old path (DG008 step 1): each includes only its new home, upward, and goes at core's next
+# major. The list only shrinks.
+FORWARDING = {
+    "types/MeshConfig.h": "core/product/MeshConfig.h",
+    "people/AccountKeyResolver.h": "core/net/AccountKeyResolver.h",
+}
+
+# Identity's files: its library's sources (Identity.cmake) and the headers that have no source.
+IDENTITY_CMAKE = SRC / "people" / "Identity.cmake"
+IDENTITY_HEADER_ONLY = ("types/ILocalAccount", "types/IAccountSigningAccess", "types/IdentityTypes")
+IDENTITY_FLOOR = ("common/", "crypto/", "core/types/", "core/base/", "core/error/", "core/crypto/", "core/people/card/")
+MESH_NAME = re.compile(r"\bmesh::")
+
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 SOURCE = {".h", ".hpp", ".cpp", ".cc", ".mm"}
 
@@ -45,6 +63,30 @@ SOURCE = {".h", ".hpp", ".cpp", ".cc", ".mm"}
 def module_of(rel: str) -> str | None:
     head = rel.split("/", 1)[0]
     return head if head in RANK else None
+
+
+def identity_files() -> list[Path]:
+    stems = re.findall(r"\$\{_pp_identity_dir\}/([\w/]+)\.cpp", IDENTITY_CMAKE.read_text())
+    stems += IDENTITY_HEADER_ONLY
+    people = SRC / "people"
+    return [path for stem in stems for path in (people / f"{stem}.h", people / f"{stem}.cpp") if path.exists()]
+
+
+def identity_leaks() -> list[str]:
+    files = identity_files()
+    own = {f"core/{path.relative_to(SRC).with_suffix('.h').as_posix()}" for path in files}
+    leaks: list[str] = []
+    for path in files:
+        for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+            where = f"{path.relative_to(ROOT).as_posix()}:{number}"
+            match = INCLUDE.match(line)
+            if match:
+                include = match.group(1)
+                if include not in own and not include.startswith(IDENTITY_FLOOR):
+                    leaks.append(f"{where}: {include}")
+            elif MESH_NAME.search(line.split("//", 1)[0]):
+                leaks.append(f"{where}: a mesh:: name")
+    return leaks
 
 
 def main() -> int:
@@ -69,6 +111,8 @@ def main() -> int:
             if include.startswith("core/"):
                 target = module_of(include[len("core/") :])
                 where = f"{path.relative_to(ROOT).as_posix()}:{number}: {include}"
+                if FORWARDING.get(rel) == include:
+                    continue
                 if target and target != source:
                     edges.setdefault((source, target), []).append(where)
                 # SecretText is the value that cannot be logged (CS004 puts Secret in base/).
@@ -80,7 +124,7 @@ def main() -> int:
                     in_types
                     and "/tests/" not in rel
                     and target
-                    and target != "types"
+                    and target not in ("types", "directory")
                     and not secret_in_identity
                     and not (source != "types" and include.startswith(f"core/{source}/types/"))
                 ):
@@ -110,9 +154,15 @@ def main() -> int:
     for site in internal_leaks:
         failed = True
         print(f"FAIL: another module's internal/ header: {site}")
+    for site in identity_leaks():
+        failed = True
+        print(f"FAIL: identity reaches past its floor: {site}")
     if failed:
         return 1
-    print(f"module deps: ok ({sum(len(v) for v in edges.values())} cross-module includes)")
+    print(
+        f"module deps: ok ({sum(len(v) for v in edges.values())} cross-module includes,"
+        f" identity's {len(identity_files())} files on their floor)"
+    )
     return 0
 
 

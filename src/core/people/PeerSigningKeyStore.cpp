@@ -5,10 +5,20 @@
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/MlDsa.h"
 #include "crypto/PeerId.h"
-#include "core/people/types/DirectoryJson.h"
 #include "core/types/CommonNames.h"
 
 namespace pp::core {
+
+namespace {
+
+/**
+ * The kinds of id a key is kept under, in identity's own words. They are the same spellings as the directory's
+ * (people's tests hold them equal), so a contact's ids and the stores agree.
+ */
+constexpr char kAccountKind[] = "account";
+constexpr char kPeerIdKind[] = "peer_id";
+
+} // namespace
 
 std::string PeerSigningKeyStore::MakeKey(const std::string& kind, const std::string& value) {
   return kind + '\0' + value;
@@ -22,9 +32,9 @@ bool PeerSigningKeyStore::Put(const std::string& peer_identity_kind, const std::
   }
   // Both self-certifying identities: an Account ID hashes the account key, a PeerId the device key.
   Roe<std::string> derived = Error("Not a self-certifying identity kind");
-  if (peer_identity_kind == ContactIdKindToString(mesh::ContactIdKind::Account)) {
+  if (peer_identity_kind == kAccountKind) {
     derived = AccountIdFromMlDsaPublicKey(*public_key);
-  } else if (peer_identity_kind == ContactIdKindToString(mesh::ContactIdKind::PeerId)) {
+  } else if (peer_identity_kind == kPeerIdKind) {
     derived = pp::crypto::PeerIdFromMlDsaPublicKey(*public_key);
   }
   if (!derived || *derived != peer_identity_value) {

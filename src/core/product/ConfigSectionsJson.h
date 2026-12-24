@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/types/MeshConfig.h"
+#include "core/product/MeshConfig.h"
 #include "core/types/ServiceEndpoints.h"
 #include "common/Value.h"
 #include "core/product/BackendTable.h"

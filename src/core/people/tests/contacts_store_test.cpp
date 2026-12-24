@@ -2,7 +2,7 @@
 #include "core/people/ContactTypes.h"
 #include "core/people/ContactIdentity.h"
 #include "core/people/ContactJson.h"
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 #include "core/people/SupportContact.h"
 #include "core/types/PlatformLimits.h"
 #include "common/ValueJson.h"

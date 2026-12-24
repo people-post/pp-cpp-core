@@ -3,16 +3,16 @@ include(PpCoreBase)
 pp_core_capability(people)
 
 add_library(pp_core_people_types STATIC
-  types/DirectoryJson.cpp
-  types/KeyCard.cpp
   types/PeopleDiscoveryBlocks.cpp)
 add_library(pp::core_people_types ALIAS pp_core_people_types)
 target_include_directories(pp_core_people_types PUBLIC ${PP_CAPABILITY_SRC})
-target_link_libraries(pp_core_people_types PUBLIC pp_core_base)
+target_link_libraries(pp_core_people_types PUBLIC pp_core_base pp_core_directory)
 pp_core_apply_warnings(pp_core_people_types)
 
 # The card and the shared files, network-free (card/: its own folder and target).
 add_subdirectory(card)
+# Identity: the account, its keys, its card and its entries, the device's id, and checking them (pp_core_identity).
+include(${CMAKE_CURRENT_SOURCE_DIR}/Identity.cmake)
 
 set(PP_DOMAIN_PEOPLE_SOURCES
   AvatarGlyph.cpp
@@ -25,7 +25,6 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   ContactReachability.cpp
   ContactsStore.cpp
   ContactAddressDisclosure.cpp
-  IdentityStore.cpp
   LinkDeviceCoordinator.cpp
   LinkDeviceExchange.cpp
   LinkOffer.cpp
@@ -37,27 +36,19 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   LastGoodRelayStore.cpp
   RelayGrantSigner.cpp
   RelaySetRules.cpp
-  OwnedRelays.cpp
-  DeviceFeatures.cpp
   AmpRelays.cpp
   PeerAccountBook.cpp
   PeopleLookupFailure.cpp
   PeerDisplayLabel.cpp
   RegistrationStatus.cpp
-  AccountCard.cpp
-  CardKeys.cpp
-  CardMessaging.cpp
-  DevicePeerId.cpp
-  PeerCards.cpp
   AccountCardRequest.cpp
-  PeerKemKeyStore.cpp
-  PeerSigningKeyStore.cpp
 )
 
 pp_core_add_lib_library(pp_core_people
   SOURCES ${PP_DOMAIN_PEOPLE_SOURCES}
   PUBLIC_LIBS
     pp_core_people_types
+    pp_core_identity
     pp_core_people_card
     pp_core_error
     pp_core_crypto
@@ -79,13 +70,15 @@ if(NOT PP_HEADLESS)
   pp_core_add_domain_library(pp_core_people_peers
     SOURCES
       DirectoryShadowCache.cpp
-      AccountKeyResolver.cpp
       AccountCardPolicy.cpp
       OwnCards.cpp
     PUBLIC_LIBS
       pp_core_people
       pp_mesh_types
-      pp_core_runtime)
+      pp_core_runtime
+      # AccountKeyResolver.h forwards to the client's resolver (net/) until core's next major (DG008). Linked only
+      # where this build has net, so the people capability still configures alone.
+      $<TARGET_NAME_IF_EXISTS:pp_core_net>)
   if(PP_BUILD_TESTS)
     pp_core_add_own_test_subdirectory(peers/tests)
   endif()

@@ -115,7 +115,7 @@ endif()
 # src/core/<module>/ for each capability this configure builds (CS005). base is several modules.
 set(_pp_modules_base types base error runtime diagnostics sockets tls crypto)
 set(_pp_modules_product product)
-set(_pp_modules_people people)
+set(_pp_modules_people directory people)
 set(_pp_modules_payment payment)
 set(_pp_modules_net net)
 

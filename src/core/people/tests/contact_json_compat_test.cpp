@@ -1,5 +1,6 @@
 #include "core/people/ContactJson.h"
 #include "common/ValueJson.h"
+// The old path, kept on purpose: it forwards to core/directory/DirectoryCodecs.h until the next major.
 #include "core/people/types/DirectoryJson.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/KemKeyBinding.h"

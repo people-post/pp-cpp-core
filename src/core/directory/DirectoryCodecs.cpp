@@ -1,48 +1,54 @@
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 
 #include "common/ExtArea.h"
+#include "common/ValueJson.h"
 #include "crypto/AlgId.h"
 #include "crypto/SodiumUtil.h"
 #include "mesh/types/RelayNames.h"
 
 #include <span>
 
-#include "core/types/CommonNames.h"
-
 namespace pp::core {
 
-std::string ContactIdKindToString(const mesh::ContactIdKind kind) {
+using pp::common::Array;
+using pp::common::ArrayValue;
+using pp::common::asObject;
+using pp::common::Object;
+using pp::common::ObjectValue;
+using pp::common::Value;
+
+std::string ContactIdKindToString(const ContactIdKind kind) {
   switch (kind) {
-    case mesh::ContactIdKind::Account:
+    case ContactIdKind::Account:
       return "account";
-    case mesh::ContactIdKind::PeerId:
+    case ContactIdKind::PeerId:
       return "peer_id";
-    case mesh::ContactIdKind::Blockchain:
+    case ContactIdKind::Blockchain:
       return "blockchain";
-    case mesh::ContactIdKind::Custom:
+    case ContactIdKind::Custom:
       return "custom";
   }
   return "account";
 }
 
-mesh::ContactIdKind ContactIdKindFromString(const std::string& value) {
+ContactIdKind ContactIdKindFromString(const std::string& value) {
   if (value == "account") {
-    return mesh::ContactIdKind::Account;
+    return ContactIdKind::Account;
   }
   if (value == "peer_id") {
-    return mesh::ContactIdKind::PeerId;
+    return ContactIdKind::PeerId;
   }
   if (value == "blockchain") {
-    return mesh::ContactIdKind::Blockchain;
+    return ContactIdKind::Blockchain;
   }
   if (value == "custom") {
-    return mesh::ContactIdKind::Custom;
+    return ContactIdKind::Custom;
   }
   // An unknown kind stays unknown; the retired `relay_user` included.
-  return mesh::ContactIdKind::Custom;
+  return ContactIdKind::Custom;
 }
 
-void AppendContactIdsFromJson(const Object& json, std::vector<mesh::ContactId>& ids) {
+void AppendContactIdsFromJson(const Object& json, std::vector<ContactId>& ids) {
   const Array* arr = json.getArray("ids");
   if (!arr) {
     return;
@@ -52,7 +58,7 @@ void AppendContactIdsFromJson(const Object& json, std::vector<mesh::ContactId>& 
     if (!item) {
       continue;
     }
-    mesh::ContactId id;
+    ContactId id;
     if (auto kind = item->getString("kind")) {
       id.kind = ContactIdKindFromString(*kind);
     }
@@ -68,10 +74,10 @@ void AppendContactIdsFromJson(const Object& json, std::vector<mesh::ContactId>& 
   }
 }
 
-Value ContactIdsToJson(const std::vector<mesh::ContactId>& ids) {
+Value ContactIdsToJson(const std::vector<ContactId>& ids) {
   std::vector<Value> out;
   out.reserve(ids.size());
-  for (const mesh::ContactId& id : ids) {
+  for (const ContactId& id : ids) {
     Object row;
     row.set("kind", ContactIdKindToString(id.kind));
     row.set("value", id.value);
@@ -98,10 +104,10 @@ void ParseMultiaddrsArray(const Array& arr, std::vector<std::string>& multiaddrs
   }
 }
 
-Value DirectoryEndpointsToJson(const std::vector<mesh::DirectoryEndpoint>& endpoints) {
+Value DirectoryEndpointsToJson(const std::vector<DirectoryDevice>& endpoints) {
   std::vector<Value> out;
   out.reserve(endpoints.size());
-  for (const mesh::DirectoryEndpoint& endpoint : endpoints) {
+  for (const DirectoryDevice& endpoint : endpoints) {
     Object row;
     row.set("peer_id", endpoint.peer_id);
     row.set("multiaddrs", MultiaddrsToJson(endpoint.multiaddrs));
@@ -114,13 +120,13 @@ Value DirectoryEndpointsToJson(const std::vector<mesh::DirectoryEndpoint>& endpo
   return ArrayValue(std::move(out));
 }
 
-void ParseDirectoryEndpointsArray(const Array& arr, std::vector<mesh::DirectoryEndpoint>& endpoints) {
+void ParseDirectoryEndpointsArray(const Array& arr, std::vector<DirectoryDevice>& endpoints) {
   for (const Value& item_value : arr.elements) {
     const Object* item = asObject(item_value);
     if (!item) {
       continue;
     }
-    mesh::DirectoryEndpoint endpoint;
+    DirectoryDevice endpoint;
     if (auto peer_id = item->getString("peer_id")) {
       endpoint.peer_id = *peer_id;
     }
@@ -141,8 +147,8 @@ void ParseDirectoryEndpointsArray(const Array& arr, std::vector<mesh::DirectoryE
   }
 }
 
-std::optional<mesh::ProfileIconRef> ProfileIconRefFromJson(const Object& json) {
-  mesh::ProfileIconRef icon;
+std::optional<ProfileIconRef> ProfileIconRefFromJson(const Object& json) {
+  ProfileIconRef icon;
   if (auto url = json.getString("url")) {
     icon.url = *url;
   }
@@ -158,7 +164,7 @@ std::optional<mesh::ProfileIconRef> ProfileIconRefFromJson(const Object& json) {
   return icon;
 }
 
-Object ProfileIconRefToJson(const mesh::ProfileIconRef& icon) {
+Object ProfileIconRefToJson(const ProfileIconRef& icon) {
   Object out;
   if (!icon.url.empty()) {
     out.set("url", icon.url);
@@ -174,9 +180,9 @@ Object ProfileIconRefToJson(const mesh::ProfileIconRef& icon) {
 
 namespace {
 
-bool HasAccountId(const std::vector<mesh::ContactId>& ids, const std::string& account_id) {
-  for (const mesh::ContactId& id : ids) {
-    if (id.kind == mesh::ContactIdKind::Account && id.value == account_id) {
+bool HasAccountId(const std::vector<ContactId>& ids, const std::string& account_id) {
+  for (const ContactId& id : ids) {
+    if (id.kind == ContactIdKind::Account && id.value == account_id) {
       return true;
     }
   }
@@ -274,7 +280,7 @@ DirectoryRowKeyFields ReadDirectoryRowKeys(const Object& row) {
   return keys;
 }
 
-Object DirectoryHitToJson(const mesh::DirectoryHit& hit) {
+Object DirectoryHitToJson(const DirectoryHit& hit) {
   Object out;
   out.set("hit_id", hit.hit_id);
   out.set("display_name", hit.display_name);
@@ -300,8 +306,8 @@ Object DirectoryHitToJson(const mesh::DirectoryHit& hit) {
   return out;
 }
 
-mesh::DirectoryHit DirectoryHitFromJson(const Object& json) {
-  mesh::DirectoryHit hit;
+DirectoryHit DirectoryHitFromJson(const Object& json) {
+  DirectoryHit hit;
   if (auto hit_id = json.getString("hit_id")) {
     hit.hit_id = *hit_id;
   }
@@ -316,10 +322,10 @@ mesh::DirectoryHit DirectoryHitFromJson(const Object& json) {
     if (!account_id->empty()) {
       hit.account_id = *account_id;
       if (!HasAccountId(hit.ids, *account_id)) {
-        for (mesh::ContactId& id : hit.ids) {
+        for (ContactId& id : hit.ids) {
           id.primary = false;
         }
-        hit.ids.insert(hit.ids.begin(), {mesh::ContactIdKind::Account, *account_id, true});
+        hit.ids.insert(hit.ids.begin(), {ContactIdKind::Account, *account_id, true});
       }
       if (hit.hit_id.empty()) {
         hit.hit_id = *account_id; // a lookup row names its account, not a hit
@@ -337,7 +343,7 @@ mesh::DirectoryHit DirectoryHitFromJson(const Object& json) {
   if (const Array* endpoints = json.getArray("endpoints")) {
     ParseDirectoryEndpointsArray(*endpoints, hit.endpoints);
   }
-  mesh::FlattenDirectoryEndpoints(hit.ids, hit.multiaddrs, hit.endpoints);
+  FlattenDirectoryDevices(hit.ids, hit.multiaddrs, hit.endpoints);
   if (auto floor = json.getIf<int64_t>("initiation_floor")) {
     hit.initiation_floor = *floor;
   }

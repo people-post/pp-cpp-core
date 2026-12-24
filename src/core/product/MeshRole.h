@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/product/DeploymentProfile.h"
-#include "core/types/MeshConfig.h"
+#include "core/product/MeshConfig.h"
 #include "core/types/MultiaddrPeerId.h"
 
 #include <cstddef>

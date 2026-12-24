@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/people/ContactTypes.h"
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 #include "common/Value.h"
 
 #include <string>

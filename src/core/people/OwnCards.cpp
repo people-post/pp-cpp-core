@@ -22,7 +22,7 @@ int64_t NowMs() {
 
 } // namespace
 
-OwnCards::OwnCards(IdentityStore& identity, AccountKeyResolver& cards)
+OwnCards::OwnCards(IdentityStore& identity, IAccountCardKeeper& cards)
     : identity_(identity), cards_(cards), life_(std::make_shared<Life>()) {
   redirectLogger("OwnCards");
   life_->owner = this;

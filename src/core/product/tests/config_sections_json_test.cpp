@@ -92,6 +92,63 @@ TEST(ConfigSectionsJsonTest, LimitsRoundTripEveryKey) {
   EXPECT_EQ(parsed.limits.migrate_timeout, milliseconds(4000));
 }
 
+// The live paths' five timers are read into the host's settings beside MeshLimits' (DG008 § 2.6): the same keys and
+// ranges, both filled; the reconnect window is MeshLimits' only.
+TEST(ConfigSectionsJsonTest, PathTimersAreReadBesideTheLimits) {
+  const MeshConfig config = ReadMesh(R"({ "limits": {
+      "active_heartbeat_ms": 400, "standby_heartbeat_ms": 8000, "active_silence_failover_ms": 1200,
+      "active_silence_lost_ms": 2500, "reconnect_window_ms": 20000, "migrate_timeout_ms": 0 } })");
+  EXPECT_EQ(config.path_timers.active_heartbeat, milliseconds(400));
+  EXPECT_EQ(config.path_timers.standby_heartbeat, milliseconds(8000));
+  EXPECT_EQ(config.path_timers.active_silence_failover, milliseconds(1200));
+  EXPECT_EQ(config.path_timers.active_silence_lost, milliseconds(2500));
+  EXPECT_FALSE(config.path_timers.migrate_timeout) << "a timer is positive, here as in the limits";
+  EXPECT_EQ(config.limits.active_heartbeat, config.path_timers.active_heartbeat);
+  EXPECT_EQ(config.limits.active_silence_lost, config.path_timers.active_silence_lost);
+  EXPECT_FALSE(config.limits.migrate_timeout);
+  EXPECT_EQ(config.limits.reconnect_window, milliseconds(20000));
+}
+
+// What was read is written as it was: the limits' keys, once each, in the writer's order.
+TEST(ConfigSectionsJsonTest, AReadFileWritesTheSameLimits) {
+  const MeshConfig config =
+      ReadMesh(R"({ "limits": { "migrate_timeout_ms": 4000, "max_links": 100, "active_heartbeat_ms": 400 } })");
+  const Object object = MeshConfigToObject(config);
+  const Object* written = object.getObject("limits");
+  ASSERT_NE(written, nullptr);
+  EXPECT_EQ(common::DumpJson(*written), R"({"max_links":100,"active_heartbeat_ms":400,"migrate_timeout_ms":4000})");
+}
+
+// A writer that sets only the host settings' timers still has them written, under the limits' keys.
+TEST(ConfigSectionsJsonTest, PathTimersAloneAreWrittenUnderTheLimitsKeys) {
+  MeshConfig config;
+  config.path_timers.standby_heartbeat = milliseconds(9000);
+  config.limits.active_heartbeat = milliseconds(300);
+  config.path_timers.active_heartbeat = milliseconds(700);
+  const Object written = MeshConfigToObject(config);
+  const Object* limits = written.getObject("limits");
+  ASSERT_NE(limits, nullptr);
+  EXPECT_EQ(limits->getIf<int64_t>("standby_heartbeat_ms"), 9000);
+  EXPECT_EQ(limits->getIf<int64_t>("active_heartbeat_ms"), 300) << "a limit set is written as it was";
+  EXPECT_FALSE(limits->contains("migrate_timeout_ms"));
+}
+
+// Both hold a timer read from the file, so clearing it in one leaves the other's to be written (MeshConfig::path_timers).
+TEST(ConfigSectionsJsonTest, ATimerReadIsClearedInBoth) {
+  MeshConfig config = ReadMesh(R"({ "limits": { "max_links": 100, "active_heartbeat_ms": 400 } })");
+  config.limits.active_heartbeat.reset();
+  const Object kept = MeshConfigToObject(config);
+  const Object* limits = kept.getObject("limits");
+  ASSERT_NE(limits, nullptr);
+  EXPECT_EQ(limits->getIf<int64_t>("active_heartbeat_ms"), 400) << "the path timer still holds it";
+
+  config.path_timers.active_heartbeat.reset();
+  const Object cleared = MeshConfigToObject(config);
+  limits = cleared.getObject("limits");
+  ASSERT_NE(limits, nullptr);
+  EXPECT_FALSE(limits->contains("active_heartbeat_ms"));
+}
+
 TEST(ConfigSectionsJsonTest, UnsetLimitsAreNotWritten) {
   MeshConfig config;
   EXPECT_FALSE(MeshConfigToObject(config).contains("limits")) << "no limit set: no key";

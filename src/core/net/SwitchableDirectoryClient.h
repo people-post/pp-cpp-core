@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/directory/IPeopleDirectory.h"
+
 #include "mesh/types/IDirectoryClient.h"
 
 #include <memory>
@@ -15,7 +17,7 @@ namespace pp::core {
  * (a config change) never leaves a holder with a freed client; a call already running keeps the old
  * backend alive until it returns. Thread-safe.
  */
-class SwitchableDirectoryClient : public mesh::IDirectoryClient {
+class SwitchableDirectoryClient : public mesh::IDirectoryClient, public IPeopleDirectory {
 public:
   /** `backend` may be null: no directory. */
   void SetBackend(std::shared_ptr<mesh::IDirectoryClient> backend);

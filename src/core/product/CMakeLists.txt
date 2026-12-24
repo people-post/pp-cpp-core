@@ -227,7 +227,8 @@ pp_core_add_foundation_library(pp_core_product_data
     ProfileManifest.cpp
     ProfileRegistry.cpp
   PUBLIC_LIBS
-    pp_core_platform)
+    pp_core_platform
+    pp_mesh_types) # MeshConfig.h: the host's mesh settings, in the mesh's words
 
 # A host's status server and process metrics (status/): a target of its own, which the apps do not link (none on a
 # phone).

@@ -1,5 +1,9 @@
 #include "core/people/ContactIdentity.h"
 #include "core/people/AvatarGlyph.h"
+#include "core/directory/DirectoryWords.h"
+#include "core/types/MultiaddrPeerId.h"
+
+#include <algorithm>
 
 namespace pp::core {
 
@@ -75,6 +79,52 @@ ContactRelayList ContactRelays(const Contact& contact, const std::optional<PeerC
         AccountCardRelay{.origin = contact.remote.locator_relay, .relay_id = contact.remote.locator_relay_id});
   }
   return list;
+}
+
+std::vector<std::string> PeerIdsFromContact(const Contact& contact) {
+  std::vector<std::string> out;
+  const auto add = [&](const std::string& peer_id) {
+    if (peer_id.empty() || std::find(out.begin(), out.end(), peer_id) != out.end()) {
+      return;
+    }
+    out.push_back(peer_id);
+  };
+  if (const DirectoryDevice* preferred = PreferredDirectoryDevice(contact.remote.endpoints)) {
+    add(preferred->peer_id);
+  }
+  for (const DirectoryDevice& endpoint : contact.remote.endpoints) {
+    add(endpoint.peer_id);
+  }
+  for (const ContactId& id : contact.ids) {
+    if (id.kind == ContactIdKind::PeerId) {
+      add(id.value);
+    }
+  }
+  for (const std::string& ma : contact.multiaddrs) {
+    add(PeerIdFromMultiaddr(ma));
+  }
+  return out;
+}
+
+std::string PeerIdFromContact(const Contact& contact) {
+  const std::vector<std::string> ids = PeerIdsFromContact(contact);
+  if (ids.empty()) {
+    return {};
+  }
+  return ids.front();
+}
+
+bool IsContactPeerId(const std::vector<Contact>& contacts, const std::string& peer_id) {
+  if (peer_id.empty()) {
+    return false;
+  }
+  for (const Contact& contact : contacts) {
+    const std::vector<std::string> ids = PeerIdsFromContact(contact);
+    if (std::find(ids.begin(), ids.end(), peer_id) != ids.end()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 } // namespace pp::core

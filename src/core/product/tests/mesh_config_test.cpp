@@ -1,4 +1,4 @@
-#include "core/types/MeshConfig.h"
+#include "core/product/MeshConfig.h"
 
 #include <gtest/gtest.h>
 

@@ -90,7 +90,7 @@ private:
   uint64_t next_file_id_ = 1;
 };
 
-class MockDirectoryClient : public mesh::IDirectoryClient {
+class MockDirectoryClient : public mesh::IDirectoryClient, public IPeopleDirectory {
 public:
   void SetDefaultKemPublicKeyB64(std::string kem_public_key_b64) {
     default_kem_public_key_b64_ = std::move(kem_public_key_b64);

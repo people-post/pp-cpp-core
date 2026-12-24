@@ -1,6 +1,6 @@
-#include "core/people/AccountKeyResolver.h"
+#include "core/net/AccountKeyResolver.h"
 
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 #include "core/error/AppError.h"
 #include "core/people/ContactIdentity.h"
 #include "common/LogText.h"
@@ -10,17 +10,27 @@
 namespace pp::core {
 
 AccountKeyResolver::AccountKeyResolver(PeerSigningKeyStore& signing_keys, PeerKemKeyStore& kem_keys, PeerCards& cards,
-                                       mesh::IDirectoryClient& directory)
+                                       IPeopleDirectory& directory)
     : signing_keys_(signing_keys), kem_keys_(kem_keys), cards_(cards), directory_(directory) {
   redirectLogger("AccountKeyResolver");
 }
 
+AccountKeyResolver::AccountKeyResolver(PeerSigningKeyStore& signing_keys, PeerKemKeyStore& kem_keys, PeerCards& cards,
+                                       std::unique_ptr<IPeopleDirectory> adapted)
+    : signing_keys_(signing_keys),
+      kem_keys_(kem_keys),
+      cards_(cards),
+      adapted_(std::move(adapted)),
+      directory_(*adapted_) {
+  redirectLogger("AccountKeyResolver");
+}
+
 bool AccountKeyResolver::IsAccountKind(const std::string& kind) {
-  return kind == ContactIdKindToString(mesh::ContactIdKind::Account);
+  return kind == ContactIdKindToString(ContactIdKind::Account);
 }
 
 void AccountKeyResolver::Remember(const PeerCardRecord& record) {
-  const std::string kind = ContactIdKindToString(mesh::ContactIdKind::Account);
+  const std::string kind = ContactIdKindToString(ContactIdKind::Account);
   PeerSigningKeyRecord signing;
   signing.signing_public_key_b64 = record.keys.signing_public_key_b64;
   signing.source = record.source;
@@ -104,7 +114,7 @@ Roe<PeerCardRecord> AccountKeyResolver::AddCarriedCard(const Object& json, int64
   return AddKeyCard(*card, source);
 }
 
-Roe<PeerCardRecord> AccountKeyResolver::AddDirectoryHit(const mesh::DirectoryHit& hit) {
+Roe<PeerCardRecord> AccountKeyResolver::AddDirectoryHit(const DirectoryHit& hit) {
   const auto account_id = PrimaryAccountIdFromHit(hit);
   if (!account_id) {
     return Error("Directory entry has no account");

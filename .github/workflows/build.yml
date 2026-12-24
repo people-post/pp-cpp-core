@@ -260,6 +260,21 @@ jobs:
             fi
           done
 
+      # Identity alone (cmake/PpCoreIdentity.cmake): on the card's floor, with no pp-cpp-mesh-types, curl or OpenSSL
+      # (pp-specs programs/dependency-graph DG008).
+      - name: Identity alone
+        shell: bash
+        run: |
+          cmake -S cmake/consumers/identity -B build-identity -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON
+          cmake --build build-identity --config Release -j "$(cmake -P cmake/HostCores.cmake)"
+          ctest --test-dir build-identity -C Release --output-on-failure --no-tests=error
+          for dep in pp_cpp_mesh_types curl; do
+            if [ -d "build-identity/_deps/${dep}-src" ]; then
+              echo "::error::identity alone fetched ${dep}"
+              exit 1
+            fi
+          done
+
       # The payment codecs alone (cmake/PpCorePaymentCodec.cmake), as a wallet builds them: on pp-cpp-common only, with
       # no pp-cpp-crypto, pp-cpp-mesh-types or curl (pp-specs contracts/relay/PAYMENT.md).
       - name: The payment codec alone
@@ -335,6 +350,7 @@ jobs:
             "an app's, tests:-DPP_HEADLESS=OFF -DPP_CORE_BUILD_TESTS=ON"
             "an app's, no tests (its release and phones):-DPP_HEADLESS=OFF -DPP_CORE_BUILD_TESTS=OFF"
             "one capability (people):-DPP_CAPABILITIES=people"
+            "one capability (people), an app's:-DPP_CAPABILITIES=people -DPP_HEADLESS=OFF"
           )
           failed=0
           for i in "${!modes[@]}"; do
@@ -388,6 +404,54 @@ jobs:
             echo "::error::core fetched pp-cpp-third-party although the consumer had googletest and zlib"
             exit 1
           fi
+      # Code written against an earlier minor that includes only OwnCards.h and names the resolver still compiles
+      # (cmake/consumers/own-cards): a moved header leaves a forwarding one until core's next major (DG008).
+      - name: OwnCards.h as code written against 7.24 includes it
+        run: |
+          cmake -S cmake/consumers/own-cards -B build-own-cards -G Ninja
+          cmake --build build-own-cards --target own_cards
+
+  # An app's build (PP_HEADLESS=OFF) and its tests, on Linux: what the build job's headless build leaves out (the
+  # directory's readers, OwnCards, people's peers library and the client's tests on it). Not yet one of the jobs
+  # `required` waits for.
+  app:
+    needs: changes
+    if: needs.changes.outputs.build_os != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CCACHE_COMPRESSLEVEL: 5
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build ccache pkg-config python3
+          echo "PP_RUNNER_IMAGE=${ImageOS:-none}-${ImageVersion:-none}" >> "$GITHUB_ENV"
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-app-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+          restore-keys: |
+            Linux-core-app-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-
+            Linux-core-app-ccache-v1-
+      - name: Configure
+        run: |
+          cmake -S . -B build-app -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON \
+            -DPP_HEADLESS=OFF -DPP_CORE_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build-app -j "$(cmake -P cmake/HostCores.cmake)"
+      - name: Test
+        run: ctest --test-dir build-app -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
+      - name: Save ccache (main)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-app-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
 
   # Every test under ASan + UBSan (clang, Linux): undefined behaviour a Release build hides, such as a callback called
   # through a pointer of another function type (-fsanitize=function), stops the run.

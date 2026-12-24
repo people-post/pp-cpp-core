@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/directory/IPeopleDirectory.h"
 #include "mesh/types/DirectoryTypes.h"
 #include "core/net/BlobClient.h"
 #include "core/net/ClientCompat.h"
@@ -67,7 +68,7 @@ private:
   Keep keep_;
 };
 
-class HttpDirectoryClient : public mesh::IDirectoryClient {
+class HttpDirectoryClient : public mesh::IDirectoryClient, public IPeopleDirectory {
 public:
   /**
    * `timeout` bounds each request; `cards`, when given, gets the card a lookup answer carries; `public_only`: https to
@@ -112,7 +113,7 @@ Roe<std::optional<pp::common::Object>> FetchStoredAccountCard(const std::string&
                                                               const std::string& account_id, bool public_only = false);
 
 /** Try each backend in order until one succeeds. */
-class FailoverDirectoryClient : public mesh::IDirectoryClient {
+class FailoverDirectoryClient : public mesh::IDirectoryClient, public IPeopleDirectory {
 public:
   explicit FailoverDirectoryClient(std::vector<std::unique_ptr<mesh::IDirectoryClient>> backends);
   Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string& query) override;

@@ -5,7 +5,7 @@
 
 #include "core/net/ClientCompat.h"
 #include "core/net/OrgBackendClients.h"
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 #include "core/people/types/PeopleDiscoveryBlocks.h"
 
 #include "common/ValueJson.h"
