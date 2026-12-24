@@ -43,6 +43,12 @@ RANK = {name: index for index, name in enumerate(ORDER)}
 # product may not include people or payment, and they may not include product.
 BESIDE = {("people", "product"), ("product", "people"), ("payment", "product"), ("product", "payment")}
 
+# Forwarding headers at an old path (DG008 step 1): each includes only its new home, upward, and goes at core's next
+# major. The list only shrinks.
+FORWARDING = {
+    "types/MeshConfig.h": "core/product/MeshConfig.h",
+}
+
 # Identity's files: its library's sources (Identity.cmake) and the headers that have no source.
 IDENTITY_CMAKE = SRC / "people" / "Identity.cmake"
 IDENTITY_HEADER_ONLY = ("types/ILocalAccount", "types/IAccountSigningAccess", "types/IdentityTypes")
@@ -104,6 +110,8 @@ def main() -> int:
             if include.startswith("core/"):
                 target = module_of(include[len("core/") :])
                 where = f"{path.relative_to(ROOT).as_posix()}:{number}: {include}"
+                if FORWARDING.get(rel) == include:
+                    continue
                 if target and target != source:
                     edges.setdefault((source, target), []).append(where)
                 # SecretText is the value that cannot be logged (CS004 puts Secret in base/).
