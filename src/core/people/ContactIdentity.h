@@ -23,6 +23,15 @@ std::optional<std::string> ContactAccountId(const Contact& contact);
 /** The Account ID on a directory hit (its `account_id`, else its primary Account id). */
 std::optional<std::string> PrimaryAccountIdFromHit(const mesh::DirectoryHit& hit);
 
+/** Preferred PeerId from a contact (newest directory endpoint, else first PeerId / multiaddr). */
+std::string PeerIdFromContact(const Contact& contact);
+
+/** All device Peer IDs on a contact (directory endpoints + PeerId ids + multiaddrs). */
+std::vector<std::string> PeerIdsFromContact(const Contact& contact);
+
+/** True if peer_id appears as ContactIdKind::PeerId on any contact. */
+bool IsContactPeerId(const std::vector<Contact>& contacts, const std::string& peer_id);
+
 /** Where a contact receives mail: its relays, preferred first, and whether a card said so. */
 struct ContactRelayList {
   std::vector<std::string> origins;
