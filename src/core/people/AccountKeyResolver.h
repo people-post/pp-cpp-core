@@ -1,16 +1,18 @@
 #pragma once
 
+#include "core/directory/IPeopleDirectory.h"
+#include "core/directory/MeshDirectoryAsPeople.h"
 #include "core/people/PeerCards.h"
 #include "core/people/PeerKemKeyStore.h"
 #include "core/people/PeerSigningKeyStore.h"
 
 #include "common/Error.h"
 #include "common/Module.h"
-#include "mesh/types/IDirectoryClient.h"
 
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <string>
 #include "core/types/CommonNames.h"
 
@@ -30,7 +32,11 @@ inline constexpr const char kOwnCardRecoveredSource[] = "recovered";
 class AccountKeyResolver : public Module {
 public:
   AccountKeyResolver(PeerSigningKeyStore& signing_keys, PeerKemKeyStore& kem_keys, PeerCards& cards,
-                     mesh::IDirectoryClient& directory);
+                     IPeopleDirectory& directory);
+  /** Deprecated: pass an IPeopleDirectory. Goes at pp-cpp-core's next major. */
+  template <MeshOnlyDirectoryClient Client>
+  AccountKeyResolver(PeerSigningKeyStore& signing_keys, PeerKemKeyStore& kem_keys, PeerCards& cards, Client& directory)
+      : AccountKeyResolver(signing_keys, kem_keys, cards, std::make_unique<MeshDirectoryAsPeople>(directory)) {}
 
   /**
    * The profile's own Account ID (any thread; empty: not known). A card of our own account is kept only from our own
@@ -67,7 +73,7 @@ public:
    * Keeps the keys a directory entry carries for its account (search hit, contact sync). An entry whose keys need a
    * newer app (`keys_update_needed`) is refused as `AppError::NewerFormat`, not as bad keys.
    */
-  Roe<PeerCardRecord> AddDirectoryHit(const mesh::DirectoryHit& hit);
+  Roe<PeerCardRecord> AddDirectoryHit(const DirectoryHit& hit);
 
   IPeerSigningKeyResolver& Signing() { return signing_; }
   /** Signing keys from kept cards only — never a lookup (for checks on an I/O or worker thread). */
@@ -105,6 +111,10 @@ private:
     AccountKeyResolver& owner_;
   };
 
+  /** The deprecated constructors' path: the resolver owns the adapter it reads through. */
+  AccountKeyResolver(PeerSigningKeyStore& signing_keys, PeerKemKeyStore& kem_keys, PeerCards& cards,
+                     std::unique_ptr<IPeopleDirectory> adapted);
+
   static bool IsAccountKind(const std::string& kind);
   /** Puts a kept card's keys into the key stores. */
   void Remember(const PeerCardRecord& record);
@@ -112,7 +122,8 @@ private:
   PeerSigningKeyStore& signing_keys_;
   PeerKemKeyStore& kem_keys_;
   PeerCards& cards_;
-  mesh::IDirectoryClient& directory_;
+  std::unique_ptr<IPeopleDirectory> adapted_;
+  IPeopleDirectory& directory_;
   SigningView signing_{*this};
   KeptSigningView kept_signing_{*this};
   KemView kem_{*this};

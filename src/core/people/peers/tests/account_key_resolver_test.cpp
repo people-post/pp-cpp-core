@@ -1,7 +1,8 @@
 #include "core/people/testing/InMemoryPeerCards.h"
 #include "core/people/AccountKeyResolver.h"
+#include "core/people/DirectoryShadowCache.h"
 
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 #include "core/error/AppError.h"
 #include "core/people/tests/TestAccount.h"
 
@@ -10,6 +11,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace pp::core {
@@ -19,7 +21,7 @@ namespace {
  * A directory that answers every account lookup with `hit`, counting the lookups — or, once
  * `reachable` is false, answers none.
  */
-class OneEntryDirectory : public mesh::IDirectoryClient {
+class OneEntryDirectory : public IPeopleDirectory {
 public:
   mesh::DirectoryHit hit;
   int lookups = 0;
@@ -44,6 +46,40 @@ private:
     return hit;
   }
 };
+
+/** A client still in the mesh's words only: the readers take it through their deprecated constructors. */
+class MeshOnlyDirectory : public mesh::IDirectoryClient {
+public:
+  explicit MeshOnlyDirectory(OneEntryDirectory& entries) : entries_(entries) {}
+  Roe<std::vector<DirectoryHit>> SearchPeople(const std::string& query) override {
+    return entries_.SearchPeople(query);
+  }
+  Roe<DirectoryHit> LookupByAccount(const std::string& account_id) override {
+    return entries_.LookupByAccount(account_id);
+  }
+
+private:
+  OneEntryDirectory& entries_;
+};
+
+/** A client in both words, as core's clients are until the next major: it takes the new constructors, unambiguously. */
+class BothWordsDirectory : public mesh::IDirectoryClient, public IPeopleDirectory {
+public:
+  Roe<std::vector<DirectoryHit>> SearchPeople(const std::string& /*query*/) override {
+    return std::vector<DirectoryHit>{};
+  }
+  Roe<DirectoryHit> LookupByAccount(const std::string& /*account_id*/) override { return Error("none"); }
+};
+
+static_assert(MeshOnlyDirectoryClient<MeshOnlyDirectory>);
+static_assert(MeshOnlyDirectoryClient<mesh::IDirectoryClient>);
+static_assert(!MeshOnlyDirectoryClient<BothWordsDirectory>);
+static_assert(std::is_constructible_v<AccountKeyResolver, PeerSigningKeyStore&, PeerKemKeyStore&, PeerCards&,
+                                      BothWordsDirectory&>);
+static_assert(std::is_constructible_v<AccountKeyResolver, PeerSigningKeyStore&, PeerKemKeyStore&, PeerCards&,
+                                      mesh::IDirectoryClient&>);
+static_assert(std::is_constructible_v<DirectoryShadowCache, BothWordsDirectory&>);
+static_assert(std::is_constructible_v<DirectoryShadowCache, mesh::IDirectoryClient&>);
 
 mesh::DirectoryHit EntryFor(const test::TestAccount& account) {
   mesh::DirectoryHit hit;
@@ -99,6 +135,18 @@ TEST_F(AccountKeyResolverTest, TakesTheDirectorysKeysOnceAndKeepsThemAsACard) {
   after.LoadKeptCards();
   EXPECT_TRUE(signing_after.Get(kind_, alice_.account_id).has_value());
   EXPECT_TRUE(after.Kem().Resolve(kind_, alice_.account_id));
+}
+
+TEST_F(AccountKeyResolverTest, AMeshOnlyClientStillWorksThroughTheDeprecatedConstructor) {
+  directory_.hit = EntryFor(alice_);
+  MeshOnlyDirectory mesh_only(directory_);
+  PeerSigningKeyStore signing;
+  PeerKemKeyStore kem;
+  AccountKeyResolver resolver(signing, kem, *cards_, mesh_only);
+  auto resolved = resolver.Kem().Resolve(kind_, alice_.account_id);
+  ASSERT_TRUE(resolved) << resolved.error().message;
+  EXPECT_EQ(resolved->kem_public_key_b64, alice_.TypedKemPublicB64());
+  EXPECT_EQ(directory_.lookups, 1);
 }
 
 // A row whose keys need a newer app (mesh v10's `keys_update_needed`) is refused as NewerFormat, never as bad keys.

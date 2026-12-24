@@ -1,6 +1,6 @@
 #include "core/people/PeerKemKeyStore.h"
 
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 #include "core/crypto/KemKeyBinding.h"
 #include "core/types/CommonNames.h"
 

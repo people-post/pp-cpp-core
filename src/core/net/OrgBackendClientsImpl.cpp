@@ -12,7 +12,7 @@
 #include "core/net/HttpRelayTransport.h"
 #include "core/net/RelayApiSignPayload.h"
 #include "core/error/AppError.h"
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 
 #include "common/Logger.h"
 

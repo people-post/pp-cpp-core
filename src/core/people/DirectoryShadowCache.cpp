@@ -10,14 +10,14 @@ namespace pp::core {
 
 namespace {
 
-std::string AccountKeyFromHit(const mesh::DirectoryHit& hit) {
+std::string AccountKeyFromHit(const DirectoryHit& hit) {
   if (auto account = PrimaryAccountIdFromHit(hit)) {
     return *account;
   }
   return {};
 }
 
-void IndexHit(std::unordered_map<std::string, mesh::DirectoryHit>& by_id, const mesh::DirectoryHit& hit) {
+void IndexHit(std::unordered_map<std::string, DirectoryHit>& by_id, const DirectoryHit& hit) {
   if (const std::string account = AccountKeyFromHit(hit); !account.empty()) {
     by_id[account] = hit;
   }
@@ -25,19 +25,19 @@ void IndexHit(std::unordered_map<std::string, mesh::DirectoryHit>& by_id, const 
 
 } // namespace
 
-DirectoryShadowCache::DirectoryShadowCache(mesh::IDirectoryClient& directory) : directory_(directory) {}
+DirectoryShadowCache::DirectoryShadowCache(IPeopleDirectory& directory) : directory_(directory) {}
 
 void DirectoryShadowCache::SetOnUpdated(std::function<void()> callback) {
   std::lock_guard lock(mutex_);
   on_updated_ = std::move(callback);
 }
 
-void DirectoryShadowCache::SetOnHitCached(std::function<void(const mesh::DirectoryHit&)> callback) {
+void DirectoryShadowCache::SetOnHitCached(std::function<void(const DirectoryHit&)> callback) {
   std::lock_guard lock(mutex_);
   on_hit_cached_ = std::move(callback);
 }
 
-std::optional<mesh::DirectoryHit> DirectoryShadowCache::Get(const std::string& identity) const {
+std::optional<DirectoryHit> DirectoryShadowCache::Get(const std::string& identity) const {
   if (identity.empty()) {
     return std::nullopt;
   }
@@ -55,7 +55,7 @@ void DirectoryShadowCache::Remove(const std::string& identity) {
   if (it == by_id_.end()) {
     return;
   }
-  const mesh::DirectoryHit hit = it->second; // a copy: erasing the first key invalidates `it`
+  const DirectoryHit hit = it->second; // a copy: erasing the first key invalidates `it`
   for (const std::string& key : {AccountKeyFromHit(hit), identity}) {
     by_id_.erase(key);
   }
@@ -66,10 +66,10 @@ void DirectoryShadowCache::Clear() {
   by_id_.clear();
 }
 
-void DirectoryShadowCache::Put(const mesh::DirectoryHit& hit) {
+void DirectoryShadowCache::Put(const DirectoryHit& hit) {
   std::function<void()> notify;
-  std::function<void(const mesh::DirectoryHit&)> on_hit;
-  mesh::DirectoryHit cached = hit;
+  std::function<void(const DirectoryHit&)> on_hit;
+  DirectoryHit cached = hit;
   {
     std::lock_guard lock(mutex_);
     IndexHit(by_id_, hit);
@@ -96,12 +96,12 @@ void DirectoryShadowCache::EnsureLookup(const std::string& identity) {
     inflight_.insert(identity);
   }
 
-  AppRuntime::PostWorkerAndReplyOnUI<Roe<mesh::DirectoryHit>>(
+  AppRuntime::PostWorkerAndReplyOnUI<Roe<DirectoryHit>>(
       WorkerLane::Normal, [this, identity]() { return directory_.LookupByAccount(identity); },
-      [this, identity](Roe<mesh::DirectoryHit> result) {
+      [this, identity](Roe<DirectoryHit> result) {
         std::function<void()> notify;
-        std::function<void(const mesh::DirectoryHit&)> on_hit;
-        std::optional<mesh::DirectoryHit> cached;
+        std::function<void(const DirectoryHit&)> on_hit;
+        std::optional<DirectoryHit> cached;
         {
           std::lock_guard lock(mutex_);
           inflight_.erase(identity);
@@ -111,16 +111,16 @@ void DirectoryShadowCache::EnsureLookup(const std::string& identity) {
                 << "directory lookup failed (account " << logging::LogId(identity) << "): " << result.error().message;
           }
           if (result) {
-            mesh::DirectoryHit hit = *result;
+            DirectoryHit hit = *result;
             bool has_account = false;
-            for (const mesh::ContactId& id : hit.ids) {
-              if (id.kind == mesh::ContactIdKind::Account && id.value == identity) {
+            for (const ContactId& id : hit.ids) {
+              if (id.kind == ContactIdKind::Account && id.value == identity) {
                 has_account = true;
                 break;
               }
             }
             if (!has_account) {
-              hit.ids.push_back({mesh::ContactIdKind::Account, identity, true});
+              hit.ids.push_back({ContactIdKind::Account, identity, true});
             }
             if (!hit.account_id || hit.account_id->empty()) {
               hit.account_id = identity;

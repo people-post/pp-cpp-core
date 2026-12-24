@@ -1,6 +1,6 @@
 #include "core/people/types/PeopleDiscoveryBlocks.h"
 
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 #include "common/ValueJson.h"
 #include "core/types/CommonNames.h"
 

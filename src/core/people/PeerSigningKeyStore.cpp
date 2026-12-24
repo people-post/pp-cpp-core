@@ -5,7 +5,7 @@
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/MlDsa.h"
 #include "crypto/PeerId.h"
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
 #include "core/types/CommonNames.h"
 
 namespace pp::core {
