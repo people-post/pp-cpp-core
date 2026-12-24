@@ -1081,19 +1081,19 @@ TEST(RelayStoreHttpsTest, AChunkUrlIsAskedAgainOnlyWhenItsTimeHasPassed) {
 
   // A refusal is any answer but 200, however long its page: a small chunk's longer page is still read as a refusal.
   for (const auto fault : {FakeRelay::ReadFault::kExpiredOnce, FakeRelay::ReadFault::kRefused}) {
-    TransferFixture small(Carriage::kHttps, Pattern(kC + 10));
-    small.relay.HasAll();
-    small.relay.read_faults[1] = fault;
-    small.relay.refusal_page = std::string(300, 'x');
+    TransferFixture one_small_chunk(Carriage::kHttps, Pattern(kC + 10));
+    one_small_chunk.relay.HasAll();
+    one_small_chunk.relay.read_faults[1] = fault;
+    one_small_chunk.relay.refusal_page = std::string(300, 'x');
     MemorySink got;
-    const auto result = small.transfer.Get(small.relay.tree.id(), got, true, kReceiptNowMs);
-    ASSERT_TRUE(result) << result.error().message;
+    const auto read = one_small_chunk.transfer.Get(one_small_chunk.relay.tree.id(), got, true, kReceiptNowMs);
+    ASSERT_TRUE(read) << read.error().message;
     if (fault == FakeRelay::ReadFault::kExpiredOnce) {
-      EXPECT_TRUE(result->complete())
+      EXPECT_TRUE(read->complete())
           << "a 10-byte chunk's URL refused in its last 5 s with a 300-byte page: asked again";
     } else {
-      EXPECT_EQ(result->outcome.code, StoreCode::kBadChunk) << "refused in its time, with a long page: dropped";
-      EXPECT_EQ(result->outcome.chunk, 1u);
+      EXPECT_EQ(read->outcome.code, StoreCode::kBadChunk) << "refused in its time, with a long page: dropped";
+      EXPECT_EQ(read->outcome.chunk, 1u);
     }
   }
 }
