@@ -1,5 +1,7 @@
 #include "core/net/RelayStore.h"
 
+#include "core/net/internal/StoreCarrier.h"
+
 #include "common/ValueJson.h"
 
 #include <utility>
@@ -81,6 +83,8 @@ std::string_view StoreUnavailableReasonName(const StoreUnavailableReason reason)
       return "disk";
     case StoreUnavailableReason::kOff:
       return "off";
+    case StoreUnavailableReason::kNotServed:
+      return "not_served";
     case StoreUnavailableReason::kNone:
     case StoreUnavailableReason::kOther:
       break;
@@ -344,22 +348,30 @@ RelayStoreClient::RelayStoreClient(std::shared_ptr<IRelayTransport> transport, s
       account_id_(std::move(account_id)),
       sign_(std::move(sign)) {}
 
-Roe<StoreOutcome> RelayStoreClient::OutcomeOf(const std::string_view op, const RelayAnswer& answer) {
+Roe<StoreOutcome> StoreOutcomeOfAnswer(IRelayAudience* audience, const std::string_view call,
+                                       const RelayAnswer& answer) {
   if (IsOk(answer)) {
     return StoreOutcome{};
   }
   const std::string code = RelayRefusalCode(answer.body);
   if (code == kRelayUpgradeRequiredCode || code == kUnsupportedSignVersionCode) {
-    (void)NoteRelayRefusal(audience_.get(), answer.status, answer.body); // the audience hears it
+    (void)NoteRelayRefusal(audience, answer.status, answer.body); // the audience hears it
   }
   const Object body = TryParseObject(answer.body).value_or(Object{});
   if (auto outcome = StoreOutcomeOfRefusal(code, body)) {
     return *outcome;
   }
-  if (auto typed = NoteRelayRefusal(audience_.get(), answer.status, answer.body)) {
+  if (auto typed = NoteRelayRefusal(audience, answer.status, answer.body)) {
     return *typed;
   }
-  return Refused(op, answer);
+  if (answer.status == 404) {
+    return StoreOutcome{.code = StoreCode::kStoreUnavailable, .reason = StoreUnavailableReason::kNotServed};
+  }
+  return Refused(call, answer);
+}
+
+Roe<StoreOutcome> RelayStoreClient::OutcomeOf(const std::string_view op, const RelayAnswer& answer) {
+  return StoreOutcomeOfAnswer(audience_.get(), op, answer);
 }
 
 Roe<StoreResult<StoreHoldAnswer>> RelayStoreClient::Hold(const BlobId& blob_id, const uint64_t byte_length,

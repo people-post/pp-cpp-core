@@ -20,6 +20,8 @@
 
 namespace pp::core {
 
+class StoreCarrier;
+
 /** The store's bytes protocol (pp-specs contracts/relay/STORE.md § The bytes), of Amp's Bulk class. */
 inline constexpr std::string_view kRelayStoreProtocol = "/pp/relay-store/1.0.0";
 /** Each side waits this long for the next message, counted afresh from each one. */
@@ -151,41 +153,72 @@ struct StoreGetOptions {
 };
 
 /**
- * Moves a blob's bytes on `/pp/relay-store/1.0.0` (STORE.md § The bytes). Signed opens are signed for the audience
- * (the relay's PeerId) by the account key; a get with no account is the unsigned open (a blob anyone may read).
- * Resume is a fresh call: a put's open answers what is still needed; a get is given the chunks it has.
+ * The store over HTTPS at one relay (STORE.md § Over HTTPS): the bytes go as requests under its base URL, the four
+ * calls as HttpRelayTransport's. Every link counts as direct.
+ */
+struct StoreHttpsBinding {
+  /** The relay's base URL (`https://…`, no trailing slash), as HttpRelayTransport's. */
+  std::string base_url;
+  /** For a relay a contact's card named: every request https to a public address only, as HttpRelayTransport's. */
+  bool public_only = false;
+  /**
+   * Unix milliseconds on this device's clock: an open's age (a fresh one is signed once it is 60 s old) and a chunk
+   * URL's time are counted on it. Unset: the system clock.
+   */
+  std::function<int64_t()> now_ms;
+};
+
+/**
+ * Moves a blob's bytes to and from one relay: on `/pp/relay-store/1.0.0` over Amp (STORE.md § The bytes), or over
+ * HTTPS (§ Over HTTPS); the calls, the results and the outcomes are the same on both. Signed opens are signed for the
+ * audience (the relay's PeerId) by the account key; a get with no account is the unsigned open (a blob anyone may
+ * read). Resume is a fresh call: a put starts from what the relay still needs; a get is given the chunks it has.
  * Blocking: a worker thread.
  */
 class RelayStoreTransfer {
 public:
+  /** On Amp: each transfer on a channel `opener` opens. */
   RelayStoreTransfer(std::shared_ptr<IStoreChannelOpener> opener, std::shared_ptr<IRelayAudience> audience,
                      std::string account_id, RelayAuthSigner sign);
+  /**
+   * Over HTTPS. A put starts from the hold's `need` and learns it again by sending the same hold; a chunk's bytes are
+   * read from the URL the relay gives, under the reader's rules (https only; the relay's own host or a public one,
+   * checked when connecting; nothing that names the reader; no redirect; no more than the chunk). A relay that does
+   * not serve the store over HTTPS gives kStoreUnavailable, kNotServed.
+   */
+  RelayStoreTransfer(StoreHttpsBinding https, std::shared_ptr<IRelayAudience> audience, std::string account_id,
+                     RelayAuthSigner sign);
 
   /**
-   * Puts the chunks the relay needs of `tree`'s blob, read from `source`; the account holds it (store-hold first).
-   * Opens again while the relay still needs chunks past the open's first 64 ranges. An error when the channel fails
-   * or an answer does not read: try again with a fresh call.
+   * Puts the chunks the relay needs of `tree`'s blob, read from `source`; the account holds it, and `held` is its
+   * `store-hold` answer (state, until, read, need). Starts from `held.need` (nothing to do when complete) and asks
+   * again while the relay still needs chunks past the first 64 ranges. An error when the carriage fails or an answer
+   * does not read: try again with a fresh call.
+   */
+  Roe<StorePutResult> Put(const BlobTree& tree, const StoreHoldAnswer& held, IStoreChunkSource& source,
+                          int64_t timestamp, const StoreTransferControl& control = {});
+  /**
+   * As above, without the hold's answer: on Amp the open says what is needed. Over HTTPS only the hold says it, so
+   * this is an error there: give the hold's answer.
    */
   Roe<StorePutResult> Put(const BlobTree& tree, IStoreChunkSource& source, int64_t timestamp,
                           const StoreTransferControl& control = {});
 
   /**
    * Gets `blob_id` into `sink`: the chunks not in `options.have`, each checked against the id before it is written.
-   * `signed_open` false asks with the unsigned open. An error when the channel fails or an answer does not read.
+   * `signed_open` false asks with the unsigned open. An error when the carriage fails or an answer does not read.
    */
   Roe<StoreGetResult> Get(const BlobId& blob_id, IStoreChunkSink& sink, bool signed_open, int64_t timestamp,
                           const StoreGetOptions& options = {}, const StoreTransferControl& control = {});
 
-private:
-  /** Opens a channel and sends the open for `op`; the open's outcome and body, or the channel's error. */
-  struct Opened;
-  Roe<Opened> OpenFor(std::string_view op, const BlobId& blob_id, bool signed_open, int64_t timestamp,
-                      const StoreTransferControl& control);
+  /** Tests only: chunk URLs over plain http are read (a loopback test relay has no TLS). */
+  static void SetPlainHttpChunkUrlsForTest(bool allow);
 
-  std::shared_ptr<IStoreChannelOpener> opener_;
-  std::shared_ptr<IRelayAudience> audience_;
-  std::string account_id_;
-  RelayAuthSigner sign_;
+private:
+  Roe<StorePutResult> PutWith(const BlobTree& tree, const StoreHoldAnswer* held, IStoreChunkSource& source,
+                              int64_t timestamp, const StoreTransferControl& control);
+
+  std::shared_ptr<const StoreCarrier> carrier_;
 };
 
 // The channel's messages (STORE.md § The bytes; the relay's are the relay protocol's answer frame), for a relay and
@@ -194,5 +227,13 @@ Object StoreOpenFrame(std::string_view op, const Object& body);
 Object StoreChunkHeader(uint64_t chunk, std::span<const BlobHash> proof);
 Object StoreChunkAsk(uint64_t chunk);
 Object StoreAnswerFrame(long status, std::string_view code, const Object& body);
+
+// A chunk put's two headers over HTTPS (STORE.md § Over HTTPS), for a relay and tests: `X-PP-Store-Open`, the put
+// open's UTF-8 JSON in base64url without padding; `X-PP-Store-Proof`, the audit path's hashes in base64url without
+// padding joined by `.` (empty for a blob of one chunk, and then not sent).
+inline constexpr char kStoreOpenHeader[] = "X-PP-Store-Open";
+inline constexpr char kStoreProofHeader[] = "X-PP-Store-Proof";
+std::string StoreOpenHeaderValue(const Object& open);
+std::string StoreProofHeaderValue(std::span<const BlobHash> proof);
 
 } // namespace pp::core

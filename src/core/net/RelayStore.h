@@ -18,7 +18,10 @@
 
 namespace pp::core {
 
-/** The store's ops on `/pp/rpc/relay/1.0.0` (pp-specs contracts/relay/STORE.md § On the relay protocol). */
+/**
+ * The store's ops on `/pp/rpc/relay/1.0.0` (pp-specs contracts/relay/STORE.md § On the relay protocol), and over HTTPS
+ * each a POST to its path (§ Over HTTPS: HttpRelayTransport).
+ */
 namespace relay_op {
 inline constexpr std::string_view kStoreHold = "store-hold";
 inline constexpr std::string_view kStoreRelease = "store-release";
@@ -163,6 +166,11 @@ enum class StoreUnavailableReason : uint8_t {
   kOff,
   /** A reason this code does not know. */
   kOther,
+  /**
+   * This client's own: the relay answered `404` with no store code, so it does not serve the store this way (STORE.md
+   * § Over HTTPS: a relay without the HTTPS binding). Use its other binding, if it has one, or another source.
+   */
+  kNotServed,
 };
 
 struct StoreOutcome {
@@ -203,10 +211,11 @@ struct StoreResult {
 };
 
 /**
- * A node relay's store calls over a transport to it (Amp's `/pp/rpc/relay/1.0.0`; the store has no HTTPS binding).
- * Signed for the audience (the relay's PeerId) by the account key. Each store refusal comes back as an outcome; no
- * answer, an answer that does not read, or another refusal (NoteRelayRefusal's typed ones first) is an error.
- * Blocking: a worker thread.
+ * A relay's store calls over a transport to it: Amp's `/pp/rpc/relay/1.0.0`, or HTTPS (HttpRelayTransport, STORE.md
+ * § Over HTTPS); the calls and their answers are the same on both. Signed for the audience (the relay's PeerId) by the
+ * account key. Each store refusal comes back as an outcome, and so does a `404` with no store code
+ * (kStoreUnavailable, kNotServed); no answer, an answer that does not read, or another refusal (NoteRelayRefusal's
+ * typed ones first) is an error. Blocking: a worker thread.
  */
 class RelayStoreClient {
 public:

@@ -11,6 +11,7 @@
 #include "core/net/RegistrationSignPayload.h"
 #include "core/net/RelayPayment.h"
 #include "core/net/RelayStoreSignPayload.h"
+#include "core/net/RelayStoreTransfer.h"
 #include "core/net/RelaySignBytes.h"
 #include "core/net/certificate/NodeRelayRecords.h"
 #include "core/net/certificate/tests/ReceiptTestKeys.h"
@@ -21,6 +22,7 @@
 #include "core/base/testing/VectorFile.h"
 #include "core/crypto/blob/BlobId.h"
 #include "core/crypto/CryptoUtil.h"
+#include "core/crypto/TypedBlob.h"
 #include "core/error/AppError.h"
 
 #include "common/ValueJson.h"
@@ -53,7 +55,8 @@ using test::World;
 
 const VectorFile kFile{PP_NODE_RELAY_VECTORS_PATH, "PP_WRITE_NODE_RELAY_VECTORS"};
 /** The fields that hold a hedged signature. */
-const std::set<std::string> kSigned = {"signature"};
+// Signed afresh on each build; an open's header carries its signature.
+const std::set<std::string> kSigned = {"signature", "x_pp_store_open"};
 
 constexpr char kNetwork[] = "pp-testnet";
 constexpr uint64_t kPayToAccount = 1042;
@@ -715,6 +718,35 @@ Object StoreSection() {
         BuildStoreListSignBytes(audience, account, id.ToString(), 20, kReceiptNowMs));
   }
   section.set("sign_bytes", Array(std::move(rows)));
+
+  // A chunk put's two headers over HTTPS (STORE.md § Over HTTPS): the put open, and the chunk's audit path.
+  std::vector<Value> headers;
+  const auto header_case = [&](const std::string& name, const std::string& blob, const BlobTree& tree,
+                               const uint64_t chunk) {
+    FixedRelayAudience relay(audience);
+    const auto signed_open = SignRelayCommand(
+        &relay, w.account.Signer(), kReceiptNowMs, [&](const std::string& peer, const pp::ExtArea& area) {
+          return BuildStorePutSignBytes(peer, account, tree.id(), kReceiptNowMs, area);
+        });
+    Object open;
+    open.set("account_id", account);
+    open.set("blob_id", tree.id().ToString());
+    PutSignedRelayCommand(open, signed_open.value());
+    Object row;
+    row.set("name", name);
+    row.set("blob", blob);
+    row.set("byte_length", static_cast<int64_t>(tree.byte_length()));
+    row.set("chunk", static_cast<int64_t>(chunk));
+    row.set("path", "/v1/store/blobs/" + tree.id().ToString() + "/chunks/" + std::to_string(chunk));
+    row.set("open", open);
+    row.set("x_pp_store_open", StoreOpenHeaderValue(open));
+    row.set("x_pp_store_proof", StoreProofHeaderValue(tree.ProofOf(chunk)));
+    headers.push_back(ObjectValue(row));
+  };
+  header_case("chunk_2_of_five", "five_mib", five, 2);
+  header_case("the_last_chunk_of_five", "five_mib", five, 4);
+  header_case("a_blob_of_one_chunk_sends_no_proof", "one_byte", BlobIdBuilder().Update(BlobBytes(1)).Finish(), 0);
+  section.set("put_headers", Array(std::move(headers)));
   return section;
 }
 
@@ -1073,7 +1105,8 @@ Object BuildVectors() {
       "offers and their pay_to entry, offer-set, the end notice), the owner's calls (contracts/relay/OWNER_STATUS.md: "
       "owner-status, owner-members), paying a relay (contracts/relay/PAYMENT.md: "
       "relay-pay-quote, references, payment requests, quotes against an offer) and the store "
-      "(contracts/relay/STORE.md: blob ids, chunk proofs, the store calls' signed bytes, device_features). "
+      "(contracts/relay/STORE.md: blob ids, chunk proofs, the store calls' signed bytes, a put's two "
+      "headers over HTTPS, device_features). "
       "ML-DSA-65 keys from 32 bytes of the seed byte; signatures are hedged, so signed records are as written.");
   root.set("format", int64_t{1});
   root.set("now_ms", kReceiptNowMs);
@@ -1467,6 +1500,43 @@ void ExpectTheSignedBytesAreTheFields(const Object& file) {
 }
 
 void ExpectEveryCaseReadsAsItSays(const Object& file) {
+  for (const Object* row : Rows(ObjectAt(file, "store"), "put_headers")) {
+    const std::string name = row->getString("name").value_or("");
+    const Object open = ObjectAt(*row, "open");
+    const auto decoded = Base64UrlDecode(row->getString("x_pp_store_open").value_or(""));
+    ASSERT_TRUE(decoded) << name;
+    EXPECT_EQ(std::string(decoded->begin(), decoded->end()), DumpJson(open)) << name << ": the open's JSON";
+    const auto id = BlobId::Parse(open.getString("blob_id").value_or(""));
+    ASSERT_TRUE(id) << name;
+    EXPECT_EQ(row->getString("path"), "/v1/store/blobs/" + id->ToString() + "/chunks/" +
+                                          std::to_string(row->getIf<int64_t>("chunk").value_or(-1)))
+        << name << ": the path names the open's blob";
+    const ByteVector bytes =
+        BuildStorePutSignBytes(open.getString("audience").value_or(""), open.getString("account_id").value_or(""), *id,
+                               open.getIf<int64_t>("timestamp").value_or(0));
+    const TypedRead key =
+        ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, World().account.typed_key_b64, "key");
+    const TypedRead signature =
+        ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, open.getString("signature").value_or(""), "signature");
+    EXPECT_TRUE(VerifyTyped(key, bytes, signature)) << name << ": the open is signed as a put";
+    const std::string proof_text = row->getString("x_pp_store_proof").value_or("");
+    std::vector<std::string> proof;
+    for (size_t from = 0; !proof_text.empty() && from <= proof_text.size();) {
+      const size_t dot = std::min(proof_text.find('.', from), proof_text.size());
+      proof.push_back(proof_text.substr(from, dot - from));
+      from = dot + 1;
+    }
+    const auto path = ReadBlobProof(proof);
+    ASSERT_TRUE(path) << name;
+    const uint64_t chunk = static_cast<uint64_t>(row->getIf<int64_t>("chunk").value_or(0));
+    const uint64_t length = static_cast<uint64_t>(row->getIf<int64_t>("byte_length").value_or(0));
+    const std::vector<uint8_t> blob = BlobBytes(length);
+    const auto from = static_cast<std::ptrdiff_t>(chunk * kBlobChunkBytes);
+    const std::vector<uint8_t> bytes_of_chunk(
+        blob.begin() + from, blob.begin() + from + static_cast<std::ptrdiff_t>(BlobChunkSize(length, chunk)));
+    EXPECT_EQ(CheckBlobChunk(*id, length, chunk, bytes_of_chunk, *path), BlobChunkCheck::kOk)
+        << name << ": the proof header is the chunk's audit path";
+  }
   for (const Object* row : Rows(ObjectAt(file, "invites"), "cases")) {
     EXPECT_EQ(Admit(ObjectAt(*row, "invite"), row->getString("invitee_account_id").value_or(""),
                     row->getIf<int64_t>("revoked_at").value_or(0), row->getIf<int64_t>("now_ms").value_or(0)),
