@@ -6,7 +6,7 @@
 #include "core/crypto/MlDsa.h"
 #include "core/crypto/RecoverySeed.h"
 
-#include <sodium.h>
+#include "crypto/Secret.h"
 
 #include <optional>
 #include "core/types/CommonNames.h"
@@ -46,8 +46,8 @@ Roe<SeedAccount> AccountFromSeed(const ByteVector& seed) {
                       .signing_secret_b64 = Base64Encode(signing->secret_key),
                       .kem_public_b64 = Base64Encode(kem->public_key),
                       .kem_secret_b64 = Base64Encode(kem->private_key)};
-  sodium_memzero(signing->secret_key.data(), signing->secret_key.size());
-  sodium_memzero(kem->private_key.data(), kem->private_key.size());
+  pp::crypto::WipeWhole(signing->secret_key);
+  pp::crypto::WipeWhole(kem->private_key);
   return account;
 }
 
@@ -59,12 +59,11 @@ Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, DataKeyVault& va
     }
     return identity.Get(); // its DEK stays: nothing another device sealed comes here
   }
-  EnsureSodiumInit();
-  ByteVector dek(kDataEncryptionKeySize);
-  randombytes_buf(dek.data(), dek.size());
-  auto created = vault.CreateWithDek(pin.Reveal(), dek);
-  auto set = created ? identity.SetDek(dek) : Roe<void>(created.error());
-  sodium_memzero(dek.data(), dek.size());
+  // Each side gets its own copy and wipes it, taken or refused.
+  const auto dek = pp::crypto::SecretArray<kDataEncryptionKeySize>::Random();
+  const auto plain = [&dek] { return ByteVector(dek.View().begin(), dek.View().end()); };
+  auto created = vault.CreateWithDek(pin.Reveal(), plain());
+  auto set = created ? identity.SetDek(plain()) : Roe<void>(created.error());
   if (!set) {
     return set.error();
   }

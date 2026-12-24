@@ -10,7 +10,7 @@
 
 namespace pp::core {
 
-Roe<DerivedNodeIdentitySeeds> DeriveNodeIdentitySeeds(const ByteVector& master_seed) {
+Roe<DerivedNodeIdentitySeeds> DeriveNodeIdentitySeeds(std::span<const uint8_t> master_seed) {
   EnsureSodiumInit();
   if (master_seed.size() < 32) {
     return Error("identity seed must be at least 32 bytes");

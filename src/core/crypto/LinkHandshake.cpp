@@ -10,6 +10,7 @@
 #include "core/error/AppError.h"
 
 #include "crypto/MlKem.h"
+#include "crypto/Secret.h"
 
 #include <sodium.h>
 
@@ -32,13 +33,6 @@ constexpr char kReplyKeyInfo[] = "link-reply-key";
 constexpr size_t kReplyKeyBytes = 32;
 constexpr size_t kSeedBytes = 32;
 constexpr uint32_t kCodeModulus = 10000;
-
-void Zero(ByteVector& bytes) {
-  if (!bytes.empty()) {
-    sodium_memzero(bytes.data(), bytes.size());
-  }
-  bytes.clear();
-}
 
 /** Big-endian fields into a buffer the caller zeroes (the bundle holds the seed: no stream copies). */
 class PlainWriter {
@@ -211,12 +205,12 @@ Roe<LinkOfferKeys> LinkOfferKeys::Generate() {
 }
 
 void LinkOfferKeys::Wipe() {
-  Zero(secret_key_);
+  pp::crypto::WipeWhole(secret_key_);
   public_key_.clear();
 }
 
 LinkBundle::~LinkBundle() {
-  Zero(seed);
+  pp::crypto::WipeWhole(seed);
 }
 
 LinkBundle::LinkBundle(LinkBundle&& other) noexcept
@@ -224,17 +218,17 @@ LinkBundle::LinkBundle(LinkBundle&& other) noexcept
       intent(other.intent),
       expires_at_ms(other.expires_at_ms),
       relay(std::move(other.relay)) {
-  Zero(other.seed);
+  pp::crypto::WipeWhole(other.seed);
 }
 
 LinkBundle& LinkBundle::operator=(LinkBundle&& other) noexcept {
   if (this != &other) {
-    Zero(seed);
+    pp::crypto::WipeWhole(seed);
     seed = std::move(other.seed);
     intent = other.intent;
     expires_at_ms = other.expires_at_ms;
     relay = std::move(other.relay);
-    Zero(other.seed);
+    pp::crypto::WipeWhole(other.seed);
   }
   return *this;
 }
@@ -309,7 +303,7 @@ Roe<ByteVector> SealLinkReply(const std::span<const uint8_t> offer, const LinkBu
   }
   auto typed_ciphertext = TypedKemCiphertext(encapsulated->ciphertext);
   auto key = ReplyKey(encapsulated->shared_secret);
-  Zero(encapsulated->shared_secret);
+  pp::crypto::WipeWhole(encapsulated->shared_secret);
   if (!typed_ciphertext || !key) {
     return !typed_ciphertext ? typed_ciphertext.error() : key.error();
   }
@@ -318,8 +312,8 @@ Roe<ByteVector> SealLinkReply(const std::span<const uint8_t> offer, const LinkBu
   auto sealed = nonce
                     ? MessageCipher::Encrypt(*key, plain, ReplyAad(kLinkReplyVersion, offer, *typed_ciphertext), *nonce)
                     : Roe<EncryptedBlob>(nonce.error());
-  Zero(plain);
-  Zero(*key);
+  pp::crypto::WipeWhole(plain);
+  pp::crypto::WipeWhole(*key);
   if (!sealed) {
     return sealed.error();
   }
@@ -373,7 +367,7 @@ Roe<LinkBundle> OpenLinkReply(const std::span<const uint8_t> offer, const LinkOf
     return MakeLinkError(LinkError::NotForThisDevice, "link reply: " + shared.error().message);
   }
   auto key = ReplyKey(*shared);
-  Zero(*shared);
+  pp::crypto::WipeWhole(*shared);
   if (!key) {
     return key.error();
   }
@@ -381,13 +375,13 @@ Roe<LinkBundle> OpenLinkReply(const std::span<const uint8_t> offer, const LinkOf
   blob.nonce.assign(sealed.raw.begin(), sealed.raw.begin() + kAeadNonceSize);
   blob.ciphertext.assign(sealed.raw.begin() + kAeadNonceSize, sealed.raw.end());
   auto plain = MessageCipher::Decrypt(*key, blob, ReplyAad(reply[0], offer, typed_ciphertext));
-  Zero(*key);
+  pp::crypto::WipeWhole(*key);
   if (!plain) {
     return MakeLinkError(LinkError::NotForThisDevice, "link reply: it does not open with this device's key");
   }
   // 5. the bundle's fields and area (the sender's word only now that it opened)
   auto bundle = ParseBundle(*plain);
-  Zero(*plain);
+  pp::crypto::WipeWhole(*plain);
   if (!bundle) {
     return bundle.error();
   }
