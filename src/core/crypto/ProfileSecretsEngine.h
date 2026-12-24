@@ -165,8 +165,8 @@ private:
   Roe<void> DistributeDekLocked(const ByteVector& dek);
   /** Every consumer gets the open vault's DEK, then the engine is unlocked. */
   Roe<void> FanOutLocked();
-  /** The vault takes `dek` (wiped) and fans it out; a refusal locks again. */
-  Roe<void> OpenAndFanOutLocked(ByteVector dek);
+  /** The vault takes `dek` and fans it out; a refusal locks again. */
+  Roe<void> OpenAndFanOutLocked(DekKey dek);
   void ClearConsumerKeysLocked();
   void LockLocked();
 

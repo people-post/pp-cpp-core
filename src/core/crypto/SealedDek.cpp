@@ -3,13 +3,10 @@
 #include "common/AtomicFileWrite.h"
 #include "core/base/BoundedRead.h"
 #include "core/crypto/CryptoConstants.h"
-#include "core/crypto/CryptoUtil.h"
-#include "core/crypto/EncryptedPayload.h"
-#include "core/crypto/MessageCipher.h"
+#include "core/crypto/FileCipher.h"
 
 #include <algorithm>
 #include <fstream>
-#include <sodium.h>
 #include <system_error>
 #include <utility>
 #include "core/types/CommonNames.h"
@@ -22,47 +19,19 @@ constexpr uint8_t kEntryVersion = 1;
 constexpr size_t kEntrySize = 1 + SealedDek::kKeySize;
 constexpr size_t kMaxFileBytes = 4096; // version + nonce + 32-byte DEK + tag: well under this
 
-void Wipe(ByteVector& bytes) {
-  if (!bytes.empty()) {
-    sodium_memzero(bytes.data(), bytes.size());
-  }
-}
-
-ByteVector AadBytes(std::string_view aad) {
-  return ByteVector(aad.begin(), aad.end());
-}
-
 } // namespace
 
-ByteVector SealedDek::NewKey() {
-  EnsureSodiumInit();
-  ByteVector key(kKeySize);
-  randombytes_buf(key.data(), key.size());
-  return key;
-}
-
-Roe<void> SealedDek::SealFile(const std::filesystem::path& file, const ByteVector& key, std::string_view aad,
-                              const ByteVector& dek) {
-  auto nonce = MessageCipher::GenerateNonce();
-  if (!nonce) {
-    return nonce.error();
-  }
-  auto sealed = MessageCipher::Encrypt(key, dek, AadBytes(aad), *nonce);
-  if (!sealed) {
-    return sealed.error();
-  }
-  auto bytes = EncryptedPayload::EncodeBlob(*sealed);
+Roe<void> SealedDek::SealFile(const std::filesystem::path& file, const Key& key, std::string_view aad,
+                              std::span<const uint8_t> dek) {
+  // FileCipher's bytes are an EncryptedPayload envelope with `aad` as the AAD: the format this file has always had.
+  auto bytes = FileCipher::Encrypt(key.View(), dek, aad);
   if (!bytes) {
     return bytes.error();
   }
-  if (auto written = AtomicFileWrite::Write(file.string(), *bytes); !written) {
-    return written.error();
-  }
-  return {};
+  return AtomicFileWrite::Write(file.string(), *bytes);
 }
 
-std::optional<ByteVector> SealedDek::OpenFile(const std::filesystem::path& file, const ByteVector& key,
-                                              std::string_view aad) {
+std::optional<ByteVector> SealedDek::OpenFile(const std::filesystem::path& file, const Key& key, std::string_view aad) {
   std::ifstream in(file, std::ios::binary);
   if (!in) {
     return std::nullopt;
@@ -72,15 +41,12 @@ std::optional<ByteVector> SealedDek::OpenFile(const std::filesystem::path& file,
   if (!bytes) {
     return std::nullopt;
   }
-  auto blob = EncryptedPayload::DecodeBlob(std::move(*bytes));
-  if (!blob) {
+  auto dek = FileCipher::Decrypt(key.View(), std::move(*bytes), aad);
+  if (!dek) {
     return std::nullopt;
   }
-  auto dek = MessageCipher::Decrypt(key, *blob, AadBytes(aad));
-  if (!dek || dek->size() != kDataEncryptionKeySize) {
-    if (dek) {
-      Wipe(*dek);
-    }
+  if (dek->size() != kDataEncryptionKeySize) {
+    pp::crypto::WipeWhole(*dek);
     return std::nullopt;
   }
   return std::move(*dek);
@@ -91,17 +57,15 @@ Roe<void> SealedDek::Seal(ISecureBlobStore& store, const std::string& entry_name
   if (dek.size() != kDataEncryptionKeySize) {
     return Error("Invalid DEK size");
   }
-  ByteVector key = NewKey();
+  const Key key = Key::Random();
   if (auto sealed = SealFile(file, key, aad, dek); !sealed) {
-    Wipe(key);
     return sealed.error();
   }
-  ByteVector entry(kEntrySize);
+  ByteVector entry(kEntrySize); // the store takes a vector: wiped as soon as it is written
   entry[0] = kEntryVersion;
-  std::copy(key.begin(), key.end(), entry.begin() + 1);
-  Wipe(key);
+  std::ranges::copy(key.View(), entry.begin() + 1);
   auto stored = store.Write(entry_name, entry, access);
-  Wipe(entry);
+  pp::crypto::WipeWhole(entry);
   if (!stored) {
     // The file alone (or with an older entry) opens nothing: leave neither piece behind.
     Forget(store, entry_name, file);
@@ -138,15 +102,14 @@ Roe<SealedDek::Result> SealedDek::Open(ISecureBlobStore& store, const std::strin
       result.code = looked->code;
       return result;
   }
-  if (looked->bytes.size() != kEntrySize || looked->bytes[0] != kEntryVersion) {
-    Wipe(looked->bytes);
+  const bool well_formed = looked->bytes.size() == kEntrySize && looked->bytes[0] == kEntryVersion;
+  auto key = well_formed ? Key::CopyOf(std::span<const uint8_t>(looked->bytes).subspan(1)) : std::nullopt;
+  pp::crypto::WipeWhole(looked->bytes);
+  if (!key) {
     Forget(store, entry_name, file);
     return result;
   }
-  ByteVector key(looked->bytes.begin() + 1, looked->bytes.end());
-  Wipe(looked->bytes);
-  auto dek = OpenFile(file, key, aad);
-  Wipe(key);
+  auto dek = OpenFile(file, *key, aad);
   if (!dek) {
     Forget(store, entry_name, file);
     return result;

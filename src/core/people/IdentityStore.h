@@ -4,7 +4,9 @@
 #include "core/people/types/ILocalAccount.h"
 #include "common/Error.h"
 #include "common/Module.h"
+#include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoTypes.h"
+#include "crypto/Secret.h"
 #include "core/crypto/IDekConsumer.h"
 #include "core/people/types/IdentityTypes.h"
 #include "core/people/AccountCard.h"
@@ -12,6 +14,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 #include "core/types/CommonNames.h"
@@ -129,8 +132,11 @@ private:
   std::string profile_id_;
   std::string backend_dir_; // empty: the registration fields stay in identity.enc
   std::string backend_id_;
-  mutable ByteVector dek_;
-  mutable ByteVector identity_seed_;
+  /** The DEK's bytes, empty while it is not set (FileCipher then refuses as for a wrong size). */
+  std::span<const uint8_t> DekBytes() const { return dek_ ? dek_->View() : std::span<const uint8_t>(); }
+
+  mutable std::optional<pp::crypto::SecretArray<kDataEncryptionKeySize>> dek_;
+  mutable std::optional<pp::crypto::SecretBytes> identity_seed_;
   mutable std::mutex mutex_;
   mutable bool loaded_ = false;
   mutable LocalIdentity identity_;

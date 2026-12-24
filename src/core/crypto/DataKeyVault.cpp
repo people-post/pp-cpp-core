@@ -54,13 +54,6 @@ Roe<void> CheckVaultHeader(const ByteVector& bytes) {
   return {};
 }
 
-/** `bytes` as a key, then the buffer wiped whatever its size: no path after this has a plain DEK to wipe. */
-std::optional<pp::crypto::SecretArray<kDataEncryptionKeySize>> TakeKey(ByteVector& bytes) {
-  auto key = pp::crypto::SecretArray<kDataEncryptionKeySize>::CopyOf(bytes);
-  pp::crypto::WipeWhole(bytes);
-  return key;
-}
-
 } // namespace
 
 DataKeyVault::DataKeyVault(std::string vault_path, std::string profile_id)
@@ -127,12 +120,11 @@ Roe<ByteVector> DataKeyVault::Dek() const {
   if (!dek_) {
     return AppError::Pin(Err::Pin::Required, "Profile vault is locked");
   }
-  const auto bytes = dek_->View();
-  return ByteVector(bytes.begin(), bytes.end());
+  return PlainDek(*dek_);
 }
 
 Roe<void> DataKeyVault::UnlockWithDek(ByteVector dek) {
-  auto key = TakeKey(dek);
+  auto key = TakeDek(dek);
   if (!key) {
     return Error("Invalid DEK size");
   }
@@ -193,7 +185,7 @@ Roe<void> DataKeyVault::WriteVaultFile(const PinKdfParams& params, const ByteVec
   return AtomicFileWrite::Write(vault_path_, *bytes);
 }
 
-Roe<ByteVector> DataKeyVault::SealDek(const ByteVector& dek, const std::string_view profile_id,
+Roe<ByteVector> DataKeyVault::SealDek(std::span<const uint8_t> dek, const std::string_view profile_id,
                                       const std::string_view pin) {
   if (dek.size() != kDataEncryptionKeySize) {
     return Error("Invalid DEK size");
@@ -248,7 +240,7 @@ Roe<void> DataKeyVault::Create(std::string_view pin) {
 }
 
 Roe<void> DataKeyVault::CreateWithDek(std::string_view pin, ByteVector dek) {
-  auto key = TakeKey(dek);
+  auto key = TakeDek(dek);
   if (Exists()) {
     return Error("vault.bin already exists");
   }
@@ -259,7 +251,7 @@ Roe<void> DataKeyVault::CreateWithDek(std::string_view pin, ByteVector dek) {
 }
 
 Roe<void> DataKeyVault::ReplaceWithDek(std::string_view pin, ByteVector dek) {
-  auto key = TakeKey(dek);
+  auto key = TakeDek(dek);
   if (!key) {
     return Error("Invalid DEK size");
   }
@@ -290,8 +282,7 @@ Roe<ByteVector> DataKeyVault::UnwrapDekFromVaultBytes(const ByteVector& vault_by
   if (!dek) {
     return dek.error();
   }
-  const auto bytes = dek->View();
-  return ByteVector(bytes.begin(), bytes.end());
+  return PlainDek(*dek);
 }
 
 Roe<DataKeyVault::Key> DataKeyVault::UnwrapKey(const ByteVector& vault_bytes, std::string_view profile_id,
@@ -327,7 +318,7 @@ Roe<DataKeyVault::Key> DataKeyVault::UnwrapKey(const ByteVector& vault_bytes, st
   if (!dek) {
     return AppError::Pin(Err::Pin::Generic, "Incorrect PIN or corrupt vault").WithUser(Localized("pin.error.wrong"));
   }
-  auto key = TakeKey(*dek);
+  auto key = TakeDek(*dek);
   if (!key) {
     return Error("vault.bin holds a DEK of the wrong size");
   }

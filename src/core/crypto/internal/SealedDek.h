@@ -3,10 +3,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
 #include "common/Error.h"
+#include "crypto/Secret.h"
 #include "core/types/SecureBlobStore.h"
 #include "core/crypto/CryptoTypes.h"
 
@@ -35,17 +37,15 @@ public:
   };
 
   static constexpr size_t kKeySize = 32;
-
-  /** A fresh random key of kKeySize bytes; the caller wipes it. */
-  static ByteVector NewKey();
+  /** The key that seals the file; a fresh one is Key::Random(). */
+  using Key = pp::crypto::SecretArray<kKeySize>;
 
   /** Seals `dek` under `key` into `file` (atomic write). */
-  static Roe<void> SealFile(const std::filesystem::path& file, const ByteVector& key, std::string_view aad,
-                            const ByteVector& dek);
+  static Roe<void> SealFile(const std::filesystem::path& file, const Key& key, std::string_view aad,
+                            std::span<const uint8_t> dek);
 
   /** The DEK from `file`, or nullopt when the file is absent, unreadable, not ours or not a DEK. */
-  static std::optional<ByteVector> OpenFile(const std::filesystem::path& file, const ByteVector& key,
-                                            std::string_view aad);
+  static std::optional<ByteVector> OpenFile(const std::filesystem::path& file, const Key& key, std::string_view aad);
 
   /** A fresh key, `file` sealed, then the entry written under `access`; a failed entry write deletes both. */
   static Roe<void> Seal(ISecureBlobStore& store, const std::string& entry_name, const std::filesystem::path& file,

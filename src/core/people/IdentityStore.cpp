@@ -374,7 +374,7 @@ Roe<void> IdentityStore::LoadRegistration() const {
   if (!in && !in.eof()) {
     return Error("Failed to read registration.enc");
   }
-  auto plaintext = FileCipher::Decrypt(dek_, blob, RegistrationAad());
+  auto plaintext = FileCipher::Decrypt(DekBytes(), blob, RegistrationAad());
   if (!plaintext) {
     return plaintext.error();
   }
@@ -390,50 +390,50 @@ Roe<void> IdentityStore::LoadRegistration() const {
 }
 
 Roe<void> IdentityStore::SetIdentitySeed(ByteVector master_seed) {
-  if (master_seed.size() < 32) {
+  auto seed = pp::crypto::SecretBytes::Take(std::move(master_seed)); // the caller's buffer is wiped, refused or not
+  if (seed.size() < 32) {
     return Error("identity seed must be at least 32 bytes");
   }
   std::lock_guard lock(mutex_);
-  if (!identity_seed_.empty()) {
-    sodium_memzero(identity_seed_.data(), identity_seed_.size());
-  }
-  identity_seed_ = std::move(master_seed);
+  identity_seed_ = std::move(seed);
   return {};
 }
 
 IdentityStore::~IdentityStore() {
   std::lock_guard lock(mutex_);
-  for (std::vector<uint8_t>* secret : {&dek_, &identity_seed_, &private_key_}) {
-    if (!secret->empty()) {
-      sodium_memzero(secret->data(), secret->size());
-      secret->clear();
-    }
-  }
+  pp::crypto::WipeWhole(private_key_); // the DEK and the seed wipe themselves
 }
 
+namespace {
+
+/** `dek` as a key, its buffer wiped whatever its size: nothing when it is not a DEK. */
+std::optional<pp::crypto::SecretArray<kDataEncryptionKeySize>> TakeDek(ByteVector& dek) {
+  auto key = pp::crypto::SecretArray<kDataEncryptionKeySize>::CopyOf(dek);
+  pp::crypto::WipeWhole(dek);
+  return key;
+}
+
+} // namespace
+
 Roe<void> IdentityStore::SetDek(ByteVector dek) {
-  if (dek.size() != kDataEncryptionKeySize) {
+  auto key = TakeDek(dek);
+  if (!key) {
     return Error("Invalid DEK size");
   }
   std::lock_guard lock(mutex_);
-  if (!dek_.empty()) {
-    sodium_memzero(dek_.data(), dek_.size());
-  }
-  dek_ = std::move(dek);
+  dek_ = std::move(*key);
   loaded_ = false;
   ForgetOwnCardInMemory();
   return {};
 }
 
 Roe<void> IdentityStore::ReplaceDekKeepLoaded(ByteVector dek) {
-  if (dek.size() != kDataEncryptionKeySize) {
+  auto key = TakeDek(dek);
+  if (!key) {
     return Error("Invalid DEK size");
   }
   std::lock_guard lock(mutex_);
-  if (!dek_.empty()) {
-    sodium_memzero(dek_.data(), dek_.size());
-  }
-  dek_ = std::move(dek);
+  dek_ = std::move(*key);
   // The account this profile held is being replaced (a link or a restore): its own card goes, sealed under the old
   // DEK; the new account's comes with its first card.
   ForgetOwnCardInMemory();
@@ -444,16 +444,13 @@ Roe<void> IdentityStore::ReplaceDekKeepLoaded(ByteVector dek) {
 
 void IdentityStore::ClearDek() {
   std::lock_guard lock(mutex_);
-  if (!dek_.empty()) {
-    sodium_memzero(dek_.data(), dek_.size());
-    dek_.clear();
-  }
+  dek_.reset(); // the key wipes itself
   loaded_ = false;
   ForgetOwnCardInMemory();
 }
 
 Roe<void> IdentityStore::RequireDek() const {
-  if (dek_.size() != kDataEncryptionKeySize) {
+  if (!dek_) {
     return AppError::Pin(Err::Pin::Required, "IdentityStore DEK not set (unlock profile vault first)");
   }
   return {};
@@ -485,8 +482,8 @@ Roe<void> IdentityStore::EnsureLoaded() const {
   std::ifstream in(StorePath(), std::ios::binary);
   if (!in) {
     std::optional<DerivedNodeIdentitySeeds> derived;
-    if (!identity_seed_.empty()) {
-      auto seeds = DeriveNodeIdentitySeeds(identity_seed_);
+    if (identity_seed_) {
+      auto seeds = DeriveNodeIdentitySeeds(identity_seed_->View());
       if (!seeds) {
         return seeds.error();
       }
@@ -570,7 +567,7 @@ Roe<void> IdentityStore::EnsureLoaded() const {
   }
 
   const std::string aad = FileCipher::BuildAad("identity", ProfileId());
-  auto plaintext = FileCipher::Decrypt(dek_, blob, aad);
+  auto plaintext = FileCipher::Decrypt(DekBytes(), blob, aad);
   if (!plaintext) {
     return plaintext.error();
   }
@@ -631,8 +628,8 @@ Roe<void> IdentityStore::EnsureLoaded() const {
   if (auto keys = CheckStoredKeys(identity_); !keys) {
     return keys.error();
   }
-  if (!identity_seed_.empty()) {
-    auto derived = DeriveNodeIdentitySeeds(identity_seed_);
+  if (identity_seed_) {
+    auto derived = DeriveNodeIdentitySeeds(identity_seed_->View());
     if (!derived) {
       return derived.error();
     }
@@ -658,7 +655,7 @@ Roe<void> IdentityStore::SaveIdentity(const LocalIdentity& identity) const {
     // The backend's part first: a stop between the two writes leaves both files holding it, and registration.enc wins.
     const std::string registration_json = DumpJson(RegistrationToJson(identity), 2);
     const ByteVector registration_plaintext(registration_json.begin(), registration_json.end());
-    auto sealed = FileCipher::Encrypt(dek_, registration_plaintext, RegistrationAad());
+    auto sealed = FileCipher::Encrypt(DekBytes(), registration_plaintext, RegistrationAad());
     if (!sealed) {
       return sealed.error();
     }
@@ -674,7 +671,7 @@ Roe<void> IdentityStore::SaveIdentity(const LocalIdentity& identity) const {
   const std::string json = DumpJson(identity_json, 2);
   const ByteVector plaintext(json.begin(), json.end());
   const std::string aad = FileCipher::BuildAad("identity", ProfileId());
-  auto ciphertext = FileCipher::Encrypt(dek_, plaintext, aad);
+  auto ciphertext = FileCipher::Encrypt(DekBytes(), plaintext, aad);
   if (!ciphertext) {
     return ciphertext.error();
   }
@@ -949,7 +946,7 @@ Roe<void> IdentityStore::EnsureOwnCardLoaded() const {
       (!blob.empty() && !in.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size())))) {
     return Error("Failed to read own_card.enc");
   }
-  auto plaintext = FileCipher::Decrypt(dek_, blob, FileCipher::BuildAad("own-card", ProfileId()));
+  auto plaintext = FileCipher::Decrypt(DekBytes(), blob, FileCipher::BuildAad("own-card", ProfileId()));
   if (!plaintext) {
     return plaintext.error();
   }
@@ -1011,8 +1008,8 @@ Roe<void> IdentityStore::KeepOwnCard(const AccountCard& card) {
   root.set("schema_version", static_cast<int64_t>(kOwnCardSchemaVersion));
   root.set("card", AccountCardToJson(card));
   const std::string json = DumpJson(root, 2);
-  auto ciphertext =
-      FileCipher::Encrypt(dek_, ByteVector(json.begin(), json.end()), FileCipher::BuildAad("own-card", ProfileId()));
+  auto ciphertext = FileCipher::Encrypt(DekBytes(), ByteVector(json.begin(), json.end()),
+                                        FileCipher::BuildAad("own-card", ProfileId()));
   if (!ciphertext) {
     return ciphertext.error();
   }
