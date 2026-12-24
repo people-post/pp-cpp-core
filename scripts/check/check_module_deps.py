@@ -47,6 +47,7 @@ BESIDE = {("people", "product"), ("product", "people"), ("payment", "product"), 
 # major. The list only shrinks.
 FORWARDING = {
     "types/MeshConfig.h": "core/product/MeshConfig.h",
+    "people/AccountKeyResolver.h": "core/net/AccountKeyResolver.h",
 }
 
 # Identity's files: its library's sources (Identity.cmake) and the headers that have no source.

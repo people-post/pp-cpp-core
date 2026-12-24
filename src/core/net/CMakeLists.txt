@@ -6,6 +6,7 @@ add_subdirectory(certificate)
 
 pp_core_add_lib_library(pp_core_net
   SOURCES
+    AccountKeyResolver.cpp
     BlobClient.cpp
     BlobQuota.cpp
     BackendGuestLlmClient.cpp
@@ -81,3 +82,9 @@ pp_core_add_domain_library(pp_core_net_registration
   PUBLIC_LIBS
     pp_core_net
     pp_core_people)
+
+# The client's binding of the people it serves (AccountKeyResolver, and OwnCards on it): tests that need people's
+# peers library, which a headless build has not.
+if(NOT PP_HEADLESS AND PP_BUILD_TESTS)
+  pp_core_add_own_test_subdirectory(peers/tests)
+endif()

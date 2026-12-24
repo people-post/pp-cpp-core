@@ -1,4 +1,4 @@
-#include "core/people/AccountKeyResolver.h"
+#include "core/net/AccountKeyResolver.h"
 
 #include "core/directory/DirectoryCodecs.h"
 #include "core/error/AppError.h"

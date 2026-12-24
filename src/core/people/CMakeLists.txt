@@ -70,13 +70,14 @@ if(NOT PP_HEADLESS)
   pp_core_add_domain_library(pp_core_people_peers
     SOURCES
       DirectoryShadowCache.cpp
-      AccountKeyResolver.cpp
       AccountCardPolicy.cpp
       OwnCards.cpp
     PUBLIC_LIBS
       pp_core_people
       pp_mesh_types
-      pp_core_runtime)
+      pp_core_runtime
+      # AccountKeyResolver.h forwards to the client's resolver (net/) until core's next major (DG008).
+      pp_core_net)
   if(PP_BUILD_TESTS)
     pp_core_add_own_test_subdirectory(peers/tests)
   endif()

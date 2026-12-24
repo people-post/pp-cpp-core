@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -24,14 +25,25 @@ ByteVector TestDek() {
   return ByteVector(kDataEncryptionKeySize, 7);
 }
 
-/** No directory: every lookup fails, so keys come from cards alone. */
-class NoDirectory : public mesh::IDirectoryClient {
+/**
+ * OwnCards' port on the kept cards alone. The client's keeper (AccountKeyResolver) also guards our own account's card
+ * and fills the key stores; OwnCards adds only its own sources (self, sibling, recovered), which pass that guard, and
+ * these tests read no key store. pp_core_net_peers_test runs OwnCards on the client's keeper.
+ */
+class CardsKeeper : public IAccountCardKeeper {
 public:
-  Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string& /*query*/) override { return None(); }
-  Roe<mesh::DirectoryHit> LookupByAccount(const std::string& /*account_id*/) override { return None(); }
+  explicit CardsKeeper(PeerCards& cards) : cards_(cards) {}
+  Roe<std::optional<PeerCardRecord>> Kept(const std::string& account_id) override { return cards_.Get(account_id); }
+  int64_t CardFloor(const std::string& account_id) override {
+    auto floor = cards_.Floor(account_id);
+    return floor ? *floor : std::numeric_limits<int64_t>::max();
+  }
+  Roe<PeerCardRecord> AddAccountCard(const AccountCard& card, int64_t now_ms, const std::string& source) override {
+    return cards_.AddAccountCard(card, now_ms, source);
+  }
 
 private:
-  static Error None() { return Error("Directory not configured"); }
+  PeerCards& cards_;
 };
 
 /** One device of an account: its identity (own device keys) and its own card store. */
@@ -41,7 +53,7 @@ struct Device {
     EXPECT_TRUE(identity.SetDek(TestDek()));
     EXPECT_TRUE(identity.LoadOrCreate());
     cards = std::make_unique<PeerCards>(*rows);
-    keys = std::make_unique<AccountKeyResolver>(signing, kem, *cards, directory);
+    keys = std::make_unique<CardsKeeper>(*cards);
     own = std::make_unique<OwnCards>(identity, *keys);
   }
 
@@ -89,7 +101,7 @@ struct Device {
     rows = std::make_unique<InMemoryPeerCardStore>();
     ASSERT_TRUE(identity.SetDek(TestDek())); // read again from disk, as the hub's new stores do
     cards = std::make_unique<PeerCards>(*rows);
-    keys = std::make_unique<AccountKeyResolver>(signing, kem, *cards, directory);
+    keys = std::make_unique<CardsKeeper>(*cards);
     own = std::make_unique<OwnCards>(identity, *keys);
   }
 
@@ -101,13 +113,10 @@ struct Device {
 
   std::filesystem::path dir;
   IdentityStore identity;
-  PeerSigningKeyStore signing;
-  PeerKemKeyStore kem;
-  NoDirectory directory;
   std::unique_ptr<InMemoryPeerCardStore> rows =
       std::make_unique<InMemoryPeerCardStore>(); // the kept rows, as the app's storage holds them
   std::unique_ptr<PeerCards> cards;
-  std::unique_ptr<AccountKeyResolver> keys;
+  std::unique_ptr<CardsKeeper> keys;
   std::unique_ptr<OwnCards> own;
 };
 

@@ -1,5 +1,5 @@
 #include "core/people/testing/InMemoryPeerCards.h"
-#include "core/people/AccountKeyResolver.h"
+#include "core/net/AccountKeyResolver.h"
 #include "core/people/DirectoryShadowCache.h"
 
 #include "core/directory/DirectoryCodecs.h"

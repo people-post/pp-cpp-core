@@ -3,4 +3,12 @@
 # Format: [link] from -> to <sites>. Include sites count tests (a capability's tests move with it); link sites
 # count the pp_* targets a folder's CMakeLists.txt names.
 #
-# Empty: the capability order holds, and the product's base (foundation/data, platform, i18n) is the apps' alone. A new edge against the order fails the gate; fix it, do not list it.
+# The capability order holds, and the product's base (foundation/data, platform, i18n) is the apps' alone. A new edge
+# against the order fails the gate; fix it, do not list it. The one exception is a forwarding header at a moved file's
+# old path (pp-specs programs/dependency-graph DG008, step 1). Each goes at core's next major (step 6), and its lines
+# with it:
+#   types/MeshConfig.h -> product/MeshConfig.h
+#   people/AccountKeyResolver.h -> net/AccountKeyResolver.h, with people's peers library linking pp_core_net
+base -> product 1
+people -> net 1
+link people -> net 1

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/people/types/KeyCard.h"
-#include "core/people/AccountKeyResolver.h"
+#include "core/people/IAccountCardKeeper.h"
 #include "core/people/AccountCard.h"
 #include "core/people/internal/AmpRelays.h"
 #include "core/people/IdentityStore.h"
@@ -91,7 +91,7 @@ struct OwnDeviceList {
  */
 class OwnCards : public Module {
 public:
-  OwnCards(IdentityStore& identity, AccountKeyResolver& cards);
+  OwnCards(IdentityStore& identity, IAccountCardKeeper& cards);
   ~OwnCards() override;
   OwnCards(const OwnCards&) = delete;
   OwnCards& operator=(const OwnCards&) = delete;
@@ -267,7 +267,7 @@ private:
   void NotifyRecoveryChanged();
 
   IdentityStore& identity_;
-  AccountKeyResolver& cards_;
+  IAccountCardKeeper& cards_;
   std::mutex mutex_; // issuing a card
   std::mutex keys_mutex_;
   std::optional<KeyCard> keys_;
