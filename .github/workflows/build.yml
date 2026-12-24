@@ -411,6 +411,48 @@ jobs:
           cmake -S cmake/consumers/own-cards -B build-own-cards -G Ninja
           cmake --build build-own-cards --target own_cards
 
+  # An app's build (PP_HEADLESS=OFF) and its tests, on Linux: what the build job's headless build leaves out (the
+  # directory's readers, OwnCards, people's peers library and the client's tests on it). Not yet one of the jobs
+  # `required` waits for.
+  app:
+    needs: changes
+    if: needs.changes.outputs.build_os != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CCACHE_COMPRESSLEVEL: 5
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build ccache pkg-config python3
+          echo "PP_RUNNER_IMAGE=${ImageOS:-none}-${ImageVersion:-none}" >> "$GITHUB_ENV"
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-app-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+          restore-keys: |
+            Linux-core-app-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-
+            Linux-core-app-ccache-v1-
+      - name: Configure
+        run: |
+          cmake -S . -B build-app -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON \
+            -DPP_HEADLESS=OFF -DPP_CORE_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build-app -j "$(cmake -P cmake/HostCores.cmake)"
+      - name: Test
+        run: ctest --test-dir build-app -j "$(cmake -P cmake/HostCores.cmake)" --output-on-failure --no-tests=error
+      - name: Save ccache (main)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: Linux-core-app-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
+
   # Every test under ASan + UBSan (clang, Linux): undefined behaviour a Release build hides, such as a callback called
   # through a pointer of another function type (-fsanitize=function), stops the run.
   sanitizers:
