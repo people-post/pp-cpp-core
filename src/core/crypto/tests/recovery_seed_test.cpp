@@ -5,6 +5,7 @@
 #include "core/crypto/MlDsa.h"
 #include "core/crypto/RecoveryPhrase.h"
 #include "core/crypto/RecoverySeed.h"
+#include "core/crypto/internal/HkdfPrk.h"
 
 #include "crypto/PeerId.h"
 
@@ -31,6 +32,21 @@ const test::VectorFile kFile{PP_RECOVERY_SEED_VECTORS_PATH, "PP_WRITE_RECOVERY_S
 constexpr const char kNodeA[] = "QmTWkSQAcGsETogTFKrPJ3GzdHG3vP9UwXVyp2HeK9YBvP";
 constexpr const char kNodeB[] = "QmZyhSEd95N31Az5Fvr9ZJ9Ugarzy5B1pbFfuUXtxEC9Cv";
 
+/**
+ * The retired label `relay-operator` (one operator key for all of an account's nodes, v7.3.0 to v8): no app derives it
+ * now, but the vectors keep its outputs and the label is never reused. Derived here as RecoveryKeys did.
+ */
+ByteVector RetiredRelayOperatorSeed(const ByteVector& seed) {
+  const auto prk = ExtractPrk("pp-browser-recovery-v1", seed);
+  ByteVector out(32);
+  constexpr std::string_view kInfo = "relay-operator";
+  if (!prk ||
+      crypto_kdf_hkdf_sha256_expand(out.data(), out.size(), kInfo.data(), kInfo.size(), prk->View().data()) != 0) {
+    return {};
+  }
+  return out;
+}
+
 /** One seed's case: the seed, its phrase, each label's output and the account it makes. */
 pp::common::Object SeedCase(const std::string& name, const ByteVector& seed) {
   const RecoveryKeys keys = DeriveRecoveryKeys(seed).value();
@@ -40,7 +56,7 @@ pp::common::Object SeedCase(const std::string& name, const ByteVector& seed) {
   derived.set("account-ml-kem", BytesToHex(keys.account_ml_kem_coins));
   derived.set("locker-key", BytesToHex(keys.locker_key));
   derived.set("locker-signing", BytesToHex(keys.locker_signing_seed));
-  derived.set("relay-operator", BytesToHex(keys.relay_operator_seed));
+  derived.set("relay-operator", BytesToHex(RetiredRelayOperatorSeed(seed)));
   pp::common::Object row;
   row.set("name", name);
   row.set("seed_hex", BytesToHex(seed));
@@ -155,18 +171,17 @@ TEST(RecoverySeedTest, TheSameSeedDerivesTheSameAccountEveryTime) {
   const std::set<std::string> parts_with_operator{
       BytesToHex(a.account_ml_dsa_seed),
       BytesToHex(ByteVector(a.account_ml_kem_coins.begin(), a.account_ml_kem_coins.begin() + 32)),
-      BytesToHex(a.locker_key), BytesToHex(a.locker_signing_seed), BytesToHex(a.relay_operator_seed)};
+      BytesToHex(a.locker_key), BytesToHex(a.locker_signing_seed), BytesToHex(RetiredRelayOperatorSeed(Filled(0x42)))};
   EXPECT_EQ(parts.size(), 4u);
   EXPECT_EQ(parts_with_operator.size(), 5u);
-  EXPECT_EQ(a.relay_operator_seed.size(), 32u);
   EXPECT_NE(DeriveRecoveryKeys(Filled(0x43))->account_ml_dsa_seed, a.account_ml_dsa_seed);
   EXPECT_FALSE(DeriveRecoveryKeys(ByteVector(31, 0)));
 }
 
-// The one-key-for-all-nodes label as first written (v7.3.0). Deprecated: no app uses it; each node has its own
-// (DeriveRelayOperatorSeed).
-TEST(RecoverySeedTest, TheRelayOperatorSeedIsFrozen) {
-  EXPECT_EQ(BytesToHex(DeriveRecoveryKeys(Filled(0x42))->relay_operator_seed),
+// The retired one-key-for-all-nodes label as first written (v7.3.0): its output is frozen in the vectors, and the
+// derivation here still gives it. Each node has its own key now (DeriveRelayOperatorSeed).
+TEST(RecoverySeedTest, TheRetiredRelayOperatorSeedIsFrozen) {
+  EXPECT_EQ(BytesToHex(RetiredRelayOperatorSeed(Filled(0x42))),
             "6d44f69e2349a00e41263ce16f67e087151cef559217c8dece3368c8cd0db538");
 }
 
@@ -183,7 +198,7 @@ TEST(RecoverySeedTest, EachNodeHasItsOwnOperatorSeed) {
   EXPECT_EQ(DeriveRelayOperatorSeed(Filled(0x42), kNodeA).value(), a);
   EXPECT_NE(DeriveRelayOperatorSeed(Filled(0x42), kNodeB).value(), a);
   EXPECT_NE(DeriveRelayOperatorSeed(Filled(0x43), kNodeA).value(), a);
-  EXPECT_NE(DeriveRecoveryKeys(Filled(0x42))->relay_operator_seed, a);
+  EXPECT_NE(RetiredRelayOperatorSeed(Filled(0x42)), a);
   EXPECT_TRUE(MlDsa::GenerateKeyPairFromSeed(a));
 }
 

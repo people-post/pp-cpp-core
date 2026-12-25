@@ -340,7 +340,7 @@ TEST_F(ProfileSecretsEngineBiometricTest, EnableWorksWhileLockedToo) {
 TEST_F(ProfileSecretsEngineBiometricTest, BiometricUnlocksTheVaultAndFansOut) {
   Attach();
   ASSERT_TRUE(static_cast<bool>(engine_.EnableBiometric("1234")));
-  auto dek = engine_.Vault()->Dek();
+  auto dek = engine_.UnlockedDek();
   ASSERT_TRUE(static_cast<bool>(dek));
   const ByteVector expected = *dek;
 
@@ -355,7 +355,7 @@ TEST_F(ProfileSecretsEngineBiometricTest, BiometricUnlocksTheVaultAndFansOut) {
   EXPECT_EQ(unlocked_calls, 1);
   ASSERT_EQ(store_.prompts.size(), 1u);
   EXPECT_EQ(store_.prompts[0], "Unlock PP");
-  auto after = engine_.Vault()->Dek();
+  auto after = engine_.UnlockedDek();
   ASSERT_TRUE(static_cast<bool>(after));
   EXPECT_EQ(*after, expected);
 }

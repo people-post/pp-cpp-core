@@ -151,25 +151,4 @@ Roe<std::optional<NodeRelayLink>> NodeClaimClient::ClaimedBy(const NodeClaimCode
   return std::optional<NodeRelayLink>(NodeClaimLink(code, relay_id));
 }
 
-Roe<std::optional<NodeRelayLink>> NodeClaimClient::ClaimTook(const NodeClaimCode& code, const RelayId& relay_id,
-                                                             const std::string& certificate_b64) {
-  const auto answer = transport_->Call(relay_op::kRelayIdentity, Object{});
-  if (!answer) {
-    return answer.error();
-  }
-  if (!IsOk(*answer)) {
-    return Refused("relay_identity", *answer);
-  }
-  const auto identity = ParseRelayIdentity(answer->body);
-  if (!identity) {
-    return identity.error();
-  }
-  const auto theirs = Base64Decode(identity->certificate_b64);
-  const auto ours = Base64Decode(certificate_b64);
-  if (identity->relay_id != relay_id || !theirs || !ours || *theirs != *ours) {
-    return std::optional<NodeRelayLink>();
-  }
-  return std::optional<NodeRelayLink>(NodeClaimLink(code, relay_id));
-}
-
 } // namespace pp::core

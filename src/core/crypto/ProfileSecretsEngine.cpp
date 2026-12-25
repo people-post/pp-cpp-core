@@ -725,20 +725,4 @@ void ProfileSecretsEngine::Lock() {
   LockLocked();
 }
 
-DataKeyVault* ProfileSecretsEngine::Vault() {
-  if (InsideFanOut()) {
-    AbortOnFanOutBreach("Vault");
-  }
-  std::lock_guard<std::mutex> lock(mu_);
-  return vault_.get();
-}
-
-const DataKeyVault* ProfileSecretsEngine::Vault() const {
-  if (InsideFanOut()) {
-    AbortOnFanOutBreach("Vault");
-  }
-  std::lock_guard<std::mutex> lock(mu_);
-  return vault_.get();
-}
-
 } // namespace pp::core

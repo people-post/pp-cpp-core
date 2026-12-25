@@ -26,20 +26,4 @@ Roe<LocalIdentity> LinkDeviceCoordinator::ImportAccount(IdentityStore& identity,
   return imported;
 }
 
-Roe<LocalIdentity> LinkDeviceCoordinator::ImportAccount(IdentityStore& identity, DataKeyVault& vault,
-                                                        ProfileSecretsEngine* secrets, const ByteVector& seed,
-                                                        const std::string_view card_intent, const std::string& nickname,
-                                                        const SecretText& pin) {
-  auto imported = LinkDeviceExchange::ImportAccount(identity, vault, seed, card_intent, nickname, pin);
-  if (!imported) {
-    return imported.error();
-  }
-  if (secrets != nullptr) {
-    if (auto redistributed = secrets->RedistributeUnlockedDek(); !redistributed) {
-      return redistributed.error();
-    }
-  }
-  return imported;
-}
-
 } // namespace pp::core

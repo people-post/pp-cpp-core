@@ -1,8 +1,8 @@
 // A blocking HttpClient request made on the UI thread leaves one `net.ui_block` Diag line and metric
 // (DEV/PLAN-unlock-gate-early-dismiss.md B). The route is the path's first two segments only, as a listed word: never
 // the host, the query, a later segment or an id. No probe (node tools, tests) or a probe that says "not the UI": no line.
-#include "core/base/Diag.h"
-#include "core/base/Metrics.h"
+#include "common/Diag.h"
+#include "common/Metrics.h"
 #include "core/sockets/testing/LocalHttpServer.h"
 #include "core/net/HttpClient.h"
 
@@ -37,7 +37,7 @@ struct LineCapture : logging::Handler {
 LineCapture& DiagCapture() {
   static const std::shared_ptr<LineCapture> capture = [] {
     auto made = std::make_shared<LineCapture>();
-    DiagLog().addHandler(made);
+    logging::DiagLog().addHandler(made);
     return made;
   }();
   return *capture;
@@ -45,7 +45,7 @@ LineCapture& DiagCapture() {
 LineCapture& MetricsCapture() {
   static const std::shared_ptr<LineCapture> capture = [] {
     auto made = std::make_shared<LineCapture>();
-    MetricsLog().addHandler(made);
+    logging::MetricsLog().addHandler(made);
     return made;
   }();
   return *capture;

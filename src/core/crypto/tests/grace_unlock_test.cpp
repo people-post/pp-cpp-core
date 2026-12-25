@@ -464,7 +464,7 @@ TEST_F(ProfileSecretsEngineGraceTest, GraceUnlocksTheVaultAndFansOut) {
   Attach();
   ASSERT_TRUE(engine_.GraceSupported());
   ASSERT_TRUE(static_cast<bool>(engine_.RememberGrace(15)));
-  auto dek = engine_.Vault()->Dek();
+  auto dek = engine_.UnlockedDek();
   ASSERT_TRUE(static_cast<bool>(dek));
   const ByteVector expected = *dek;
 
@@ -478,7 +478,7 @@ TEST_F(ProfileSecretsEngineGraceTest, GraceUnlocksTheVaultAndFansOut) {
   EXPECT_TRUE(got->dek.empty()) << "the plaintext DEK does not leave the engine";
   EXPECT_TRUE(engine_.IsUnlocked());
   EXPECT_EQ(unlocked_calls, 1);
-  auto after = engine_.Vault()->Dek();
+  auto after = engine_.UnlockedDek();
   ASSERT_TRUE(static_cast<bool>(after));
   EXPECT_EQ(*after, expected);
 }

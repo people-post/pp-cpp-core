@@ -12,8 +12,6 @@ pp_core_add_lib_folder_tests(
     PP_ACCOUNT_CARD_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/account_card_vectors.json"
     PP_RELAY_GRANT_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/relay_grant_vectors.json")
 
-# retired_keychain_backup_test reads the build's version (the reminder to remove the cleanup).
-target_link_libraries(pp_core_people_test PRIVATE pp_core_runtime)
 target_link_libraries(pp_core_people_test PRIVATE pp_core_people_testing)
 
 # Fuzz targets of the people readers anyone can send to (CS027; docs/FUZZ.md). A card with its keys and signatures is

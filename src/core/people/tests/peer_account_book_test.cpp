@@ -1,7 +1,7 @@
 #include "core/people/PeerAccountBook.h"
 #include "core/people/ContactsStore.h"
 
-#include "core/people/MeshHopPolicy.h"
+#include "core/people/ContactIdentity.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>

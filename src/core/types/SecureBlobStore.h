@@ -12,9 +12,9 @@
 namespace pp::core {
 
 /**
- * Small named blobs kept where an app uninstall does not delete them (iOS: the Keychain). Used today by the
- * retired-item cleanup (RetiredKeychainBackup, core/people) and later by the recovery seed's easy tier. The app
- * hands in the OS store; tests, one in memory.
+ * Small named blobs kept where an app uninstall does not delete them (iOS: the Keychain). Used by the PIN grace and
+ * biometric unlocks (core/crypto), and later by the recovery seed's easy tier. The app hands in the OS store; tests,
+ * one in memory.
  */
 /** When the OS lets the blob be read (iOS Keychain accessibility; other stores ignore it). */
 enum class SecureBlobAccess {

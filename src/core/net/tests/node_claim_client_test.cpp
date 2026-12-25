@@ -211,28 +211,6 @@ TEST_F(NodeClaimClientTest, AnAnswerNamingAnotherNodeOrRelayIsRefused) {
   EXPECT_FALSE(client_.Claim(TheClaim(), AccountSigner(), kNowMs)) << "no link";
 }
 
-TEST_F(NodeClaimClientTest, ALostAnswerIsFoundByTheNodesIdentity) {
-  const NodeClaimCode code{.peer_id = NodeTransport().PeerId(),
-                           .secret = kSecret,
-                           .addrs = {"/ip4/192.168.1.20/udp/18517/adp/2/p2p/" + NodeTransport().PeerId()},
-                           .relays = {Key::Of(0x66).PeerId()}};
-  const RelayId relay_id = RelayId::Parse(kRelay).value();
-  const std::string ours = TheClaim().certificate_b64;
-  transport_->answers.push_back(
-      Answer(200, R"({"schema_version":2,"relay_id":")" + kRelay + R"(","certificate_b64":")" + ours + R"("})"));
-  const auto took = client_.ClaimTook(code, relay_id, ours);
-  ASSERT_TRUE(took) << took.error().message;
-  ASSERT_TRUE(took->has_value()) << "the certificate the app sent: the claim took";
-  EXPECT_EQ(**took, NodeClaimLink(code, relay_id));
-  EXPECT_EQ(transport_->sent.back().op, relay_op::kRelayIdentity);
-
-  transport_->answers.push_back(Answer(200, R"({"schema_version":2,"relay_id":")" + kRelay +
-                                                R"(","certificate_b64":")" + Base64Encode(ByteVector{9, 9}) + R"("})"));
-  const auto other = client_.ClaimTook(code, relay_id, ours);
-  ASSERT_TRUE(other);
-  EXPECT_FALSE(other->has_value()) << "another certificate: another account claimed it first";
-}
-
 /** The app's one-key operator set and the certificate it signs for the node: version 2, Amp, naming `owner`. */
 struct OwnOperatorSet {
   Key operator_key = Key::Of(0x67);

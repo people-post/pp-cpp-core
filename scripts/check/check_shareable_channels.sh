@@ -3,7 +3,8 @@
 # through DiagLine / MetricsLine, which take no free text. Streaming into those loggers directly
 # (`DiagLog().info << name`, `getLogger("Diag")`, a module named "Diag") would bypass that.
 #
-# Allowed: the channel headers that own the loggers, the log-file installer that attaches their files, and tests.
+# The loggers and their lines are pp-cpp-common's (common/Diag.h, Metrics.h, ShareableLine.h). Allowed here: the
+# log-file installer that attaches their files, and tests.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -15,9 +16,6 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 ALLOWED = {
-    "src/core/base/Diag.h",
-    "src/core/base/Metrics.h",
-    "src/core/base/ShareableLine.h",
     "src/core/diagnostics/LogFile.cpp",
 }
 # The channel loggers themselves, or a logger named after a shareable channel.

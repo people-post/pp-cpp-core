@@ -92,13 +92,6 @@ public:
   Roe<std::optional<NodeRelayLink>> ClaimedBy(const NodeClaimCode& code, const RelayId& relay_id,
                                               const std::string& account_id, int64_t now_ms);
 
-  /**
-   * Deprecated: use ClaimedBy. The same check by the certificate's bytes (`certificate_b64`, the one the app sent),
-   * which an app that restarted after a lost answer no longer holds.
-   */
-  Roe<std::optional<NodeRelayLink>> ClaimTook(const NodeClaimCode& code, const RelayId& relay_id,
-                                              const std::string& certificate_b64);
-
 private:
   std::shared_ptr<IRelayTransport> transport_;
   std::string peer_id_;

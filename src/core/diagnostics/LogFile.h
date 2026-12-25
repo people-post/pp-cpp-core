@@ -94,7 +94,7 @@ public:
   static std::string DiagPath(const std::string& log_path);
 
   /**
-   * Rotate and attach `DiagPath(log_path)` to the "Diag" logger (core/base/Diag.h): the troubleshooting
+   * Rotate and attach `DiagPath(log_path)` to the "Diag" logger (pp-cpp-common's common/Diag.h): the troubleshooting
    * events a user may send, written at any root log level.
    */
   static std::string InstallDiag(const std::string& log_path);

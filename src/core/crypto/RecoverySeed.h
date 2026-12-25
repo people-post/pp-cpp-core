@@ -22,11 +22,6 @@ struct RecoveryKeys {
   ByteVector account_ml_kem_coins; // 64 — HybridKem::GenerateKeyPairFromSeed
   ByteVector locker_key;           // 32 — AEAD key of locker snapshots
   ByteVector locker_signing_seed;  // 32 — MlDsa::GenerateKeyPairFromSeed; signs snapshots
-  /**
-   * 32 — one operator key for all of the account's nodes (label `relay-operator`). Deprecated: each node has its own
-   * (DeriveRelayOperatorSeed); this goes at a later major (kept in v8.0.0). No app uses it.
-   */
-  ByteVector relay_operator_seed;
 };
 
 /** A fresh 256-bit recovery seed (OS randomness). */

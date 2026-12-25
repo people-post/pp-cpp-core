@@ -1,10 +1,10 @@
 #include "core/crypto/ProfileUnlockGate.h"
 
-#include "core/base/Diag.h"
+#include "common/Diag.h"
 #include "core/crypto/PinDefaults.h"
 #include "core/error/AppError.h"
 #include "core/types/Localized.h"
-#include "core/base/StartupTiming.h"
+#include "common/StartupTiming.h"
 
 #include <memory>
 #include <optional>
@@ -26,7 +26,7 @@ ProfileUnlockGate::ProfileUnlockGate() {
 Roe<void> UnlockProfileSecretsAndReady(ProfileSecretsEngine& secrets, const SecretText& pin,
                                        const std::function<Roe<void>()>& ensure_messaging_ready) {
   {
-    StartupPhase phase("ProfileUnlockGate::VaultUnlock");
+    logging::StartupPhase phase("ProfileUnlockGate::VaultUnlock");
     if (auto unlocked = secrets.Unlock(pin); !unlocked) {
       return unlocked.error();
     }
@@ -86,7 +86,7 @@ void ProfileUnlockGate::SetUnlockInProgress(const bool in_progress) {
       unlock_started_ = std::chrono::steady_clock::now();
       unlock_started_by_grace_ = false;
     }
-    DiagLine("unlock.start").Emit();
+    logging::DiagLine("unlock.start").Emit();
   }
   if (ports_.ui.set_unlock_in_progress) {
     ports_.ui.set_unlock_in_progress(in_progress);
@@ -118,7 +118,7 @@ void ProfileUnlockGate::Finish(const bool unlocked) {
           : 0;
   unlock_started_.reset();
   unlock_started_by_grace_ = false;
-  DiagLine("unlock.done").Add("unlocked", unlocked).Add("ms", elapsed_ms).Emit();
+  logging::DiagLine("unlock.done").Add("unlocked", unlocked).Add("ms", elapsed_ms).Emit();
   SetUnlockInProgress(false);
   if (ports_.ui.dismiss) {
     ports_.ui.dismiss();
@@ -128,7 +128,7 @@ void ProfileUnlockGate::Finish(const bool unlocked) {
 
 void ProfileUnlockGate::ReportError(const std::string& message) {
   log().warning << "Unlock failed: " << message;
-  DiagLine("unlock.failed").Add("wrong_pin", false).Add("silent", !showing_).Emit();
+  logging::DiagLine("unlock.failed").Add("wrong_pin", false).Add("silent", !showing_).Emit();
   SetUnlockInProgress(false);
   if (!showing_) {
     // Silent unlock failed with no modal yet — open unlock so the user can retry.
@@ -143,12 +143,12 @@ void ProfileUnlockGate::ReportError(const Error& error) {
   // The vault's text ("Incorrect PIN or corrupt vault") is English; the log keeps it, the screen
   // gets our wording. A silent unlock (no PIN typed) opens the unlock screen without that line.
   if (!IsWrongPinError(error)) {
-    DiagLine("unlock.error").Fail("error", error).Emit();
+    logging::DiagLine("unlock.error").Fail("error", error).Emit();
     ReportError(error.message);
     return;
   }
   log().warning << "Unlock failed: " << error.message;
-  DiagLine("unlock.failed").Add("wrong_pin", true).Add("silent", !showing_).Emit();
+  logging::DiagLine("unlock.failed").Add("wrong_pin", true).Add("silent", !showing_).Emit();
   SetUnlockInProgress(false);
   const bool silent = !showing_;
   if (silent) {
@@ -217,7 +217,7 @@ void ProfileUnlockGate::RunUnlockAndReadyAsync(SecretText pin, const bool set_de
     return;
   }
   SetUnlockInProgress(true);
-  StartupMark("unlock_and_ready_begin");
+  logging::StartupMark("unlock_and_ready_begin");
 
   // `remember_grace` marks a PIN the user chose (typed, set, the dev PIN): its kind is reported after the unlock.
   std::optional<SecretText> verified_pin;
@@ -228,7 +228,7 @@ void ProfileUnlockGate::RunUnlockAndReadyAsync(SecretText pin, const bool set_de
   auto on_done = [this, set_default_pin, clear_default_pin, remember_grace,
                   verified_pin = std::move(verified_pin)](Roe<void> result) {
     if (!result) {
-      StartupMark("unlock_and_ready_fail");
+      logging::StartupMark("unlock_and_ready_fail");
       ReportError(result.error());
       return;
     }
@@ -244,7 +244,7 @@ void ProfileUnlockGate::RunUnlockAndReadyAsync(SecretText pin, const bool set_de
     if (clear_default_pin && ports_.set_pin_is_default) {
       ports_.set_pin_is_default(false);
     }
-    StartupMark("unlock_and_ready_ok");
+    logging::StartupMark("unlock_and_ready_ok");
     if (set_default_pin && ports_.ui.on_default_provisioned) {
       ports_.ui.on_default_provisioned();
     }
@@ -289,7 +289,7 @@ void ProfileUnlockGate::EnsureUnlocked(std::function<void(bool unlocked)> done) 
     }
     // Vault already open — still need messaging stack (may block); keep UI responsive.
     SetUnlockInProgress(true);
-    StartupMark("ensure_messaging_ready_begin");
+    logging::StartupMark("ensure_messaging_ready_begin");
     auto work = [this]() -> Roe<void> {
       if (!ports_.ensure_messaging_ready) {
         return Error("ensure_messaging_ready unavailable");
@@ -297,7 +297,7 @@ void ProfileUnlockGate::EnsureUnlocked(std::function<void(bool unlocked)> done) 
       return ports_.ensure_messaging_ready();
     };
     auto on_done = [this](Roe<void> result) {
-      StartupMark(result ? "ensure_messaging_ready_ok" : "ensure_messaging_ready_fail");
+      logging::StartupMark(result ? "ensure_messaging_ready_ok" : "ensure_messaging_ready_fail");
       Finish(static_cast<bool>(result));
     };
     if (ports_.run_heavy) {
@@ -345,10 +345,10 @@ void ProfileUnlockGate::BeginDeferredUnlockAfterFirstPresent() {
         return;
       }
       SetUnlockInProgress(true);
-      StartupMark("deferred_ensure_messaging_begin");
+      logging::StartupMark("deferred_ensure_messaging_begin");
       auto work = [this]() -> Roe<void> { return ports_.ensure_messaging_ready(); };
       auto on_done = [this](Roe<void> result) {
-        StartupMark(result ? "deferred_ensure_messaging_ok" : "deferred_ensure_messaging_fail");
+        logging::StartupMark(result ? "deferred_ensure_messaging_ok" : "deferred_ensure_messaging_fail");
         Finish(static_cast<bool>(result));
       };
       if (ports_.run_heavy) {
@@ -365,7 +365,7 @@ void ProfileUnlockGate::BeginDeferredUnlockAfterFirstPresent() {
   }
 
   if (ports_.pin_is_default && ports_.pin_is_default()) {
-    StartupMark("deferred_silent_unlock_begin");
+    logging::StartupMark("deferred_silent_unlock_begin");
     RunUnlockAndReadyAsync(std::string(kDefaultProfilePin), /*set_default_pin=*/false,
                            /*clear_default_pin=*/false, /*remember_grace=*/false);
     return;
@@ -373,7 +373,7 @@ void ProfileUnlockGate::BeginDeferredUnlockAfterFirstPresent() {
   // PIN grace window: a PIN typed a short while ago opens the vault again without asking; before the dev PIN, so a
   // dev build exercises it too.
   if (ports_.try_grace_unlock && ports_.grace_minutes && GraceIsOn(ports_.grace_minutes())) {
-    StartupMark("deferred_grace_unlock_begin");
+    logging::StartupMark("deferred_grace_unlock_begin");
     RunGraceAttempt(GraceStep::First);
     return;
   }
@@ -393,7 +393,7 @@ void ProfileUnlockGate::UnlockWithoutGrace() {
   // Deliberately not the Bootstrap-time unlock (--pin / PP_PIN): unlocking before the
   // first present starts the mesh ahead of the UI and hangs iOS before the first frame.
   if (PP_DEV_PIN[0] != '\0') {
-    StartupMark("deferred_dev_pin_unlock_begin");
+    logging::StartupMark("deferred_dev_pin_unlock_begin");
     RunUnlockAndReadyAsync(std::string(PP_DEV_PIN), /*set_default_pin=*/false,
                            /*clear_default_pin=*/false, /*remember_grace=*/true);
     return;
@@ -446,7 +446,7 @@ void ProfileUnlockGate::CompleteAccountImport(const SecretText& pin, const bool 
   }
   SetUnlockInProgress(true);
   const std::string mark_name = mark;
-  StartupMark((mark_name + "_begin").c_str());
+  logging::StartupMark((mark_name + "_begin").c_str());
 
   auto work = [this, pin, import = std::move(import)]() -> Roe<void> {
     if (auto imported = import(); !imported) {
@@ -456,7 +456,7 @@ void ProfileUnlockGate::CompleteAccountImport(const SecretText& pin, const bool 
   };
   auto on_done = [this, pin, set_default_pin, mark_name](Roe<void> result) {
     if (!result) {
-      StartupMark((mark_name + "_fail").c_str());
+      logging::StartupMark((mark_name + "_fail").c_str());
       ReportError(result.error());
       return;
     }
@@ -472,7 +472,7 @@ void ProfileUnlockGate::CompleteAccountImport(const SecretText& pin, const bool 
     if (!set_default_pin) {
       RememberGraceAfterPinUnlock();
     }
-    StartupMark((mark_name + "_ok").c_str());
+    logging::StartupMark((mark_name + "_ok").c_str());
     if (set_default_pin && ports_.ui.on_default_provisioned) {
       ports_.ui.on_default_provisioned();
     }
@@ -547,30 +547,30 @@ void ProfileUnlockGate::OnGraceAttemptDone(const GraceStep step, const std::opti
     unlock_started_by_grace_ = false;
   }
   if (status == GraceUnlock::Status::Found) {
-    DiagLine("unlock.grace").Add("result", "hit").Emit();
+    logging::DiagLine("unlock.grace").Add("result", "hit").Emit();
     if (!result) {
       // The vault is open but messaging did not start: as after a PIN unlock that got this far.
       StopGrace();
-      StartupMark("grace_unlock_fail");
+      logging::StartupMark("grace_unlock_fail");
       ReportError(result.error());
       return;
     }
-    StartupMark("grace_unlock_ok");
+    logging::StartupMark("grace_unlock_ok");
     Finish(true);
     return;
   }
   if (status == GraceUnlock::Status::Unavailable) {
-    DiagLine("unlock.grace").Add("result", "unavailable").Emit();
+    logging::DiagLine("unlock.grace").Add("result", "unavailable").Emit();
     OnGraceUnavailable(step);
     return;
   }
   if (!result) {
     log().warning << "Grace entry not read: " << result.error().message;
-    DiagLine("unlock.grace").Add("result", "error").Fail("error", result.error()).Emit();
+    logging::DiagLine("unlock.grace").Add("result", "error").Fail("error", result.error()).Emit();
   } else if (status == GraceUnlock::Status::Expired) {
-    DiagLine("unlock.grace").Add("result", "expired").Emit();
+    logging::DiagLine("unlock.grace").Add("result", "expired").Emit();
   } else {
-    DiagLine("unlock.grace").Add("result", "missing").Emit();
+    logging::DiagLine("unlock.grace").Add("result", "missing").Emit();
   }
   // No window to wait for: the PIN, as without one.
   StopGrace();
@@ -744,20 +744,20 @@ void ProfileUnlockGate::OnBiometricDone(const uint64_t door, std::optional<Biome
   }
   if (!result) {
     log().warning << "Face / fingerprint unlock not read: " << result.error().message;
-    DiagLine("unlock.biometric").Add("result", "error").Fail("error", result.error()).Emit();
+    logging::DiagLine("unlock.biometric").Add("result", "error").Fail("error", result.error()).Emit();
     return; // the PIN, as without it
   }
   const BiometricUnlock::Status status = got ? got->status : BiometricUnlock::Status::Missing;
   switch (status) {
     case BiometricUnlock::Status::Found: {
-      DiagLine("unlock.biometric").Add("result", "hit").Emit();
+      logging::DiagLine("unlock.biometric").Add("result", "hit").Emit();
       // The vault is open; messaging starts off the UI thread, the PIN held back like after a typed one.
       SetUnlockInProgress(true);
-      StartupMark("biometric_unlock_ok");
+      logging::StartupMark("biometric_unlock_ok");
       auto work = [ensure = ports_.ensure_messaging_ready]() -> Roe<void> { return ensure ? ensure() : Roe<void>{}; };
       auto on_ready = [this](Roe<void> ready) {
         if (!ready) {
-          StartupMark("biometric_unlock_fail");
+          logging::StartupMark("biometric_unlock_fail");
           // Locked again, so the face / fingerprint key and the PIN both start over (an open vault would refuse both).
           Secrets().Lock();
           ReportError(ready.error());
@@ -776,17 +776,17 @@ void ProfileUnlockGate::OnBiometricDone(const uint64_t door, std::optional<Biome
     case BiometricUnlock::Status::Canceled:
       // iOS errSecAuthFailed: the face / finger did not pass (or biometry is locked out); else the user canceled.
       if (got->code == kBiometricNotPassedCode) {
-        DiagLine("unlock.biometric").Add("result", "failed").Emit();
+        logging::DiagLine("unlock.biometric").Add("result", "failed").Emit();
       } else {
-        DiagLine("unlock.biometric").Add("result", "canceled").Emit();
+        logging::DiagLine("unlock.biometric").Add("result", "canceled").Emit();
       }
       return; // stays on the door; the key prompts again
     case BiometricUnlock::Status::Unavailable:
-      DiagLine("unlock.biometric").Add("result", "unavailable").Emit();
+      logging::DiagLine("unlock.biometric").Add("result", "unavailable").Emit();
       return;
     case BiometricUnlock::Status::Missing:
       // The engine deleted both pieces: the key goes, the door says why, the settings switch reads off.
-      DiagLine("unlock.biometric").Add("result", "missing").Emit();
+      logging::DiagLine("unlock.biometric").Add("result", "missing").Emit();
       if (ports_.ui.show_biometric_reset) {
         ports_.ui.show_biometric_reset(Localized("pin.biometric_reset_hint"));
       }
@@ -804,7 +804,7 @@ void ProfileUnlockGate::RememberGraceAfterPinUnlock() {
   // Never fails the unlock: without the entry the next cold start asks for the PIN, as before.
   if (auto kept = ports_.remember_grace(ports_.grace_minutes()); !kept) {
     log().warning << "Grace window not kept: " << kept.error().message;
-    DiagLine("unlock.grace").Add("result", "write_failed").Fail("error", kept.error()).Emit();
+    logging::DiagLine("unlock.grace").Add("result", "write_failed").Fail("error", kept.error()).Emit();
   }
 }
 
