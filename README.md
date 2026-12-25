@@ -15,6 +15,9 @@ from the phrase) never replaces an account the profile holds, one imported onto 
 (`LocalIdentity::account_held`), and refuses with `Err::Auth::ProfileHoldsOtherAccount`; through the engine, a locked
 profile is unlocked with the PIN given. v9.0.0 ends that move: path and relay choice are no longer core's, `people/`
 names nothing of the mesh, and every deprecated name is gone ([Moving a pin to v9.0.0](#moving-a-pin-to-v900)).
+v9.1.0: a provider receipt is kept only from its own provider's registrar (`ProviderReceipts::Keep` with the provider or
+its authority; a renewal always), and no relay offer older than the newest seen is taken (`RelayOfferMarks`, read by
+`ReadRelayOffersAnswer` and `RelayPaymentClient::OffersAnswer`; such an offer is `older_than_seen`, not free).
 
 | Capability | What | Used by |
 |------------|------|---------|

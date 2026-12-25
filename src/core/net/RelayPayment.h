@@ -20,6 +20,8 @@
 
 namespace pp::core {
 
+class RelayOfferMarks;
+
 /**
  * Paying a relay (pp-specs contracts/relay/PAYMENT.md), the app's side: the relay's offers, the owner's `offer-set`,
  * and the account's quote (`pay-quote`), checked against the offer before a payment request
@@ -136,6 +138,11 @@ Object RelayOffersToJson(const std::vector<RelayOffer>& offers);
  */
 struct RelayOffersAnswer {
   std::vector<RelayOffer> offers;
+  /**
+   * Read with RelayOfferMarks: each `who` whose offer here is older than one this app saw before. That offer is not in
+   * `offers` and is not the owner's present terms: neither free nor priced, so no quote is checked against it.
+   */
+  std::vector<RelayOfferWho> older_than_seen;
   /** The `networkId` of each ledger network the relay can read (where a priced offer's `pay_to` may be). */
   std::vector<std::string> payment_networks;
   /** What the relay enforces now; none from a relay that does not say. */
@@ -151,6 +158,12 @@ struct RelayOffersAnswer {
  */
 Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& relay_id, const std::string& owner,
                                              const std::string& owner_key_b64);
+/**
+ * As above, against `marks`: an offer older than the newest seen for its `who` is not taken (it goes to
+ * `older_than_seen`), and the offers taken move the marks.
+ */
+Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& relay_id, const std::string& owner,
+                                             const std::string& owner_key_b64, RelayOfferMarks& marks);
 /** `offers`' whole answer (a serving node, tests). */
 Object RelayOffersAnswerToJson(const RelayOffersAnswer& answer);
 
@@ -220,6 +233,9 @@ public:
   /** `offers`' whole answer, read by ReadRelayOffersAnswer. */
   Roe<RelayOffersAnswer> OffersAnswer(const RelayId& relay_id, const std::string& owner,
                                       const std::string& owner_key_b64);
+  /** `offers`' whole answer, read by ReadRelayOffersAnswer against `marks`. */
+  Roe<RelayOffersAnswer> OffersAnswer(const RelayId& relay_id, const std::string& owner,
+                                      const std::string& owner_key_b64, RelayOfferMarks& marks);
 
   /**
    * The owner's `offer-set`: `offer`, signed (SignRelayOffer), as the body; the outcome with what the refusal's body

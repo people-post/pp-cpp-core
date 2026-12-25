@@ -28,6 +28,7 @@ pp_core_add_lib_library(pp_core_net
     NodeClaimCode.cpp
     RelayLink.cpp
     RelayPayment.cpp
+    RelayOfferMarks.cpp
     RelayOwner.cpp
     RelayRegistrationClient.cpp
     HttpRelayTransport.cpp
