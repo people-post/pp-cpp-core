@@ -23,7 +23,7 @@ struct ProfileIconCacheMeta {
 /** Filesystem-safe cache directory segment (account ids contain `:`). */
 std::string SanitizeProfileIconCacheKey(const std::string& key);
 
-std::string ProfileIconCacheKeyForHit(const mesh::DirectoryHit& hit);
+std::string ProfileIconCacheKeyForHit(const DirectoryHit& hit);
 std::string ProfileIconCacheKeyForContact(const Contact& contact);
 
 /**
@@ -47,7 +47,6 @@ Roe<void> SaveProfileIconCache(const std::string& profile_dir, const std::vector
 Roe<void> ClearProfileIconCache(const std::string& profile_dir, const std::string& cache_key = "self");
 
 /** True when URL/blob_id changed or local cache file is missing. */
-bool ProfileIconNeedsFetch(const std::string& profile_dir, const std::string& cache_key,
-                           const mesh::ProfileIconRef& icon);
+bool ProfileIconNeedsFetch(const std::string& profile_dir, const std::string& cache_key, const ProfileIconRef& icon);
 
 } // namespace pp::core

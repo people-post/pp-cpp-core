@@ -20,7 +20,7 @@ mesh::AddressDisclosurePolicy BuildAddressDisclosurePolicy(const mesh::DirectAud
   }
   for (const Contact& contact : contacts) {
     std::vector<std::string> keys = PeerIdsFromContact(contact);
-    for (const mesh::ContactId& id : contact.ids) {
+    for (const ContactId& id : contact.ids) {
       keys.push_back(id.value);
     }
     for (const std::string& key : keys) {

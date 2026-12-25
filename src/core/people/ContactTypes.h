@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/crypto/RelayId.h"
-#include "mesh/types/DirectoryTypes.h"
+#include "core/directory/DirectoryWords.h"
 
 #include <optional>
 #include <string>
@@ -20,12 +20,12 @@ struct ContactLocal {
 /** Last known directory/lookup snapshot. */
 struct ContactRemote {
   std::string nickname;
-  std::vector<mesh::ContactId> ids;
-  std::vector<mesh::DirectoryEndpoint> endpoints;
+  std::vector<ContactId> ids;
+  std::vector<DirectoryDevice> endpoints;
   std::vector<std::string> multiaddrs;
   /** Unix ms when remote was last refreshed; 0 = never synced. */
   int64_t fetched_at = 0;
-  std::optional<mesh::ProfileIconRef> icon;
+  std::optional<ProfileIconRef> icon;
   /**
    * The preferred relay the QR locator gave when the contact was added that way: its origin and the relay id its
    * certificate must prove (`locator_relay_id`, never none with an origin); its relay list until its account's card is
@@ -51,7 +51,7 @@ struct Contact {
   // Mirrors (kept in sync via SyncContactMirrors):
   std::string display_name;
   std::string server_nickname;
-  std::vector<mesh::ContactId> ids;
+  std::vector<ContactId> ids;
   TrustLevel trust = TrustLevel::Unknown;
   /** Dialable libp2p multiaddrs (must include /p2p/<PeerId>). */
   std::vector<std::string> multiaddrs;
@@ -59,7 +59,7 @@ struct Contact {
 
 /** Copy local/remote into flat mirror fields used by messaging/UI helpers. */
 inline void SyncContactMirrors(Contact& contact) {
-  mesh::FlattenDirectoryEndpoints(contact.remote.ids, contact.remote.multiaddrs, contact.remote.endpoints);
+  FlattenDirectoryDevices(contact.remote.ids, contact.remote.multiaddrs, contact.remote.endpoints);
   contact.display_name = contact.local.display_name;
   contact.server_nickname = contact.remote.nickname;
   contact.ids = contact.remote.ids;
@@ -90,13 +90,13 @@ inline std::string ContactEffectiveTitle(const Contact& contact) {
   if (!contact.remote.nickname.empty()) {
     return contact.remote.nickname;
   }
-  for (const mesh::ContactId& id : contact.remote.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && id.primary && !id.value.empty()) {
+  for (const ContactId& id : contact.remote.ids) {
+    if (id.kind == ContactIdKind::Account && id.primary && !id.value.empty()) {
       return id.value;
     }
   }
-  for (const mesh::ContactId& id : contact.remote.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+  for (const ContactId& id : contact.remote.ids) {
+    if (id.kind == ContactIdKind::Account && !id.value.empty()) {
       return id.value;
     }
   }

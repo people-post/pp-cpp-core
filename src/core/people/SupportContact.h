@@ -16,7 +16,7 @@ inline Contact MakeSupportContact(const std::string& contact_id, const std::stri
   contact.id = contact_id;
   contact.local.trust = TrustLevel::Unknown;
   contact.remote.nickname = title;
-  contact.remote.ids.push_back({mesh::ContactIdKind::Account, account_id, true});
+  contact.remote.ids.push_back({ContactIdKind::Account, account_id, true});
   SyncContactMirrors(contact);
   return contact;
 }

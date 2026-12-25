@@ -43,13 +43,6 @@ RANK = {name: index for index, name in enumerate(ORDER)}
 # product may not include people or payment, and they may not include product.
 BESIDE = {("people", "product"), ("product", "people"), ("payment", "product"), ("product", "payment")}
 
-# Forwarding headers at an old path (DG008 step 1): each includes only its new home, upward, and goes at core's next
-# major. The list only shrinks.
-FORWARDING = {
-    "types/MeshConfig.h": "core/product/MeshConfig.h",
-    "people/AccountKeyResolver.h": "core/net/AccountKeyResolver.h",
-}
-
 # Identity's files: its library's sources (Identity.cmake) and the headers that have no source.
 IDENTITY_CMAKE = SRC / "people" / "Identity.cmake"
 IDENTITY_HEADER_ONLY = ("types/ILocalAccount", "types/IAccountSigningAccess", "types/IdentityTypes")
@@ -89,6 +82,26 @@ def identity_leaks() -> list[str]:
     return leaks
 
 
+# The people directory's contract names nothing of the mesh since v8.0.0 (DG008): no mesh include, no mesh:: name,
+# in its sources and tests.
+DIRECTORY = SRC / "directory"
+
+
+def directory_mesh_leaks() -> list[str]:
+    leaks: list[str] = []
+    for path in sorted(DIRECTORY.rglob("*")):
+        if path.suffix not in SOURCE:
+            continue
+        for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+            where = f"{path.relative_to(ROOT).as_posix()}:{number}"
+            match = INCLUDE.match(line)
+            if match and match.group(1).startswith("mesh/"):
+                leaks.append(f"{where}: {match.group(1)}")
+            elif not match and MESH_NAME.search(line.split("//", 1)[0]):
+                leaks.append(f"{where}: a mesh:: name")
+    return leaks
+
+
 def main() -> int:
     edges: dict[tuple[str, str], list[str]] = {}
     types_leaks: list[str] = []
@@ -111,8 +124,6 @@ def main() -> int:
             if include.startswith("core/"):
                 target = module_of(include[len("core/") :])
                 where = f"{path.relative_to(ROOT).as_posix()}:{number}: {include}"
-                if FORWARDING.get(rel) == include:
-                    continue
                 if target and target != source:
                     edges.setdefault((source, target), []).append(where)
                 # SecretText is the value that cannot be logged (CS004 puts Secret in base/).
@@ -157,11 +168,14 @@ def main() -> int:
     for site in identity_leaks():
         failed = True
         print(f"FAIL: identity reaches past its floor: {site}")
+    for site in directory_mesh_leaks():
+        failed = True
+        print(f"FAIL: the directory's contract names the mesh: {site}")
     if failed:
         return 1
     print(
         f"module deps: ok ({sum(len(v) for v in edges.values())} cross-module includes,"
-        f" identity's {len(identity_files())} files on their floor)"
+        f" identity's {len(identity_files())} files on their floor, the directory's contract names no mesh)"
     )
     return 0
 

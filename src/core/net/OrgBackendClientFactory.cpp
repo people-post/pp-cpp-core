@@ -21,7 +21,7 @@ OrgBackendClients CreateOrgBackendClients(const ServiceEndpointConfig& relay, co
 
   {
     const std::vector<ServiceEndpointConfig> providers = EffectiveDirectoryProviders(directory);
-    std::vector<std::unique_ptr<mesh::IDirectoryClient>> backends;
+    std::vector<std::unique_ptr<IDirectoryBackend>> backends;
     backends.reserve(providers.size());
     for (const ServiceEndpointConfig& provider : providers) {
       const std::string transport = provider.transport.empty() ? "http" : provider.transport;

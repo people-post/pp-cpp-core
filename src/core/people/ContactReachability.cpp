@@ -8,8 +8,8 @@ bool IsContactReachableForMessaging(const Contact& contact, bool relay_configure
   if (contact.trust == TrustLevel::Blocked) {
     return false;
   }
-  const bool has_account = !PrimaryIdOfKind(contact, mesh::ContactIdKind::Account).empty();
-  if (!has_account && PrimaryIdOfKind(contact, mesh::ContactIdKind::PeerId).empty()) {
+  const bool has_account = !PrimaryIdOfKind(contact, ContactIdKind::Account).empty();
+  if (!has_account && PrimaryIdOfKind(contact, ContactIdKind::PeerId).empty()) {
     return false;
   }
   if (has_account && (relay_configured || account_keys_known)) {

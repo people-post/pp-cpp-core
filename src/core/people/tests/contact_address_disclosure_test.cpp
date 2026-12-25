@@ -8,8 +8,8 @@ namespace {
 Contact MakeContact(const std::string& peer_id, const std::string& account_id, const TrustLevel trust) {
   Contact c;
   c.id = "c-" + peer_id;
-  c.ids.push_back({mesh::ContactIdKind::PeerId, peer_id, true});
-  c.ids.push_back({mesh::ContactIdKind::Account, account_id, false});
+  c.ids.push_back({ContactIdKind::PeerId, peer_id, true});
+  c.ids.push_back({ContactIdKind::Account, account_id, false});
   c.trust = trust;
   c.local.trust = trust;
   return c;

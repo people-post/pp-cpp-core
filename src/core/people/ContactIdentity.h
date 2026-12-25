@@ -13,7 +13,7 @@ namespace pp::core {
 bool IsAccountIdentityValue(const std::string& value);
 
 /** First matching id of kind (primary preferred). */
-std::string PrimaryIdOfKind(const Contact& contact, mesh::ContactIdKind kind);
+std::string PrimaryIdOfKind(const Contact& contact, ContactIdKind kind);
 
 /** The id every screen seeds a contact's letter-avatar colour with: account, else peer, else the contact id. */
 std::string ContactAvatarStableId(const Contact& contact);
@@ -21,7 +21,7 @@ std::string ContactAvatarStableId(const Contact& contact);
 std::optional<std::string> ContactAccountId(const Contact& contact);
 
 /** The Account ID on a directory hit (its `account_id`, else its primary Account id). */
-std::optional<std::string> PrimaryAccountIdFromHit(const mesh::DirectoryHit& hit);
+std::optional<std::string> PrimaryAccountIdFromHit(const DirectoryHit& hit);
 
 /** Preferred PeerId from a contact (newest directory endpoint, else first PeerId / multiaddr). */
 std::string PeerIdFromContact(const Contact& contact);

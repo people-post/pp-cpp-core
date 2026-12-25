@@ -10,7 +10,7 @@ Contact MakeContact(const std::string& peer_id, const std::string& ma = {}) {
   Contact c;
   c.id = "c-" + peer_id;
   c.display_name = peer_id;
-  c.ids.push_back({mesh::ContactIdKind::PeerId, peer_id, true});
+  c.ids.push_back({ContactIdKind::PeerId, peer_id, true});
   if (!ma.empty()) {
     c.multiaddrs.push_back(ma);
   }

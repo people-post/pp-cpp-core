@@ -13,6 +13,7 @@
 #include "core/net/RelayApiSignPayload.h"
 #include "core/error/AppError.h"
 #include "core/directory/DirectoryCodecs.h"
+#include "mesh/types/RelayNames.h"
 
 #include "common/Logger.h"
 
@@ -153,14 +154,14 @@ HttpDirectoryClient::HttpDirectoryClient(std::string base_url, const HttpTimeout
 namespace {
 
 template <typename Fn>
-auto FailoverTry(const std::vector<std::unique_ptr<mesh::IDirectoryClient>>& backends, Fn&& fn)
+auto FailoverTry(const std::vector<std::unique_ptr<IDirectoryBackend>>& backends, Fn&& fn)
     -> decltype(fn(*backends.front())) {
   using Result = decltype(fn(*backends.front()));
   if (backends.empty()) {
     return Error("Directory providers empty");
   }
   Result last_error = Error("Directory providers empty");
-  for (const std::unique_ptr<mesh::IDirectoryClient>& backend : backends) {
+  for (const std::unique_ptr<IDirectoryBackend>& backend : backends) {
     if (!backend) {
       continue;
     }
@@ -175,41 +176,41 @@ auto FailoverTry(const std::vector<std::unique_ptr<mesh::IDirectoryClient>>& bac
 
 } // namespace
 
-FailoverDirectoryClient::FailoverDirectoryClient(std::vector<std::unique_ptr<mesh::IDirectoryClient>> backends)
+FailoverDirectoryClient::FailoverDirectoryClient(std::vector<std::unique_ptr<IDirectoryBackend>> backends)
     : backends_(std::move(backends)) {}
 
-Roe<std::vector<mesh::DirectoryHit>> FailoverDirectoryClient::SearchPeople(const std::string& query) {
-  return FailoverTry(backends_, [&](mesh::IDirectoryClient& client) { return client.SearchPeople(query); });
+Roe<std::vector<DirectoryHit>> FailoverDirectoryClient::SearchPeople(const std::string& query) {
+  return FailoverTry(backends_, [&](IDirectoryBackend& client) { return client.SearchPeople(query); });
 }
 
-Roe<mesh::DirectoryHit> FailoverDirectoryClient::LookupByAccount(const std::string& account_id) {
-  return FailoverTry(backends_, [&](mesh::IDirectoryClient& client) { return client.LookupByAccount(account_id); });
+Roe<DirectoryHit> FailoverDirectoryClient::LookupByAccount(const std::string& account_id) {
+  return FailoverTry(backends_, [&](IDirectoryBackend& client) { return client.LookupByAccount(account_id); });
 }
 
 Roe<std::vector<mesh::MeshNodeHit>> FailoverDirectoryClient::ListMeshNodes() {
-  return FailoverTry(backends_, [](mesh::IDirectoryClient& client) { return client.ListMeshNodes(); });
+  return FailoverTry(backends_, [](IDirectoryBackend& client) { return client.ListMeshNodes(); });
 }
 
-Roe<std::vector<mesh::DirectoryHit>> HttpDirectoryClient::SearchPeople(const std::string& query) {
+Roe<std::vector<DirectoryHit>> HttpDirectoryClient::SearchPeople(const std::string& query) {
   if (base_url_.empty()) {
     return Error("Directory base_url not configured");
   }
   // The relay's directory matches one exact Account ID and nothing else (`users/by-account`; the legacy
   // `GET /search` it replaces matched the same): any other text has no hit there, and is not sent.
   if (query.rfind("account:", 0) != 0) {
-    return std::vector<mesh::DirectoryHit>{};
+    return std::vector<DirectoryHit>{};
   }
   auto hit = LookupByAccount(query);
   if (!hit) {
     if (hit.error().message == kAccountNotFound) {
-      return std::vector<mesh::DirectoryHit>{}; // not registered there, or expired: no hit
+      return std::vector<DirectoryHit>{}; // not registered there, or expired: no hit
     }
     return hit.error();
   }
   if (hit->entity_kind == "mesh_node") {
-    return std::vector<mesh::DirectoryHit>{}; // a search finds people; nodes are listed by mesh/nodes
+    return std::vector<DirectoryHit>{}; // a search finds people; nodes are listed by mesh/nodes
   }
-  return std::vector<mesh::DirectoryHit>{std::move(*hit)};
+  return std::vector<DirectoryHit>{std::move(*hit)};
 }
 
 namespace {
@@ -266,7 +267,7 @@ void ApplyRegistrationPublishOpts(Object& body, const RegistrationPublishOpts& p
   ApplyNodeClaims(body, publish);
 }
 
-Roe<mesh::DirectoryHit> HttpDirectoryClient::LookupByAccount(const std::string& account_id) {
+Roe<DirectoryHit> HttpDirectoryClient::LookupByAccount(const std::string& account_id) {
   if (base_url_.empty()) {
     return Error("Directory base_url not configured");
   }
@@ -333,6 +334,41 @@ Roe<std::optional<Object>> FetchStoredAccountCard(const std::string& relay_base_
   }
   return *row && (*row)->card ? std::optional<Object>((*row)->card) : std::optional<Object>{};
 }
+
+namespace {
+
+/**
+ * A node's devices as the mesh reads them (the node list is the mesh's): its relays kept by the mesh's own rule for the
+ * relays a host names (mesh/types/RelayNames.h), not the people codec's bound.
+ */
+void ParseMeshNodeEndpoints(const Array& arr, std::vector<mesh::DirectoryEndpoint>& endpoints) {
+  for (const Value& item_value : arr.elements) {
+    const Object* item = asObject(item_value);
+    if (!item) {
+      continue;
+    }
+    mesh::DirectoryEndpoint endpoint;
+    if (auto peer_id = item->getString("peer_id")) {
+      endpoint.peer_id = *peer_id;
+    }
+    if (const Array* multiaddrs = item->getArray("multiaddrs")) {
+      ParseMultiaddrsArray(*multiaddrs, endpoint.multiaddrs);
+    }
+    if (auto updated = item->getIf<int64_t>("updated_at")) {
+      endpoint.updated_at = *updated;
+    }
+    if (const Array* relays = item->getArray("relays")) {
+      std::vector<std::string> named;
+      ParseMultiaddrsArray(*relays, named);
+      endpoint.relays = mesh::NamedRelays(named, endpoint.peer_id);
+    }
+    if (!endpoint.peer_id.empty()) {
+      endpoints.push_back(std::move(endpoint));
+    }
+  }
+}
+
+} // namespace
 
 Roe<std::vector<mesh::MeshNodeHit>> MeshNodeHitsFromDirectoryJson(const std::string& json) {
   auto root = TryParseObject(json);
@@ -405,7 +441,7 @@ Roe<std::vector<mesh::MeshNodeHit>> MeshNodeHitsFromDirectoryJson(const std::str
       }
     }
     if (const Array* endpoints = obj->getArray("endpoints")) {
-      ParseDirectoryEndpointsArray(*endpoints, hit.endpoints); // a directory row's endpoints, relays named as kept
+      ParseMeshNodeEndpoints(*endpoints, hit.endpoints);
     }
     out.push_back(std::move(hit));
   }

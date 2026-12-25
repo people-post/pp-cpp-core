@@ -90,14 +90,14 @@ private:
   uint64_t next_file_id_ = 1;
 };
 
-class MockDirectoryClient : public mesh::IDirectoryClient, public IPeopleDirectory {
+class MockDirectoryClient : public IDirectoryBackend {
 public:
   void SetDefaultKemPublicKeyB64(std::string kem_public_key_b64) {
     default_kem_public_key_b64_ = std::move(kem_public_key_b64);
   }
 
-  Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string& query) override;
-  Roe<mesh::DirectoryHit> LookupByAccount(const std::string& account_id) override;
+  Roe<std::vector<DirectoryHit>> SearchPeople(const std::string& query) override;
+  Roe<DirectoryHit> LookupByAccount(const std::string& account_id) override;
 
 private:
   std::string default_kem_public_key_b64_;

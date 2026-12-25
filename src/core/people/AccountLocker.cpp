@@ -537,8 +537,8 @@ Roe<AccountLockerState> Open(const LockerSnapshot& snapshot, const LockerKeys& k
 namespace {
 
 std::string AccountOf(const Contact& contact) {
-  for (const mesh::ContactId& id : contact.remote.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+  for (const ContactId& id : contact.remote.ids) {
+    if (id.kind == ContactIdKind::Account && !id.value.empty()) {
       return id.value;
     }
   }

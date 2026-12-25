@@ -26,12 +26,12 @@ int MatchRank(const std::string& value, const std::string& query_lower) {
 
 } // namespace
 
-void RankDirectoryHits(std::vector<mesh::DirectoryHit>& hits, const std::string& query) {
+void RankDirectoryHits(std::vector<DirectoryHit>& hits, const std::string& query) {
   const std::string query_lower = util::ToLowerAscii(util::Trim(query));
   if (query_lower.empty() || hits.size() < 2) {
     return;
   }
-  std::stable_sort(hits.begin(), hits.end(), [&](const mesh::DirectoryHit& a, const mesh::DirectoryHit& b) {
+  std::stable_sort(hits.begin(), hits.end(), [&](const DirectoryHit& a, const DirectoryHit& b) {
     const int ra = std::min(MatchRank(a.nickname, query_lower), MatchRank(a.display_name, query_lower));
     const int rb = std::min(MatchRank(b.nickname, query_lower), MatchRank(b.display_name, query_lower));
     if (ra != rb) {
@@ -99,7 +99,7 @@ bool HasExactIdPrefix(std::string_view query) {
   return q.rfind("account:", 0) == 0;
 }
 
-bool HitMatchesExactPeopleId(const mesh::DirectoryHit& hit, std::string_view query) {
+bool HitMatchesExactPeopleId(const DirectoryHit& hit, std::string_view query) {
   const std::optional<std::string> exact = NormalizeExactPeopleId(query);
   if (!exact) {
     return false;
@@ -107,7 +107,7 @@ bool HitMatchesExactPeopleId(const mesh::DirectoryHit& hit, std::string_view que
   if (hit.account_id && *hit.account_id == *exact) {
     return true;
   }
-  for (const mesh::ContactId& id : hit.ids) {
+  for (const ContactId& id : hit.ids) {
     if (id.value == *exact) {
       return true;
     }

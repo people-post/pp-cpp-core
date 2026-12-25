@@ -11,10 +11,10 @@ namespace pp::core {
 namespace {
 
 TEST(FailoverDirectoryClientTest, FallsBackWhenTheFirstBackendFails) {
-  class FakeHttpDirectory : public mesh::IDirectoryClient {
+  class FakeHttpDirectory : public IDirectoryBackend {
   public:
-    Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string&) override { return Error("unused"); }
-    Roe<mesh::DirectoryHit> LookupByAccount(const std::string&) override { return Error("unused"); }
+    Roe<std::vector<DirectoryHit>> SearchPeople(const std::string&) override { return Error("unused"); }
+    Roe<DirectoryHit> LookupByAccount(const std::string&) override { return Error("unused"); }
     Roe<std::vector<mesh::MeshNodeHit>> ListMeshNodes() override {
       mesh::MeshNodeHit hit;
       hit.account_id = "account:ok";
@@ -23,16 +23,14 @@ TEST(FailoverDirectoryClientTest, FallsBackWhenTheFirstBackendFails) {
     }
   };
 
-  class FailingAmpDirectory : public mesh::IDirectoryClient {
+  class FailingAmpDirectory : public IDirectoryBackend {
   public:
-    Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string&) override {
-      return Error("amp person unsupported");
-    }
-    Roe<mesh::DirectoryHit> LookupByAccount(const std::string&) override { return Error("amp person unsupported"); }
+    Roe<std::vector<DirectoryHit>> SearchPeople(const std::string&) override { return Error("amp person unsupported"); }
+    Roe<DirectoryHit> LookupByAccount(const std::string&) override { return Error("amp person unsupported"); }
     Roe<std::vector<mesh::MeshNodeHit>> ListMeshNodes() override { return Error("amp unavailable"); }
   };
 
-  std::vector<std::unique_ptr<mesh::IDirectoryClient>> backends;
+  std::vector<std::unique_ptr<IDirectoryBackend>> backends;
   backends.push_back(std::make_unique<FailingAmpDirectory>());
   backends.push_back(std::make_unique<FakeHttpDirectory>());
   FailoverDirectoryClient failover(std::move(backends));

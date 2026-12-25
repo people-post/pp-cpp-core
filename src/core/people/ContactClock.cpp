@@ -11,13 +11,13 @@
 namespace pp::core {
 
 std::string ContactClockAccount(const Contact& contact) {
-  for (const mesh::ContactId& id : contact.remote.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+  for (const ContactId& id : contact.remote.ids) {
+    if (id.kind == ContactIdKind::Account && !id.value.empty()) {
       return id.value;
     }
   }
-  for (const mesh::ContactId& id : contact.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+  for (const ContactId& id : contact.ids) {
+    if (id.kind == ContactIdKind::Account && !id.value.empty()) {
       return id.value;
     }
   }

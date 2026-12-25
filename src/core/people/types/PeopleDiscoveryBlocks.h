@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mesh/types/DirectoryTypes.h"
+#include "core/directory/DirectoryWords.h"
 #include "core/people/types/IdentityTypes.h"
 #include "common/Value.h"
 
@@ -17,7 +17,7 @@ struct PeopleDiscoveryContactView {
   std::string id;
   std::string display_name;
   std::string server_nickname;
-  std::vector<mesh::ContactId> ids;
+  std::vector<ContactId> ids;
 };
 
 /**
@@ -72,13 +72,13 @@ inline constexpr const char* kShowMoreRowsActionType = "show_more_rows";
 std::unordered_set<std::string> SelfIdentityValuesFromLocal(const LocalIdentity& identity);
 
 /** True when hit account/ids intersect `identities`. */
-bool DirectoryHitMatchesIdentities(const mesh::DirectoryHit& hit, const std::unordered_set<std::string>& identities);
+bool DirectoryHitMatchesIdentities(const DirectoryHit& hit, const std::unordered_set<std::string>& identities);
 
 /** avatar_letter / avatar_tone of a person row, same as the rows of the builders below. */
 void SetPersonAvatarFields(pp::common::Object& item, const std::string& display_name, const std::string& stable_id);
 
 // Builds structured blocks JSON ({"blocks":[...]}) for people-discovery tool results.
-std::string BuildPeopleDiscoveryBlocksJson(const std::vector<mesh::DirectoryHit>& directory_hits,
+std::string BuildPeopleDiscoveryBlocksJson(const std::vector<DirectoryHit>& directory_hits,
                                            const std::vector<PeopleDiscoveryContactView>& contacts,
                                            const PeopleDiscoveryBuildOptions& options = {});
 

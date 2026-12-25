@@ -11,13 +11,13 @@ bool IsAccountIdentityValue(const std::string& value) {
   return value.rfind("account:", 0) == 0;
 }
 
-std::string PrimaryIdOfKind(const Contact& contact, const mesh::ContactIdKind kind) {
-  for (const mesh::ContactId& id : contact.ids) {
+std::string PrimaryIdOfKind(const Contact& contact, const ContactIdKind kind) {
+  for (const ContactId& id : contact.ids) {
     if (id.kind == kind && id.primary && !id.value.empty()) {
       return id.value;
     }
   }
-  for (const mesh::ContactId& id : contact.ids) {
+  for (const ContactId& id : contact.ids) {
     if (id.kind == kind && !id.value.empty()) {
       return id.value;
     }
@@ -26,12 +26,12 @@ std::string PrimaryIdOfKind(const Contact& contact, const mesh::ContactIdKind ki
 }
 
 std::string ContactAvatarStableId(const Contact& contact) {
-  return AvatarStableId(PrimaryIdOfKind(contact, mesh::ContactIdKind::Account),
-                        PrimaryIdOfKind(contact, mesh::ContactIdKind::PeerId), contact.id);
+  return AvatarStableId(PrimaryIdOfKind(contact, ContactIdKind::Account),
+                        PrimaryIdOfKind(contact, ContactIdKind::PeerId), contact.id);
 }
 
 std::optional<std::string> ContactAccountId(const Contact& contact) {
-  const std::string value = PrimaryIdOfKind(contact, mesh::ContactIdKind::Account);
+  const std::string value = PrimaryIdOfKind(contact, ContactIdKind::Account);
   if (value.empty()) {
     return std::nullopt;
   }
@@ -40,13 +40,13 @@ std::optional<std::string> ContactAccountId(const Contact& contact) {
 
 namespace {
 
-std::optional<std::string> PrimaryIdFromHit(const mesh::DirectoryHit& hit, const mesh::ContactIdKind kind) {
-  for (const mesh::ContactId& id : hit.ids) {
+std::optional<std::string> PrimaryIdFromHit(const DirectoryHit& hit, const ContactIdKind kind) {
+  for (const ContactId& id : hit.ids) {
     if (id.kind == kind && id.primary && !id.value.empty()) {
       return id.value;
     }
   }
-  for (const mesh::ContactId& id : hit.ids) {
+  for (const ContactId& id : hit.ids) {
     if (id.kind == kind && !id.value.empty()) {
       return id.value;
     }
@@ -56,11 +56,11 @@ std::optional<std::string> PrimaryIdFromHit(const mesh::DirectoryHit& hit, const
 
 } // namespace
 
-std::optional<std::string> PrimaryAccountIdFromHit(const mesh::DirectoryHit& hit) {
+std::optional<std::string> PrimaryAccountIdFromHit(const DirectoryHit& hit) {
   if (hit.account_id && !hit.account_id->empty()) {
     return *hit.account_id;
   }
-  return PrimaryIdFromHit(hit, mesh::ContactIdKind::Account);
+  return PrimaryIdFromHit(hit, ContactIdKind::Account);
 }
 
 ContactRelayList ContactRelays(const Contact& contact, const std::optional<PeerCardRecord>& kept) {

@@ -62,8 +62,8 @@ Object ContactToJson(const Contact& contact) {
 }
 
 void DropRetiredRelayIds(Contact& contact) {
-  std::erase_if(contact.remote.ids, [](const mesh::ContactId& id) {
-    return id.kind == mesh::ContactIdKind::Custom && id.value.rfind("relay:", 0) == 0;
+  std::erase_if(contact.remote.ids, [](const ContactId& id) {
+    return id.kind == ContactIdKind::Custom && id.value.rfind("relay:", 0) == 0;
   });
   SyncContactMirrors(contact);
 }

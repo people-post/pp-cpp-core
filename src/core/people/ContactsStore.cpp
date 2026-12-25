@@ -158,7 +158,7 @@ Roe<std::optional<Contact>> ContactsStore::Get(const std::string& contact_id) co
 }
 
 Roe<std::optional<Contact>> ContactsStore::FindByIdentity(const std::string& identity_value,
-                                                          const std::optional<mesh::ContactIdKind> kind) const {
+                                                          const std::optional<ContactIdKind> kind) const {
   if (identity_value.empty()) {
     return Roe<std::optional<Contact>>(std::optional<Contact>{});
   }
@@ -168,7 +168,7 @@ Roe<std::optional<Contact>> ContactsStore::FindByIdentity(const std::string& ide
     return load.error();
   }
   for (const Contact& contact : contacts_) {
-    for (const mesh::ContactId& id : contact.ids) {
+    for (const ContactId& id : contact.ids) {
       if (id.value != identity_value) {
         continue;
       }
@@ -249,7 +249,7 @@ Roe<std::vector<Contact>> ContactsStore::SearchLocal(const std::string& query) c
       out.push_back(contact);
       continue;
     }
-    for (const mesh::ContactId& id : contact.ids) {
+    for (const ContactId& id : contact.ids) {
       if (ContainsInsensitive(id.value, query)) {
         out.push_back(contact);
         break;
@@ -259,14 +259,14 @@ Roe<std::vector<Contact>> ContactsStore::SearchLocal(const std::string& query) c
   return out;
 }
 
-Roe<Contact> ContactsStore::AddFromDirectoryHitUnnotified(const mesh::DirectoryHit& hit) {
+Roe<Contact> ContactsStore::AddFromDirectoryHitUnnotified(const DirectoryHit& hit) {
   std::string account_id;
   if (hit.account_id && !hit.account_id->empty()) {
     account_id = *hit.account_id;
   }
   if (account_id.empty()) {
-    for (const mesh::ContactId& id : hit.ids) {
-      if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+    for (const ContactId& id : hit.ids) {
+      if (id.kind == ContactIdKind::Account && !id.value.empty()) {
         account_id = id.value;
         if (id.primary) {
           break;
@@ -278,7 +278,7 @@ Roe<Contact> ContactsStore::AddFromDirectoryHitUnnotified(const mesh::DirectoryH
     return Error("Directory hit missing Account ID");
   }
 
-  auto existing = FindByIdentity(account_id, mesh::ContactIdKind::Account);
+  auto existing = FindByIdentity(account_id, ContactIdKind::Account);
   if (!existing) {
     return existing.error();
   }
@@ -296,8 +296,8 @@ Roe<Contact> ContactsStore::AddFromDirectoryHitUnnotified(const mesh::DirectoryH
   contact.remote.nickname = hit.nickname;
   contact.remote.ids = hit.ids;
   bool has_account = false;
-  for (mesh::ContactId& id : contact.remote.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && id.value == account_id) {
+  for (ContactId& id : contact.remote.ids) {
+    if (id.kind == ContactIdKind::Account && id.value == account_id) {
       id.primary = true;
       has_account = true;
     } else {
@@ -305,7 +305,7 @@ Roe<Contact> ContactsStore::AddFromDirectoryHitUnnotified(const mesh::DirectoryH
     }
   }
   if (!has_account) {
-    contact.remote.ids.insert(contact.remote.ids.begin(), {mesh::ContactIdKind::Account, account_id, true});
+    contact.remote.ids.insert(contact.remote.ids.begin(), {ContactIdKind::Account, account_id, true});
   }
   contact.remote.endpoints = hit.endpoints;
   contact.remote.multiaddrs = hit.multiaddrs;
@@ -315,7 +315,7 @@ Roe<Contact> ContactsStore::AddFromDirectoryHitUnnotified(const mesh::DirectoryH
   return UpsertUnnotified(contact);
 }
 
-Roe<Contact> ContactsStore::ApplyRemoteSnapshotUnnotified(const std::string& contact_id, const mesh::DirectoryHit& hit,
+Roe<Contact> ContactsStore::ApplyRemoteSnapshotUnnotified(const std::string& contact_id, const DirectoryHit& hit,
                                                           const int64_t fetched_at_ms,
                                                           const std::optional<std::string>& requested_account_id) {
   auto loaded = Get(contact_id);
@@ -337,31 +337,29 @@ Roe<Contact> ContactsStore::ApplyRemoteSnapshotUnnotified(const std::string& con
       return Error("Directory hit is for another account");
     }
   }
-  const std::vector<mesh::ContactId> old_ids = contact.remote.ids;
-  const bool hit_has_device = !hit.endpoints.empty() || !hit.multiaddrs.empty() ||
-                              std::any_of(hit.ids.begin(), hit.ids.end(), [](const mesh::ContactId& id) {
-                                return id.kind == mesh::ContactIdKind::PeerId;
-                              });
+  const std::vector<ContactId> old_ids = contact.remote.ids;
+  const bool hit_has_device =
+      !hit.endpoints.empty() || !hit.multiaddrs.empty() ||
+      std::any_of(hit.ids.begin(), hit.ids.end(), [](const ContactId& id) { return id.kind == ContactIdKind::PeerId; });
   contact.remote.ids = hit.ids;
   if (known) {
     // The answer is for the contact's own account: an Account id of any other value is not stored.
     auto& ids = contact.remote.ids;
-    ids.erase(std::remove_if(ids.begin(), ids.end(),
-                             [&known](const mesh::ContactId& id) {
-                               return id.kind == mesh::ContactIdKind::Account && id.value != *known;
-                             }),
+    ids.erase(std::remove_if(
+                  ids.begin(), ids.end(),
+                  [&known](const ContactId& id) { return id.kind == ContactIdKind::Account && id.value != *known; }),
               ids.end());
     // What the answer leaves out is kept: the devices as one group with their addresses, and ids of
     // other kinds. A kept id keeps its primary flag unless the answer already has a primary of that kind.
-    const auto answer_has_kind = [&hit](const mesh::ContactIdKind kind) {
-      return std::any_of(hit.ids.begin(), hit.ids.end(), [kind](const mesh::ContactId& id) { return id.kind == kind; });
+    const auto answer_has_kind = [&hit](const ContactIdKind kind) {
+      return std::any_of(hit.ids.begin(), hit.ids.end(), [kind](const ContactId& id) { return id.kind == kind; });
     };
-    for (const mesh::ContactId& id : old_ids) {
+    for (const ContactId& id : old_ids) {
       bool keep = false;
       switch (id.kind) {
-        case mesh::ContactIdKind::Account:
+        case ContactIdKind::Account:
           break;
-        case mesh::ContactIdKind::PeerId:
+        case ContactIdKind::PeerId:
           keep = !hit_has_device;
           break;
         default:
@@ -369,19 +367,18 @@ Roe<Contact> ContactsStore::ApplyRemoteSnapshotUnnotified(const std::string& con
           break;
       }
       if (keep) {
-        mesh::ContactId kept = id;
-        const bool primary_taken = std::any_of(ids.begin(), ids.end(), [&id](const mesh::ContactId& other) {
-          return other.kind == id.kind && other.primary;
-        });
+        ContactId kept = id;
+        const bool primary_taken = std::any_of(
+            ids.begin(), ids.end(), [&id](const ContactId& other) { return other.kind == id.kind && other.primary; });
         kept.primary = id.primary && !primary_taken;
         ids.push_back(std::move(kept));
       }
     }
     // The known account is present, first, and the only (primary) Account entry.
-    ids.erase(std::remove_if(ids.begin(), ids.end(),
-                             [](const mesh::ContactId& id) { return id.kind == mesh::ContactIdKind::Account; }),
-              ids.end());
-    ids.insert(ids.begin(), {mesh::ContactIdKind::Account, *known, true});
+    ids.erase(
+        std::remove_if(ids.begin(), ids.end(), [](const ContactId& id) { return id.kind == ContactIdKind::Account; }),
+        ids.end());
+    ids.insert(ids.begin(), {ContactIdKind::Account, *known, true});
   }
   if (!known || hit_has_device) {
     contact.remote.endpoints = hit.endpoints;
@@ -396,7 +393,7 @@ Roe<Contact> ContactsStore::ApplyRemoteSnapshotUnnotified(const std::string& con
   return UpsertUnnotified(contact);
 }
 
-Roe<Contact> ContactsStore::ApplyProfileRefreshUnnotified(const std::string& contact_id, const mesh::DirectoryHit& hit,
+Roe<Contact> ContactsStore::ApplyProfileRefreshUnnotified(const std::string& contact_id, const DirectoryHit& hit,
                                                           const int64_t fetched_at_ms,
                                                           const std::optional<std::string>& requested_account_id) {
   auto loaded = Get(contact_id);
@@ -447,7 +444,7 @@ Roe<Contact> ContactsStore::ClearBlockOnAdd(Contact contact) {
 }
 
 Roe<bool> ContactsStore::IsAccountBlocked(const std::string& account_id) const {
-  auto hit = FindByIdentity(account_id, mesh::ContactIdKind::Account);
+  auto hit = FindByIdentity(account_id, ContactIdKind::Account);
   if (!hit || !hit->has_value()) {
     return false;
   }
@@ -456,7 +453,7 @@ Roe<bool> ContactsStore::IsAccountBlocked(const std::string& account_id) const {
 }
 
 Roe<void> ContactsStore::BlockAccountIfPresentUnnotified(const std::string& account_id) {
-  auto hit = FindByIdentity(account_id, mesh::ContactIdKind::Account);
+  auto hit = FindByIdentity(account_id, ContactIdKind::Account);
   if (!hit) {
     return hit.error();
   }
@@ -505,7 +502,7 @@ Roe<bool> ContactsStore::Remove(const std::string& contact_id) {
   return result;
 }
 
-Roe<Contact> ContactsStore::AddFromDirectoryHit(const mesh::DirectoryHit& hit) {
+Roe<Contact> ContactsStore::AddFromDirectoryHit(const DirectoryHit& hit) {
   auto result = AddFromDirectoryHitUnnotified(hit);
   if (result) {
     NotifyChanged();
@@ -513,7 +510,7 @@ Roe<Contact> ContactsStore::AddFromDirectoryHit(const mesh::DirectoryHit& hit) {
   return result;
 }
 
-Roe<Contact> ContactsStore::ApplyRemoteSnapshot(const std::string& contact_id, const mesh::DirectoryHit& hit,
+Roe<Contact> ContactsStore::ApplyRemoteSnapshot(const std::string& contact_id, const DirectoryHit& hit,
                                                 const int64_t fetched_at_ms,
                                                 const std::optional<std::string>& requested_account_id) {
   auto result = ApplyRemoteSnapshotUnnotified(contact_id, hit, fetched_at_ms, requested_account_id);
@@ -523,7 +520,7 @@ Roe<Contact> ContactsStore::ApplyRemoteSnapshot(const std::string& contact_id, c
   return result;
 }
 
-Roe<Contact> ContactsStore::ApplyProfileRefresh(const std::string& contact_id, const mesh::DirectoryHit& hit,
+Roe<Contact> ContactsStore::ApplyProfileRefresh(const std::string& contact_id, const DirectoryHit& hit,
                                                 const int64_t fetched_at_ms,
                                                 const std::optional<std::string>& requested_account_id) {
   auto result = ApplyProfileRefreshUnnotified(contact_id, hit, fetched_at_ms, requested_account_id);

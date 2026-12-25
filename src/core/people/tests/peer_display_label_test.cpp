@@ -16,12 +16,12 @@ TEST(PeerDisplayLabelTest, FormatsContactDirectoryAndShortId) {
   contact.display_name.clear();
   EXPECT_EQ(FormatContactTitle(contact), "bob");
 
-  mesh::DirectoryHit hit;
+  DirectoryHit hit;
   hit.nickname = "alice";
-  hit.ids = {{mesh::ContactIdKind::Account, "account:lHaEnkO4vSbVnl6A", true}};
+  hit.ids = {{ContactIdKind::Account, "account:lHaEnkO4vSbVnl6A", true}};
   EXPECT_EQ(FormatDirectoryTitle(hit), "~alice @account:lHaE…");
 
-  mesh::DirectoryHit nick_only;
+  DirectoryHit nick_only;
   nick_only.nickname = "bob";
   EXPECT_EQ(FormatDirectoryTitle(nick_only), "~bob");
   EXPECT_EQ(DirectoryHitName(hit), "alice");
@@ -42,15 +42,15 @@ TEST(ContactsStoreFindByIdentityTest, FindsExactAccountId) {
   Contact contact;
   contact.id = "c1";
   contact.display_name = "Alice";
-  contact.ids = {{mesh::ContactIdKind::Account, "account:alice123", true}};
+  contact.ids = {{ContactIdKind::Account, "account:alice123", true}};
   ASSERT_TRUE(store.Upsert(contact));
 
-  auto found = store.FindByIdentity("account:alice123", mesh::ContactIdKind::Account);
+  auto found = store.FindByIdentity("account:alice123", ContactIdKind::Account);
   ASSERT_TRUE(found);
   ASSERT_TRUE(*found);
   EXPECT_EQ((*found)->id, "c1");
 
-  auto missing = store.FindByIdentity("account:other", mesh::ContactIdKind::Account);
+  auto missing = store.FindByIdentity("account:other", ContactIdKind::Account);
   ASSERT_TRUE(missing);
   EXPECT_FALSE(missing->has_value());
 

@@ -20,7 +20,7 @@ using Origins = std::vector<std::string>;
 Contact AddedByQr(const std::string& locator_relay) {
   Contact contact;
   contact.id = "c1";
-  contact.remote.ids = {{mesh::ContactIdKind::Account, "account:bob", true}};
+  contact.remote.ids = {{ContactIdKind::Account, "account:bob", true}};
   contact.remote.locator_relay = locator_relay;
   contact.remote.locator_relay_id =
       locator_relay.empty() ? RelayId{} : RelayId::FromRaw(ByteVector(kRelayIdBytes, 0x07)).value();

@@ -13,9 +13,9 @@ namespace pp::core {
 
 /**
  * A live path's timers: its heartbeats, its silence before failing over and before it is lost, and its migration's
- * timeout (pp-specs programs/dependency-graph DG008, § 2.6). Read from the same `mesh.limits` keys as MeshLimits'
- * (`active_heartbeat_ms` and so on), and filled beside them until core's next major. Unset: the live session's own
- * default.
+ * timeout (pp-specs programs/dependency-graph DG008, § 2.6). Read from and written to the `mesh.limits` keys they had
+ * in MeshLimits (`active_heartbeat_ms` and so on). Unset: the live session's own default. The sixth, the reconnect
+ * window, is the live session's own option: `reconnect_window_ms` in a file is ignored and not written back.
  */
 struct PathTimers {
   /** A heartbeat on the active path at least this often, and on a standby. */
@@ -107,16 +107,12 @@ struct MeshConfig {
    */
   mesh::MeshCapacityConfig capacity;
   /**
-   * Overrides of the host's limits (`mesh.limits`, pp-cpp-mesh-types MeshLimits): the link table, Amp's budgets, the io
-   * lane's turn budget and the live paths' timers. Each one set replaces the role preset's; unset keeps it.
+   * Overrides of the host's limits (`mesh.limits`, pp-cpp-mesh-types MeshLimits): the link table, Amp's budgets and the
+   * io lane's turn budget. Each one set replaces the role preset's; unset keeps it.
    */
   mesh::MeshLimits limits;
   mesh::MediaRelayVideoConfig media_relay_video;
-  /**
-   * The live paths' timers, read from the same keys as `limits`' five and kept equal to them on read. A writer that
-   * sets only these still has them written (under the same keys) where `limits` leaves them unset; a timer `limits`
-   * sets is written as `limits` has it. So, until core's next major, a timer is cleared by clearing it in both.
-   */
+  /** The live paths' timers, in the same `mesh.limits` section of the file as `limits`. */
   PathTimers path_timers;
 };
 

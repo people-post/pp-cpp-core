@@ -53,12 +53,12 @@ std::string SanitizeProfileIconCacheKey(const std::string& key) {
   return sanitized;
 }
 
-std::string ProfileIconCacheKeyForHit(const mesh::DirectoryHit& hit) {
+std::string ProfileIconCacheKeyForHit(const DirectoryHit& hit) {
   if (hit.account_id && !hit.account_id->empty()) {
     return SanitizeProfileIconCacheKey(*hit.account_id);
   }
-  for (const mesh::ContactId& id : hit.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+  for (const ContactId& id : hit.ids) {
+    if (id.kind == ContactIdKind::Account && !id.value.empty()) {
       return SanitizeProfileIconCacheKey(id.value);
     }
   }
@@ -69,7 +69,7 @@ std::string ProfileIconCacheKeyForHit(const mesh::DirectoryHit& hit) {
 }
 
 std::string ProfileIconCacheKeyForContact(const Contact& contact) {
-  if (const std::string account = PrimaryIdOfKind(contact, mesh::ContactIdKind::Account); !account.empty()) {
+  if (const std::string account = PrimaryIdOfKind(contact, ContactIdKind::Account); !account.empty()) {
     return SanitizeProfileIconCacheKey(account);
   }
   return {};
@@ -80,7 +80,7 @@ std::string ProfileIconLocalPathForIdentity(const std::string& profile_dir, cons
   if (identity.empty()) {
     return {};
   }
-  if (auto found = contacts.FindByIdentity(identity, mesh::ContactIdKind::Account); found && found->has_value()) {
+  if (auto found = contacts.FindByIdentity(identity, ContactIdKind::Account); found && found->has_value()) {
     const std::string key = ProfileIconCacheKeyForContact(**found);
     return key.empty() ? std::string() : ProfileIconLocalPath(profile_dir, key);
   }
@@ -209,8 +209,7 @@ Roe<void> ClearProfileIconCache(const std::string& profile_dir, const std::strin
   return Roe<void>{};
 }
 
-bool ProfileIconNeedsFetch(const std::string& profile_dir, const std::string& cache_key,
-                           const mesh::ProfileIconRef& icon) {
+bool ProfileIconNeedsFetch(const std::string& profile_dir, const std::string& cache_key, const ProfileIconRef& icon) {
   if (icon.url.empty() || cache_key.empty()) {
     return false;
   }
