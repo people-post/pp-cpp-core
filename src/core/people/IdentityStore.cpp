@@ -206,6 +206,9 @@ LocalIdentity IdentityFromJson(const Object& root) {
   if (auto v = root.getIf<bool>("registered")) {
     identity.registered = *v;
   }
+  if (auto v = root.getIf<bool>("account_held")) {
+    identity.account_held = *v;
+  }
   if (auto v = root.getString("registration_expires_at")) {
     identity.registration_expires_at = *v;
   }
@@ -273,6 +276,9 @@ Object IdentityToJson(const LocalIdentity& identity) {
   }
   root.set("brief_llm_guest_api_key", identity.backend_llm_guest_api_key.Reveal());
   root.set("registered", identity.registered);
+  if (identity.account_held) {
+    root.set("account_held", true);
+  }
   root.set("registration_expires_at", identity.registration_expires_at);
   root.set("registered_backend_url", identity.registered_backend_url);
   root.set("initiation_floor", identity.initiation_floor);
@@ -295,6 +301,15 @@ constexpr const char* kRegistrationKeys[] = {
     "registration_expires_at", "registered_backend_url",        "registered_card_issued_at", "registration_id",
     "kem_binding_published",   "registration_unmoved_retry_at",
 };
+
+/**
+ * An identity saved before account_held: any of its registration fields says a relay took its account, so it is held.
+ * Read once at load; afterwards only the mark answers.
+ */
+bool RegisteredBeforeTheMark(const LocalIdentity& identity) {
+  return identity.registered || !identity.registration_id.empty() || !identity.registered_backend_url.empty() ||
+         identity.registered_card_issued_at > 0;
+}
 
 bool HasRegistrationKeys(const Object& root) {
   for (const char* key : kRegistrationKeys) {
@@ -502,6 +517,7 @@ Roe<void> IdentityStore::EnsureLoaded() const {
     identity_.backend_llm_token_expires_at.clear();
     identity_.backend_llm_guest_api_key.clear();
     identity_.registered = false;
+    identity_.account_held = false; // a new account: minted here, held by nothing else yet
     identity_.registration_expires_at.clear();
     identity_.registered_backend_url.clear();
     identity_.registered_card_issued_at = 0;
@@ -611,6 +627,8 @@ Roe<void> IdentityStore::EnsureLoaded() const {
     // at the next save. registration.enc, when there is one, has the last word.
     moves_registration = HasRegistrationKeys(*root);
   }
+  const bool marks_held = !identity_.account_held && RegisteredBeforeTheMark(identity_);
+  identity_.account_held = identity_.account_held || marks_held;
   auto private_key = Base64Decode(identity_.private_key_b64.Reveal());
   if (!private_key) {
     return private_key.error();
@@ -638,7 +656,7 @@ Roe<void> IdentityStore::EnsureLoaded() const {
     }
   }
   loaded_ = true;
-  dirty_ = moves_registration;
+  dirty_ = moves_registration || marks_held;
   return {};
 }
 
@@ -732,6 +750,7 @@ Roe<LocalIdentity> IdentityStore::Update(const LocalIdentity& identity) {
     return load.error();
   }
   LocalIdentity candidate = identity;
+  candidate.account_held = candidate.account_held || identity_.account_held; // only a new mint starts it false
   if (auto peer = DerivePeerId(candidate); !peer) {
     return peer.error();
   }
@@ -755,6 +774,7 @@ Roe<LocalIdentity> IdentityStore::Modify(const std::function<bool(LocalIdentity&
   if (!change || !change(changed)) {
     return identity_;
   }
+  changed.account_held = changed.account_held || identity_.account_held; // only a new mint starts it false
   if (auto peer = DerivePeerId(changed); !peer) {
     return peer.error();
   }

@@ -89,15 +89,13 @@ Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, ProfileSecretsEn
 }
 
 /**
- * Whether `loaded` holds an account other than `account`: one registered at a relay, now or before. Every identity
- * mints an account at its first load; one that never registered is this install's placeholder, and the import takes
- * its place. An account that never registered has nothing at any relay and nothing with any peer, so its recovery
- * phrase restores nothing but its keys and replacing it loses no account.
+ * Whether `loaded` holds an account other than `account`: one imported onto it, or registered at a relay from it
+ * (account_held). Every identity mints an account at its first load; until one of the two, it is this install's
+ * placeholder, and the import takes its place. An account that never registered has nothing at any relay and nothing
+ * with any peer, so its recovery phrase restores nothing but its keys and replacing it loses no account.
  */
 bool HoldsOtherAccount(const LocalIdentity& loaded, const SeedAccount& account) {
-  const bool registered_once = loaded.registered || !loaded.registration_id.empty() ||
-                               !loaded.registered_backend_url.empty() || loaded.registered_card_issued_at > 0;
-  return registered_once && loaded.account_id != account.account_id;
+  return loaded.account_held && loaded.account_id != account.account_id;
 }
 
 /**
@@ -121,6 +119,7 @@ Roe<LocalIdentity> AdoptAccount(IdentityStore& identity, const LocalIdentity& lo
     next.nickname = nickname;
   }
   next.registered = true;
+  next.account_held = true;
   next.card_intent = std::string(card_intent);
   return identity.Update(next);
 }

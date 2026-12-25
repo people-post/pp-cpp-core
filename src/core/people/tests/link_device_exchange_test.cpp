@@ -59,6 +59,7 @@ protected:
     EXPECT_TRUE(store.SetDek(MakeDek()));
     LocalIdentity identity = store.LoadOrCreate().value();
     identity.registered = true;
+    identity.account_held = true; // registered at a relay from this profile
     identity.nickname = "alice";
     return store.Update(identity).value();
   }
@@ -249,6 +250,7 @@ TEST_F(LinkDeviceExchangeTest, ThroughTheEngineAProfileWithAnotherAccountRefuses
   ASSERT_TRUE(secrets.Unlock("device-pin"));
   LocalIdentity minted = store.LoadOrCreate().value();
   minted.registered = true;
+  minted.account_held = true; // registered at a relay from this profile
   const LocalIdentity own = store.Update(minted).value();
   ContactsStore contacts(new_dir_.string());
   Contact bob;
@@ -282,6 +284,30 @@ TEST_F(LinkDeviceExchangeTest, ThroughTheEngineAProfileWithAnotherAccountRefuses
   ASSERT_TRUE(again) << again.error().message;
   EXPECT_EQ(again->account_id, own.account_id);
   EXPECT_EQ(again->peer_id, own.peer_id);
+  secrets.UnregisterDekConsumer(&store);
+  secrets.Shutdown();
+}
+
+// An account that came by an import is held from then on: a first registration answered with failure (which clears
+// `registered`) does not make it a placeholder, and another account's import is refused.
+TEST_F(LinkDeviceExchangeTest, AnImportedAccountIsHeldThoughItsFirstRegistrationFailed) {
+  const ByteVector seed_a = GenerateRecoverySeed();
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
+  IdentityStore store(new_dir_.string(), "new");
+  auto imported = LinkDeviceCoordinator::ImportAccount(store, secrets, seed_a, kCardIntentFresh, "alice", "pin-1234");
+  ASSERT_TRUE(imported) << imported.error().message;
+  EXPECT_TRUE(imported->account_held);
+  ASSERT_TRUE(store.Modify([](LocalIdentity& identity) {
+    identity.registered = false; // as a failed registration answer leaves it
+    return true;
+  }));
+
+  auto other =
+      LinkDeviceCoordinator::ImportAccount(store, secrets, GenerateRecoverySeed(), kCardIntentFresh, "eve", "");
+  ASSERT_FALSE(other);
+  EXPECT_EQ(other.error().code, static_cast<int32_t>(Err::Auth::ProfileHoldsOtherAccount));
+  EXPECT_EQ(store.Get()->account_id, imported->account_id);
   secrets.UnregisterDekConsumer(&store);
   secrets.Shutdown();
 }

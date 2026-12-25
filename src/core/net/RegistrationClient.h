@@ -23,7 +23,8 @@ bool ShouldPublishAccountCard(const LocalIdentity& identity, const RegistrationP
 
 /**
  * Apply finish/rotate-style result onto identity fields (does not Update store). A result at the same relay whose end
- * did not move sets registration_unmoved_retry_at kUnmovedEndRetryMs ahead; any other clears it.
+ * did not move sets registration_unmoved_retry_at kUnmovedEndRetryMs ahead; any other clears it. A success sets
+ * account_held, and nothing here clears it.
  */
 void ApplyRegistrationResult(LocalIdentity& identity, const RegistrationResult& result);
 

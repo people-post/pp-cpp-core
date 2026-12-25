@@ -146,6 +146,37 @@ TEST_F(IdentityStoreTest, KeepsTheRegistration) {
   EXPECT_FALSE(loaded->peer_id.empty());
 }
 
+// A new mint's account is a placeholder (not held); an identity saved before the mark, with a registration field set,
+// loads as held; and no save clears the mark once it is set (only a new mint starts it false).
+TEST_F(IdentityStoreTest, TheHeldMarkStartsFalseIsDerivedForOlderFilesAndStays) {
+  {
+    IdentityStore store(data_dir_.string(), "test-profile");
+    ASSERT_TRUE(store.SetDek(MakeTestDek()));
+    LocalIdentity minted = store.LoadOrCreate().value();
+    EXPECT_FALSE(minted.account_held) << "a placeholder until imported onto or registered from here";
+    minted.registration_id = "reg-1"; // an older file: a registration field, no mark
+    const LocalIdentity saved = store.Update(minted).value();
+    EXPECT_FALSE(saved.account_held);
+  }
+  IdentityStore reloaded(data_dir_.string(), "test-profile");
+  ASSERT_TRUE(reloaded.SetDek(MakeTestDek()));
+  LocalIdentity loaded = reloaded.LoadOrCreate().value();
+  EXPECT_TRUE(loaded.account_held) << "derived once at load from the registration fields";
+
+  loaded.registration_id.clear();
+  loaded.account_held = false;
+  EXPECT_TRUE(reloaded.Update(loaded)->account_held) << "a save does not clear it";
+  EXPECT_TRUE(reloaded
+                  .Modify([](LocalIdentity& identity) {
+                    identity.account_held = false;
+                    return true;
+                  })
+                  ->account_held);
+  IdentityStore again(data_dir_.string(), "test-profile");
+  ASSERT_TRUE(again.SetDek(MakeTestDek()));
+  EXPECT_TRUE(again.Get()->account_held) << "saved with the identity";
+}
+
 TEST_F(IdentityStoreTest, RequiresDek) {
   IdentityStore store(data_dir_.string(), "test-profile");
   auto identity = store.LoadOrCreate();

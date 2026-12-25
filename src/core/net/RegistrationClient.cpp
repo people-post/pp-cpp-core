@@ -79,6 +79,7 @@ void ApplyRegistrationResult(LocalIdentity& identity, const RegistrationResult& 
   const bool unmoved = identity.registered && result.success && same_relay && before && after && *after <= *before;
   identity.registration_unmoved_retry_at = unmoved ? util::NowUnixMs() + kUnmovedEndRetryMs : 0;
   identity.registered = result.success;
+  identity.account_held = identity.account_held || result.success; // a relay took it: a failed answer keeps it held
   if (!result.llm_token.empty()) {
     identity.backend_llm_api_key = result.llm_token;
     identity.backend_llm_token_expires_at = result.llm_token_expires_at;
