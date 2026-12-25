@@ -7,6 +7,11 @@
 
 namespace pp::core {
 
+/*
+ * Deprecated, with the whole header: path and relay choice leave pp-cpp-core at its next major, and pp-specs' DG010
+ * (programs/dependency-graph) says where each name goes.
+ */
+
 /**
  * The relays that last carried this device's circuits or held its reservation — what the mesh's circuit reach
  * reported choosing (`MeshConnectivity::SetOnRelayChosen`) or parking on (`SetOnRelayParked`) — most recent first, at most kMaxRelays PeerIds. Kept across restarts so a

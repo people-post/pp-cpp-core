@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/people/ContactIdentity.h" // PeerIdFromContact and its kin moved there (DG008)
+#include "core/people/ContactPeerSets.h"
 #include "core/people/ContactTypes.h"
 #include "mesh/types/MeshConfigTypes.h"
 #include "mesh/types/MeshHopDial.h"
@@ -14,6 +15,12 @@
 #include <vector>
 
 namespace pp::core {
+
+/*
+ * Deprecated, with the whole header: path and relay choice leave pp-cpp-core at its next major, and pp-specs' DG010
+ * (programs/dependency-graph) says where each name goes. The contacts' half stays here, in ContactPeerSets.h
+ * (ContactPeerIds, FriendlyPeerIds, ContactHopRows), which this header includes.
+ */
 
 /**
  * Collect contact PeerIds (+ first multiaddr) for closed-set hops.
@@ -104,9 +111,6 @@ std::vector<mesh::MeshHopCandidate> ExcludeSelfHop(std::vector<mesh::MeshHopCand
 /** Drop hops whose peer_id is in `excluded`. */
 std::vector<mesh::MeshHopCandidate> ExcludePeerIds(std::vector<mesh::MeshHopCandidate> candidates,
                                                    const std::unordered_set<std::string>& excluded);
-
-/** All PeerId values from contacts (for provider admission). */
-std::vector<std::string> ContactPeerIds(const std::vector<Contact>& contacts);
 
 /**
  * Relays trusted with both ends' addresses: the configured org seeds (`org_seed_multiaddrs`, not directory-merged ones)

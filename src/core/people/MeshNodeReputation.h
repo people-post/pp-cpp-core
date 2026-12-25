@@ -7,6 +7,11 @@
 
 namespace pp::core {
 
+/*
+ * Deprecated, with the whole header: path and relay choice leave pp-cpp-core at its next major, and pp-specs' DG010
+ * (programs/dependency-graph) says where each name goes.
+ */
+
 /**
  * What this profile saw mesh nodes do wrong: a node whose claim was contradicted, and its operator account, are demoted
  * for a while. Local only — never shared, never read from another client — and persisted per profile. It only ever
