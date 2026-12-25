@@ -4,7 +4,7 @@
 #include "core/crypto/PinDefaults.h"
 #include "core/crypto/ProfileSecretsEngine.h"
 #include "core/crypto/tests/RecordingDekConsumer.h"
-#include "core/base/Diag.h"
+#include "common/Diag.h"
 #include "core/error/AppError.h"
 
 #include <chrono>
@@ -32,6 +32,12 @@ protected:
     auto initialized = engine_.Initialize(dir_.string());
     ASSERT_TRUE(static_cast<bool>(initialized)) << initialized.error().message;
     gate_.BindSecrets(engine_);
+  }
+
+  /** A vault for this profile under `pin` with a DEK of `fill`, as the engine finds one on disk (locked). */
+  Roe<void> WriteVault(const std::string& pin, const uint8_t fill) {
+    DataKeyVault vault(DataKeyVault::VaultPathForProfile(dir_.string()), dir_.filename().string());
+    return vault.CreateWithDek(pin, ByteVector(kDataEncryptionKeySize, fill));
   }
   void TearDown() override {
     gate_.BindPorts({});
@@ -96,7 +102,7 @@ TEST_F(ProfileUnlockGateTest, CancelWithoutVaultReturnsToIdentityFork) {
 // the reset asks the gate itself (Application::ResetActiveProfile): with no vault left that is the identity fork, the
 // same page a fresh install shows, never the PIN door.
 TEST_F(ProfileUnlockGateTest, AProfileResetInTheRunningAppShowsTheIdentityFork) {
-  ASSERT_TRUE(static_cast<bool>(engine_.Vault()->CreateWithDek("4321", ByteVector(kDataEncryptionKeySize, 0x52))));
+  ASSERT_TRUE(static_cast<bool>(WriteVault("4321", 0x52)));
   bool ready = true;
   int fork_shown = 0;
   int unlock_shown = 0;
@@ -136,7 +142,7 @@ TEST_F(ProfileUnlockGateTest, APhraseRestoreUnlocksUnderThePinChosenHere) {
     std::vector<std::string> lines;
   };
   auto diag = std::make_shared<DiagCapture>();
-  DiagLog().addHandler(diag);
+  logging::DiagLog().addHandler(diag);
   std::vector<std::pair<std::string, std::string>> restores; // pin, phrase
   int imported_notices = 0;
   int errors = 0;
@@ -151,7 +157,7 @@ TEST_F(ProfileUnlockGateTest, APhraseRestoreUnlocksUnderThePinChosenHere) {
     if (phrase.Reveal() != "the right words") {
       return Error("No account was found for this recovery phrase");
     }
-    return engine_.Vault()->CreateWithDek(pin.Reveal(), ByteVector(kDataEncryptionKeySize, 0x62));
+    return WriteVault(pin.Reveal(), 0x62);
   };
   ports.set_pin_is_default = [&](const bool is_default) { pin_is_default = is_default; };
   ports.ui.on_link_imported = [&]() { ++imported_notices; };
@@ -187,8 +193,7 @@ class ProfileUnlockGateGraceTest : public ProfileUnlockGateTest {
 protected:
   void SetUp() override {
     ProfileUnlockGateTest::SetUp();
-    ASSERT_TRUE(static_cast<bool>(engine_.Vault()->CreateWithDek("4321", ByteVector(kDataEncryptionKeySize, 0x47))));
-    engine_.Vault()->Lock(); // as after a cold start: the PIN is needed
+    ASSERT_TRUE(static_cast<bool>(WriteVault("4321", 0x47))); // as after a cold start: the PIN is needed
     ASSERT_TRUE(engine_.NeedsUnlock());
   }
 
@@ -311,7 +316,7 @@ TEST_F(ProfileUnlockGateGraceTest, AMissingEntryAsksForThePin) {
 
 TEST_F(ProfileUnlockGateGraceTest, TheDefaultPinNeverReadsTheWindowNorKeepsOne) {
   pin_is_default_ = true;
-  ASSERT_TRUE(static_cast<bool>(engine_.Vault()->ChangePin("4321", std::string(kDefaultProfilePin))));
+  ASSERT_TRUE(static_cast<bool>(engine_.ChangePin("4321", std::string(kDefaultProfilePin))));
   Answers({GraceUnlock::Status::Found});
   gate_.BindPorts(Ports());
 
@@ -387,8 +392,8 @@ TEST_F(ProfileUnlockGateGraceTest, PinUnlockReportsVerifiedPinOnce) {
   EXPECT_EQ(verified, std::vector<std::string>{"4321"});
 
   // The default PIN's silent unlock (a gate of its own: this one has started already).
-  engine_.Vault()->Lock();
-  ASSERT_TRUE(static_cast<bool>(engine_.Vault()->ChangePin("4321", std::string(kDefaultProfilePin))));
+  engine_.Lock();
+  ASSERT_TRUE(static_cast<bool>(engine_.ChangePin("4321", std::string(kDefaultProfilePin))));
   pin_is_default_ = true;
   ProfileUnlockGate silent;
   silent.BindSecrets(engine_);
@@ -421,7 +426,7 @@ struct UnlockDoneCapture : logging::Handler {
 // unlock.done ms= is the door's time since its FIRST unlock.start: a wrong PIN and the retry do not restart it.
 TEST_F(ProfileUnlockGateGraceTest, UnlockDoneMsCountsFromTheDoorsFirstStart) {
   auto capture = std::make_shared<UnlockDoneCapture>();
-  DiagLog().addHandler(capture);
+  logging::DiagLog().addHandler(capture);
   gate_.BindPorts(Ports());
   gate_.BeginDeferredUnlockAfterFirstPresent(); // no window: the door
   const auto first = std::chrono::steady_clock::now();
@@ -439,7 +444,7 @@ TEST_F(ProfileUnlockGateGraceTest, UnlockDoneMsCountsFromTheDoorsFirstStart) {
 // A grace unlock is timed from its attempt; a grace attempt that did not unlock is not counted in the PIN after it.
 TEST_F(ProfileUnlockGateGraceTest, UnlockDoneMsTimesGraceOnItsOwn) {
   auto capture = std::make_shared<UnlockDoneCapture>();
-  DiagLog().addHandler(capture);
+  logging::DiagLog().addHandler(capture);
   Answers({GraceUnlock::Status::Found});
   gate_.BindPorts(Ports());
   gate_.BeginDeferredUnlockAfterFirstPresent();
@@ -452,7 +457,7 @@ TEST_F(ProfileUnlockGateGraceTest, UnlockDoneMsTimesGraceOnItsOwn) {
   expired.BindPorts(Ports());
   expired.BeginDeferredUnlockAfterFirstPresent(); // the attempt fails: the door
   std::this_thread::sleep_for(std::chrono::milliseconds(400));
-  engine_.Vault()->Lock();
+  engine_.Lock();
   const auto pin_started = std::chrono::steady_clock::now();
   expired.CompleteWithPin("4321", /*create_mode=*/false);
   const auto pin_took =
@@ -490,7 +495,7 @@ TEST_F(ProfileUnlockGateGraceTest, ALinkedDeviceKeepsTheWindow) {
   ASSERT_FALSE(engine_.HasVault());
   ProfileUnlockPorts ports = Ports();
   ports.import_link_device = [this](const SecretText& pin, const std::string&) -> Roe<void> {
-    return engine_.Vault()->CreateWithDek(pin.Reveal(), ByteVector(kDataEncryptionKeySize, 0x47));
+    return WriteVault(pin.Reveal(), 0x47);
   };
   gate_.BindPorts(std::move(ports));
 
@@ -506,7 +511,7 @@ TEST_F(ProfileUnlockGateGraceTest, ARecoveryRestoreKeepsTheWindow) {
   ProfileUnlockPorts ports = Ports();
   ports.restore_recovery_phrase = [this](const SecretText& pin, const SecretText&,
                                          const std::vector<std::string>&) -> Roe<void> {
-    return engine_.Vault()->CreateWithDek(pin.Reveal(), ByteVector(kDataEncryptionKeySize, 0x47));
+    return WriteVault(pin.Reveal(), 0x47);
   };
   gate_.BindPorts(std::move(ports));
 
@@ -742,7 +747,7 @@ TEST_F(ProfileUnlockGateBiometricTest, BiometricComesAfterGraceAndBeforeTheDevPi
   open_window.BindPorts({});
 
   pin_is_default_ = true;
-  ASSERT_TRUE(static_cast<bool>(engine_.Vault()->ChangePin("4321", std::string(kDefaultProfilePin))));
+  ASSERT_TRUE(static_cast<bool>(engine_.ChangePin("4321", std::string(kDefaultProfilePin))));
   ProfileUnlockGate default_pin;
   default_pin.BindSecrets(engine_);
   events_.clear();

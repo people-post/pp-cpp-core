@@ -146,8 +146,6 @@ TEST_F(ProfileSecretsEngineBreachDeathTest, EveryCallThatReturnsNothingAbortsNam
       {"BiometricEnabled", [this]() { (void)engine_.BiometricEnabled(); }},
       {"DisableBiometric", [this]() { engine_.DisableBiometric(); }},
       {"Lock", [this]() { engine_.Lock(); }},
-      {"Vault", [this]() { (void)engine_.Vault(); }},
-      {"Vault", [this]() { (void)static_cast<const ProfileSecretsEngine&>(engine_).Vault(); }},
   };
   for (const auto& [name, call] : calls) {
     EXPECT_DEATH(

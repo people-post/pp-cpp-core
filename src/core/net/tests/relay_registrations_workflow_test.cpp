@@ -5,6 +5,7 @@
 #include "core/crypto/CryptoConstants.h"
 #include "core/net/testing/MockOrgBackendClients.h"
 #include "core/crypto/DataKeyVault.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "core/crypto/RecoverySeed.h"
 #include "core/people/IdentityStore.h"
 #include "core/people/LinkDeviceCoordinator.h"
@@ -175,14 +176,19 @@ TEST_F(RelayRegistrationsWorkflowTest, ARegistrationOnOurRelayMakesTheAccountHel
   EXPECT_TRUE(identity_->Get()->account_held);
 
   const ByteVector dek(kDataEncryptionKeySize, 7);
-  DataKeyVault vault(DataKeyVault::VaultPathForProfile(dir_.string()), "test-profile");
-  ASSERT_TRUE(vault.CreateWithDek("device-pin", dek));
+  DataKeyVault vault(DataKeyVault::VaultPathForProfile(dir_.string()), dir_.filename().string());
+  ASSERT_TRUE(vault.CreateWithDek("device-pin", dek)); // the identity's DEK, as the engine finds it on disk
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(dir_.string()));
   const std::string account_id = identity_->Get()->account_id;
-  auto other = LinkDeviceCoordinator::ImportAccount(*identity_, vault, nullptr, GenerateRecoverySeed(),
-                                                    kCardIntentFresh, "eve", "device-pin");
+  auto other = LinkDeviceCoordinator::ImportAccount(*identity_, secrets, GenerateRecoverySeed(), kCardIntentFresh,
+                                                    "eve", "device-pin");
   ASSERT_FALSE(other);
   EXPECT_EQ(other.error().code, static_cast<int32_t>(Err::Auth::ProfileHoldsOtherAccount));
+  ASSERT_TRUE(secrets.Unlock("device-pin")); // locked again after the refusal, as it was found
   EXPECT_EQ(identity_->Get()->account_id, account_id);
+  secrets.UnregisterDekConsumer(identity_.get());
+  secrets.Shutdown();
 }
 
 TEST_F(RelayRegistrationsWorkflowTest, EachOtherRelayGetsOurRegistrationWithOurCard) {

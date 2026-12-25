@@ -52,30 +52,12 @@ Roe<SeedAccount> AccountFromSeed(const ByteVector& seed) {
   return account;
 }
 
-/** The identity to bring the account onto: the one loaded under the vault there is, or a new one under a fresh DEK. */
-Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, DataKeyVault& vault, const SecretText& pin) {
-  if (vault.Exists()) {
-    if (!vault.IsUnlocked()) {
-      return Error("Unlock this profile first");
-    }
-    return identity.Get(); // its DEK stays: nothing another device sealed comes here
-  }
-  // Each side gets its own copy and wipes it, taken or refused.
-  const auto dek = pp::crypto::SecretArray<kDataEncryptionKeySize>::Random();
-  const auto plain = [&dek] { return ByteVector(dek.View().begin(), dek.View().end()); };
-  auto created = vault.CreateWithDek(pin.Reveal(), plain());
-  auto set = created ? identity.SetDek(plain()) : Roe<void>(created.error());
-  if (!set) {
-    return set.error();
-  }
-  return identity.LoadOrCreate();
-}
-
 /**
- * The same through the engine: a first run's vault comes from its Unlock, which fans the new DEK out, and a locked one
- * is opened by its Unlock with `pin` (a first run whose fan-out was refused left it so: the retry takes the same PIN).
- * The identity gets the key only as a registered consumer (a consumer holds it only while registered): it is
- * registered here, as hosts do anyway (twice is once), and its owner unregisters it before destroying it.
+ * The identity to bring the account onto, through the engine: a first run's vault comes from its Unlock, which fans
+ * the new DEK out, and a locked one is opened by its Unlock with `pin` (a first run whose fan-out was refused left it
+ * so: the retry takes the same PIN). The identity gets the key only as a registered consumer (a consumer holds it only
+ * while registered): it is registered here, as hosts do anyway (twice is once), and its owner unregisters it before
+ * destroying it.
  */
 Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, ProfileSecretsEngine& secrets, const SecretText& pin) {
   if (secrets.IsUnlocked()) {
@@ -159,23 +141,6 @@ Roe<ByteVector> LinkDeviceExchange::SealReply(const LocalIdentity& identity, con
   bundle.expires_at_ms = now_ms + ttl_ms;
   bundle.relay = std::move(relay);
   return SealLinkReply(offer, bundle);
-}
-
-Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, DataKeyVault& vault,
-                                                     const ByteVector& seed, const std::string_view card_intent,
-                                                     const std::string& nickname, const SecretText& pin) {
-  if (card_intent != kCardIntentJoin && card_intent != kCardIntentFresh) {
-    return Error("Unknown card intent");
-  }
-  auto account = AccountFromSeed(seed);
-  if (!account) {
-    return account.error();
-  }
-  auto loaded = IdentityUnderOwnDek(identity, vault, pin);
-  if (!loaded) {
-    return loaded.error();
-  }
-  return AdoptAccount(identity, *loaded, *account, seed, card_intent, nickname);
 }
 
 Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,

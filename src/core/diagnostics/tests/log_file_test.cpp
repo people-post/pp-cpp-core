@@ -1,8 +1,8 @@
 #include "core/diagnostics/LogFile.h"
 
 #include "common/Logger.h"
-#include "core/base/Diag.h"
-#include "core/base/Metrics.h"
+#include "common/Diag.h"
+#include "common/Metrics.h"
 #include "core/base/ProductIdentity.h"
 #include "core/types/CommonNames.h"
 
@@ -266,7 +266,7 @@ TEST_F(LogFileTest, MetricsReachTheirOwnFileAtAnyRootLevel) {
 
   const std::string metrics = pp::core::LogFile::InstallMetrics(path_);
   ASSERT_EQ(fs::path(metrics), dir_ / "logs" / "metrics.log");
-  pp::core::MetricsLine("test.event").Add("n", 7).Emit();
+  pp::logging::MetricsLine("test.event").Add("n", 7).Emit();
   root.setLevel(saved);
 
   const std::string text = ReadAll(metrics);
@@ -287,7 +287,7 @@ TEST_F(LogFileTest, DiagLinesReachTheirOwnFileOnly) {
 
   const std::string diag = pp::core::LogFile::InstallDiag(path_);
   ASSERT_EQ(fs::path(diag), dir_ / "logs" / "diag.log");
-  pp::core::DiagLine("test.diag").Add("n", 8).Emit();
+  pp::logging::DiagLine("test.diag").Add("n", 8).Emit();
   pp::core::logging::getLogger("SomeModule").warning << "a developer line naming Alice";
   root.setLevel(saved);
 

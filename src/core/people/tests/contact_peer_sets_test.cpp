@@ -80,8 +80,7 @@ TEST(ContactPeerSetsTest, ContactPeerIdHelpers) {
 // The trusted relays' contact half: the Friendly contacts' PeerIds, not a plain contact's. The org seeds' half, and
 // keeping the hops in their order, are the mesh's (TrustedRelayPeerIds, KeepTrustedRelays) with the same strings.
 TEST(ContactPeerSetsTest, TrustedRelaysAreFriendlyContacts) {
-  const std::vector<Contact> book = {MakeContact("12D3KooWFriend", TrustLevel::Friendly),
-                                     MakeContact("12D3KooWPlain")};
+  const std::vector<Contact> book = {MakeContact("12D3KooWFriend", TrustLevel::Friendly), MakeContact("12D3KooWPlain")};
   EXPECT_EQ(FriendlyPeerIds(book), (std::unordered_set<std::string>{"12D3KooWFriend"}));
 }
 
@@ -99,8 +98,8 @@ TEST(ContactPeerSetsTest, ContactsFriendlyAndBlockedByTrust) {
       make("12D3KooWBlocked", "account:blocked", TrustLevel::Blocked),
   };
   const ContactDisclosureSets sets = BuildContactDisclosureSets(book);
-  EXPECT_EQ(sets.contacts, (std::unordered_set<std::string>{"12D3KooWPlain", "account:plain", "12D3KooWFriend",
-                                                            "account:friend"}))
+  EXPECT_EQ(sets.contacts,
+            (std::unordered_set<std::string>{"12D3KooWPlain", "account:plain", "12D3KooWFriend", "account:friend"}))
       << "a Blocked contact is not a contact here";
   EXPECT_EQ(sets.friendly, (std::unordered_set<std::string>{"12D3KooWFriend", "account:friend"}));
   EXPECT_EQ(sets.blocked, (std::unordered_set<std::string>{"12D3KooWBlocked", "account:blocked"}));

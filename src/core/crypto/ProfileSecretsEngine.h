@@ -115,15 +115,6 @@ public:
   /** A copy of the unlocked DEK (a Pin-category Required error while locked). The caller wipes it. */
   Roe<ByteVector> UnlockedDek() const;
 
-  /**
-   * Deprecated: the vault itself, outside the engine's lock (a call on it races every engine call on another thread).
-   * Use VerifyPin to check a PIN, UnlockedDek for the key, HasVault / IsUnlocked for the state, Unlock for a first
-   * run's vault. Kept until the callers have moved.
-   */
-  DataKeyVault* Vault();
-  /** Deprecated with Vault(). */
-  const DataKeyVault* Vault() const;
-
   const std::string& ProfileDataDir() const { return profile_data_dir_; }
   const std::string& ProfileId() const { return profile_id_; }
 

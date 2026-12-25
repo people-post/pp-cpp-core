@@ -3,7 +3,7 @@
 
 #include "core/net/certificate/RelayOrigins.h"
 
-#include "core/base/Diag.h"
+#include "common/Diag.h"
 #include "common/Utilities.h"
 #include "core/crypto/CryptoUtil.h"
 #include "common/ValueJson.h"

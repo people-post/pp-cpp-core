@@ -34,12 +34,6 @@ namespace detail {
 void WarnNotAWholeNumber(const char* name, const char* value, LimitRange range);
 } // namespace detail
 
-/**
- * Deprecated: not an API (the templates below use detail::WarnNotAWholeNumber); removed at a later major (kept in
- * v8.0.0). Same as detail::WarnNotAWholeNumber.
- */
-void WarnNotAWholeNumber(const char* name, const char* value, LimitRange range);
-
 /** A count from `name` into `out`; a bad value keeps `out`, with a warning. */
 template <typename Count>
 void ApplyLimitCountEnv(const char* name, const LimitRange range, std::optional<Count>& out) {

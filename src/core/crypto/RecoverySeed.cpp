@@ -19,7 +19,8 @@ constexpr const char kAccountMlDsaInfo[] = "account-ml-dsa";
 constexpr const char kAccountMlKemInfo[] = "account-ml-kem";
 constexpr const char kLockerKeyInfo[] = "locker-key";
 constexpr const char kLockerSigningInfo[] = "locker-signing";
-constexpr const char kRelayOperatorInfo[] = "relay-operator";
+// `relay-operator` (one operator key for all of an account's nodes, v7.3.0 to v8) is retired and never reused: each
+// node has its own, below. Its outputs stay in the vectors file (recovery_seed_test derives it there).
 /** Followed by the node's PeerId (DeriveRelayOperatorSeed). */
 constexpr const char kRelayOperatorNodeInfoPrefix[] = "relay-operator:";
 
@@ -68,7 +69,6 @@ Roe<RecoveryKeys> DeriveRecoveryKeys(const ByteVector& seed) {
       {&keys.account_ml_kem_coins, kAccountMlKemInfo, 64},
       {&keys.locker_key, kLockerKeyInfo, 32},
       {&keys.locker_signing_seed, kLockerSigningInfo, 32},
-      {&keys.relay_operator_seed, kRelayOperatorInfo, 32},
   };
   for (const Part& part : parts) {
     auto expanded = Expand(*prk, part.info, part.length);

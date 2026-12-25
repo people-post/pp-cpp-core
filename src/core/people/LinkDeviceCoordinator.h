@@ -2,7 +2,6 @@
 
 #include "core/base/Secret.h"
 
-#include "core/crypto/DataKeyVault.h"
 #include "core/crypto/ProfileSecretsEngine.h"
 #include "core/people/IdentityStore.h"
 #include "core/people/internal/LinkDeviceExchange.h"
@@ -36,13 +35,6 @@ public:
    * its keys and replacing it loses no account.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
-                                          const ByteVector& seed, std::string_view card_intent,
-                                          const std::string& nickname, const SecretText& pin);
-  /**
-   * Deprecated: the same on the vault itself, outside the engine's lock (`secrets` may be null in tests), with the same
-   * refusal for another account; a locked vault is refused. Use the overload above; kept until the callers have moved.
-   */
-  static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, DataKeyVault& vault, ProfileSecretsEngine* secrets,
                                           const ByteVector& seed, std::string_view card_intent,
                                           const std::string& nickname, const SecretText& pin);
 };

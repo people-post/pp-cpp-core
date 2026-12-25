@@ -95,10 +95,11 @@ TEST_F(LinkDeviceExchangeTest, TheSealedSeedBringsTheAccountWithThisDevicesOwnKe
   EXPECT_EQ(bundle->intent, LinkIntent::Join);
   EXPECT_EQ(bundle->expires_at_ms, kNow + kLinkWindowMs);
 
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
   IdentityStore new_store(new_dir_.string(), "new");
-  DataKeyVault new_vault(DataKeyVault::VaultPathForProfile(new_dir_.string()), "new");
   auto imported =
-      LinkDeviceExchange::ImportAccount(new_store, new_vault, bundle->seed, kCardIntentJoin, "", "link-pin-1234");
+      LinkDeviceExchange::ImportAccount(new_store, secrets, bundle->seed, kCardIntentJoin, "", "link-pin-1234");
   ASSERT_TRUE(imported) << imported.error().message;
   EXPECT_EQ(imported->account_id, main.account_id) << "the seed alone names the account";
   EXPECT_EQ(imported->account_signing_public_key_b64, main.account_signing_public_key_b64);
@@ -112,22 +113,27 @@ TEST_F(LinkDeviceExchangeTest, TheSealedSeedBringsTheAccountWithThisDevicesOwnKe
   EXPECT_EQ(imported->card_intent, kCardIntentJoin) << "it appends itself to the main device's list";
   EXPECT_EQ(imported->nickname, "user") << "no nickname rides: the card brings the account's";
 
-  DataKeyVault reopen(DataKeyVault::VaultPathForProfile(new_dir_.string()), "new");
+  DataKeyVault reopen(DataKeyVault::VaultPathForProfile(new_dir_.string()), new_dir_.filename().string());
   ASSERT_TRUE(reopen.Unlock("link-pin-1234"));
   EXPECT_NE(*reopen.Dek(), MakeDek()) << "its own DEK: nothing sealed under the main device's crosses";
+  secrets.UnregisterDekConsumer(&new_store);
+  secrets.Shutdown();
 }
 
 TEST_F(LinkDeviceExchangeTest, ARestoreFromThePhraseIsTheSameImportOnAFreshList) {
   const ByteVector seed = GenerateRecoverySeed();
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
   IdentityStore store(new_dir_.string(), "new");
-  DataKeyVault vault(DataKeyVault::VaultPathForProfile(new_dir_.string()), "new");
-  auto restored = LinkDeviceExchange::ImportAccount(store, vault, seed, kCardIntentFresh, "alice", "pin-1234");
+  auto restored = LinkDeviceExchange::ImportAccount(store, secrets, seed, kCardIntentFresh, "alice", "pin-1234");
   ASSERT_TRUE(restored) << restored.error().message;
   const auto signing = MlDsa::GenerateKeyPairFromSeed(DeriveRecoveryKeys(seed)->account_ml_dsa_seed).value();
   EXPECT_EQ(restored->account_id, AccountIdFromMlDsaPublicKey(signing.public_key).value());
   EXPECT_EQ(restored->card_intent, kCardIntentFresh) << "the restored install signs a fresh device list";
   EXPECT_EQ(restored->nickname, "alice") << "the locker's nickname";
   EXPECT_EQ(restored->recovery_seed_b64.Reveal(), Base64Encode(seed));
+  secrets.UnregisterDekConsumer(&store);
+  secrets.Shutdown();
 }
 
 TEST_F(LinkDeviceExchangeTest, AnExistingVaultKeepsItsDekAndThisDevicesPeerId) {
@@ -136,18 +142,23 @@ TEST_F(LinkDeviceExchangeTest, AnExistingVaultKeepsItsDekAndThisDevicesPeerId) {
   const ByteVector local_dek = MakeDek(0x90);
   IdentityStore new_store(new_dir_.string(), "new");
   ASSERT_TRUE(new_store.SetDek(local_dek));
-  const LocalIdentity before = new_store.LoadOrCreate().value();
-  DataKeyVault new_vault(DataKeyVault::VaultPathForProfile(new_dir_.string()), "new");
+  const LocalIdentity before = new_store.LoadOrCreate().value(); // the placeholder this install minted
+  const std::string profile = new_dir_.filename().string();
+  DataKeyVault new_vault(DataKeyVault::VaultPathForProfile(new_dir_.string()), profile);
   ASSERT_TRUE(new_vault.CreateWithDek("device-pin", local_dek));
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
 
   auto seed = Base64Decode(main.recovery_seed_b64.Reveal()).value();
-  auto imported = LinkDeviceExchange::ImportAccount(new_store, new_vault, seed, kCardIntentJoin, "", "ignored");
+  auto imported = LinkDeviceExchange::ImportAccount(new_store, secrets, seed, kCardIntentJoin, "", "device-pin");
   ASSERT_TRUE(imported) << imported.error().message;
   EXPECT_EQ(imported->account_id, main.account_id);
   EXPECT_EQ(imported->peer_id, before.peer_id);
-  DataKeyVault reopen(DataKeyVault::VaultPathForProfile(new_dir_.string()), "new");
+  DataKeyVault reopen(DataKeyVault::VaultPathForProfile(new_dir_.string()), profile);
   ASSERT_TRUE(reopen.Unlock("device-pin")) << "the vault's PIN stays";
   EXPECT_EQ(*reopen.Dek(), local_dek) << "and its DEK";
+  secrets.UnregisterDekConsumer(&new_store);
+  secrets.Shutdown();
 }
 
 // Through the engine (no vault call beside it): an empty vault comes from its Unlock under the PIN chosen here, and
@@ -310,24 +321,6 @@ TEST_F(LinkDeviceExchangeTest, AnImportedAccountIsHeldThoughItsFirstRegistration
   EXPECT_EQ(store.Get()->account_id, imported->account_id);
   secrets.UnregisterDekConsumer(&store);
   secrets.Shutdown();
-}
-
-// The vault overload shares the rule.
-TEST_F(LinkDeviceExchangeTest, OnTheVaultAProfileWithAnotherAccountRefusesIt) {
-  const ByteVector local_dek = MakeDek(0x90);
-  IdentityStore store(new_dir_.string(), "new");
-  ASSERT_TRUE(store.SetDek(local_dek));
-  const LocalIdentity own = MainDevice(store);
-  DataKeyVault vault(DataKeyVault::VaultPathForProfile(new_dir_.string()), "new");
-  ASSERT_TRUE(vault.CreateWithDek("device-pin", local_dek));
-  const auto before = ProfileFiles(new_dir_);
-
-  auto imported =
-      LinkDeviceExchange::ImportAccount(store, vault, GenerateRecoverySeed(), kCardIntentFresh, "eve", "device-pin");
-  ASSERT_FALSE(imported);
-  EXPECT_EQ(imported.error().code, static_cast<int32_t>(Err::Auth::ProfileHoldsOtherAccount));
-  EXPECT_EQ(ProfileFiles(new_dir_), before);
-  EXPECT_EQ(store.Get()->account_id, own.account_id);
 }
 
 TEST_F(LinkDeviceExchangeTest, OnlyARegisteredAccountWithItsSeedSealsAReply) {

@@ -1,6 +1,7 @@
 #include "core/diagnostics/DiagnosticsSelfCheck.h"
 
-#include "core/base/Diag.h"
+#include "common/Diag.h"
+#include "core/types/CommonNames.h"
 
 #include <gtest/gtest.h>
 
@@ -15,7 +16,7 @@ const std::string kPeer = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG";
 
 // The check is the last gate behind shareable lines: what they write must pass it, or every send is refused.
 TEST(DiagnosticsSelfCheckTest, ShareableLinesPassIt) {
-  const std::string line = pp::core::DiagLine("relay.http_failed")
+  const std::string line = pp::logging::DiagLine("relay.http_failed")
                                .Ref("peer", "peer:" + kPeer)
                                .Ref("account", "account:" + kAccount)
                                .RandomId("call", "call:0123456789abcdef0123456789abcdef")

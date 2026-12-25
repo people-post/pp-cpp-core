@@ -71,10 +71,6 @@ void detail::WarnNotAWholeNumber(const char* name, const char* value, const Limi
                                        << " whole number: ignored";
 }
 
-void WarnNotAWholeNumber(const char* name, const char* value, const LimitRange range) {
-  detail::WarnNotAWholeNumber(name, value, range);
-}
-
 std::optional<int64_t> ReadOldNameCountEnv(const char* old_name, const char* name, const LimitRange range) {
   const char* old_value = EnvOrNull(old_name);
   if (old_value == nullptr) {

@@ -30,7 +30,6 @@ set(PP_DOMAIN_PEOPLE_SOURCES
   LinkOffer.cpp
   AccountLocker.cpp
   ContactClock.cpp
-  RetiredKeychainBackup.cpp
   RelayGrantSigner.cpp
   AmpRelays.cpp
   PeerAccountBook.cpp

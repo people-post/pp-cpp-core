@@ -1,7 +1,7 @@
 #include "core/net/HttpClient.h"
 
-#include "core/base/Diag.h"
-#include "core/base/Metrics.h"
+#include "common/Diag.h"
+#include "common/Metrics.h"
 #include "core/error/AppError.h"
 #include "core/crypto/Sha256Hex.h"
 #include "core/tls/ContentSha256Policy.h"
@@ -83,7 +83,7 @@ std::function<bool()> CurrentUiProbe() {
  * first segments of its APIs. Any other route is written `other`, so a path from elsewhere (a peer's URL) never
  * reaches the line. `v1.files`: a link in a message sent before the app moved to `blob/` (served until relay 1.0).
  */
-constexpr ShareWord kUiBlockRoutes[] = {
+constexpr logging::ShareWord kUiBlockRoutes[] = {
     "api.relay",        "api.llm",          "api.support",    "mcp",         "v1.users", "v1.devices", "v1.register",
     "v1.profile",       "v1.mesh",          "v1.cdn",         "v1.blob",     "v1.files", "v1.lockers", "v1.inbox",
     "v1.client-compat", "v1.crash-reports", "v1.diagnostics", "guest.start",
@@ -110,8 +110,8 @@ public:
         word.erase(0, 1);
       }
       std::replace(word.begin(), word.end(), '/', '.');
-      DiagLine("net.ui_block").Pick("route", word, kUiBlockRoutes).Add("ms", ms).Emit();
-      MetricsLine("net.ui_block").Add("ms", ms).Emit();
+      logging::DiagLine("net.ui_block").Pick("route", word, kUiBlockRoutes).Add("ms", ms).Emit();
+      logging::MetricsLine("net.ui_block").Add("ms", ms).Emit();
     } catch (...) {
       // A diagnostic line never fails the request it describes.
     }

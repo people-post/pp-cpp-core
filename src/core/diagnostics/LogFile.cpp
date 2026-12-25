@@ -1,8 +1,8 @@
 #include "core/diagnostics/LogFile.h"
 
 #include "common/Logger.h"
-#include "core/base/Diag.h"
-#include "core/base/Metrics.h"
+#include "common/Diag.h"
+#include "common/Metrics.h"
 #include "core/base/ProductIdentity.h"
 #include "core/types/CommonNames.h"
 
@@ -245,11 +245,11 @@ std::string InstallChannelFile(const std::string& path, logging::Logger& channel
 } // namespace
 
 std::string LogFile::InstallMetrics(const std::string& log_path) {
-  return log_path.empty() ? std::string() : InstallChannelFile(MetricsPath(log_path), MetricsLog());
+  return log_path.empty() ? std::string() : InstallChannelFile(MetricsPath(log_path), logging::MetricsLog());
 }
 
 std::string LogFile::InstallDiag(const std::string& log_path) {
-  return log_path.empty() ? std::string() : InstallChannelFile(DiagPath(log_path), DiagLog());
+  return log_path.empty() ? std::string() : InstallChannelFile(DiagPath(log_path), logging::DiagLog());
 }
 
 } // namespace pp::core
