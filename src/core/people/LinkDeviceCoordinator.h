@@ -28,12 +28,12 @@ public:
    * The account of `seed` onto this install (LinkDeviceExchange::ImportAccount) through the engine, then the DEK to
    * every store. An existing vault keeps its DEK: a locked one is unlocked with `pin` (a wrong PIN is its Pin error).
    * With no vault, one is created under `pin`. A failed import never leaves a profile more open than it found it: one
-   * that was not unlocked before is locked again. Either way `identity` is
-   * registered with `secrets` as a DEK consumer (twice is once): its owner unregisters it before destroying it. An
-   * import never replaces another account: a profile that holds one (imported onto it, or registered at a relay from it) refuses
-   * with Err::Auth::ProfileHoldsOtherAccount, its own error and not a wrong PIN's, and nothing is written. An account
-   * that never registered has nothing at any relay and nothing with any peer, so its recovery phrase restores nothing
-   * but its keys and replacing it loses no account.
+   * that was not unlocked before is locked again. Either way `identity` is registered with `secrets` as a DEK consumer
+   * (twice is once): its owner unregisters it before destroying it. An import never replaces another account: a profile
+   * that holds one (imported onto it, or registered at a relay from it) refuses with
+   * Err::Auth::ProfileHoldsOtherAccount, its own error and not a wrong PIN's, and nothing is written. An account that
+   * never registered has nothing at any relay and nothing with any peer, so its recovery phrase restores nothing but
+   * its keys and replacing it loses no account.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
                                           const ByteVector& seed, std::string_view card_intent,

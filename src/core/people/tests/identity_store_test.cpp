@@ -569,6 +569,28 @@ LocalIdentity Registered(LocalIdentity identity) {
 
 } // namespace
 
+// An identity.enc from before the registration moved to its relay's file (and before the held mark), opened under a
+// relay: it reads as held, and the mark is saved in identity.enc while the registration fields move out.
+TEST_F(IdentityStoreTest, AnOlderIdentityWithItsRegistrationInsideReadsAsHeld) {
+  {
+    IdentityStore store(data_dir_.string(), "test-profile"); // no relay set: the fields stay in identity.enc
+    ASSERT_TRUE(store.SetDek(MakeTestDek()));
+    auto identity = store.LoadOrCreate();
+    ASSERT_TRUE(static_cast<bool>(identity)) << identity.error().message;
+    ASSERT_FALSE(store.Update(Registered(*identity))->account_held) << "written as an older app would";
+  }
+  const std::filesystem::path backend = data_dir_ / "backends" / "prod";
+  IdentityStore reloaded(data_dir_.string(), "test-profile");
+  reloaded.SetBackend(backend.string(), "prod");
+  ASSERT_TRUE(reloaded.SetDek(MakeTestDek()));
+  auto back = reloaded.LoadOrCreate();
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  EXPECT_TRUE(back->account_held);
+  const std::string json = DecryptedIdentityJson(data_dir_);
+  EXPECT_NE(json.find("\"account_held\""), std::string::npos) << "saved with the identity";
+  EXPECT_EQ(json.find("\"registration_id\""), std::string::npos) << "moved to the relay's file";
+}
+
 TEST_F(IdentityStoreTest, TheRegistrationIsKeptInItsBackendsFileNotInIdentityEnc) {
   const std::filesystem::path backend = data_dir_ / "backends" / "prod";
   {

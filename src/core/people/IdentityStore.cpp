@@ -615,6 +615,8 @@ Roe<void> IdentityStore::EnsureLoaded() const {
   }
 
   identity_ = IdentityFromJson(*root);
+  // Before registration.enc has the last word: an identity.enc from before the split holds the fields itself.
+  const bool registered_in_file = RegisteredBeforeTheMark(identity_);
   bool moves_registration = false;
   if (!backend_dir_.empty()) {
     std::error_code reg_ec;
@@ -627,7 +629,7 @@ Roe<void> IdentityStore::EnsureLoaded() const {
     // at the next save. registration.enc, when there is one, has the last word.
     moves_registration = HasRegistrationKeys(*root);
   }
-  const bool marks_held = !identity_.account_held && RegisteredBeforeTheMark(identity_);
+  const bool marks_held = !identity_.account_held && (registered_in_file || RegisteredBeforeTheMark(identity_));
   identity_.account_held = identity_.account_held || marks_held;
   auto private_key = Base64Decode(identity_.private_key_b64.Reveal());
   if (!private_key) {
