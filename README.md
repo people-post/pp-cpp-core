@@ -70,9 +70,9 @@ ctest --test-dir build -j
 ```
 
 Headless, on Linux, macOS and Windows (CI builds and tests all three); `-DPP_CAPABILITIES=<names>` builds fewer. An
-app's build (`-DPP_HEADLESS=OFF`) adds what only apps use; CI builds and tests it on Linux. The phones build these
-through an app. It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-mesh-types, pp-cpp-third-party (zlib,
-googletest) and pp-specs ([`cmake/PpPins.cmake`](cmake/PpPins.cmake)) and vendors curl and cpp-httplib
+app's build (`-DPP_HEADLESS=OFF`) adds what only apps use; CI builds and tests it on Linux, also under ASan + UBSan.
+The phones build these through an app. It pins pp-cpp-common, pp-cpp-crypto, pp-cpp-mesh-types, pp-cpp-third-party
+(zlib, googletest) and pp-specs ([`cmake/PpPins.cmake`](cmake/PpPins.cmake)) and vendors curl and cpp-httplib
 ([`third_party/`](third_party/README.md)).
 
 ## History
