@@ -30,7 +30,7 @@ struct RelayOfferMark {
  * saw the newer offer has no mark to go by.
  *
  * Kept in the profile (`relay_offer_marks.json`, schema 1), at most kMaxMarks: past that, the one noted longest ago
- * goes. Any thread.
+ * goes, where reading a relay's offer again notes its mark. Any thread.
  */
 class RelayOfferMarks {
 public:
@@ -42,7 +42,10 @@ public:
 
   /** The newest `issued_at` seen of `relay_id`'s offer to `who`; none when none was seen. */
   std::optional<int64_t> Newest(const RelayId& relay_id, RelayOfferWho who) const;
-  /** Moves the marks up to `offers`' `issued_at` (offers that verified); saves when one moved. */
+  /**
+   * Moves the marks up to `offers`' `issued_at` (offers that verified); saves when one moved. An offer at its mark
+   * notes it again (kept in memory, written with the next save); an older one changes nothing.
+   */
   void Note(const std::vector<RelayOffer>& offers);
   std::vector<RelayOfferMark> Marks() const;
 

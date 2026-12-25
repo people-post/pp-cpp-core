@@ -51,8 +51,9 @@ struct ProviderRegistrar {
  *
  * The receipt is verified here only for a caller that holds the provider's authority (Keep's third form): its
  * provider's services check it (they hold the provider's keys). This checks that it names this account, is in force,
- * and, where the caller says which provider its registrar serves (and on every renewal), names that provider. A registrar that answers none (PROVIDER_RECEIPT.md § The transition) leaves
- * nothing to keep: that provider is still option C.
+ * and, where the caller says which provider its registrar serves (and on every renewal), names that provider. A
+ * registrar that answers none (PROVIDER_RECEIPT.md § The transition) leaves nothing to keep: that provider is still
+ * option C.
  *
  * Kept in the profile (`provider_receipts.json`, schema 1). Any thread; a renewal's call runs outside the lock.
  */

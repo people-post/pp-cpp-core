@@ -144,9 +144,13 @@ TEST_F(RelayOfferMarksTest, AtMostKMaxMarksAreKeptTheOneNotedLongestAgoGoes) {
     offer.relay_id = RelayId::FromRaw(raw).value();
     offers.push_back(offer);
   }
-  marks.Note(offers);
+  marks.Note(std::vector<RelayOffer>(offers.begin(), offers.end() - 1));
+  ASSERT_EQ(marks.Marks().size(), RelayOfferMarks::kMaxMarks);
+  marks.Note({offers.front()}); // the first relay's offer read again, unchanged: noted now
+  marks.Note({offers.back()});
   EXPECT_EQ(marks.Marks().size(), RelayOfferMarks::kMaxMarks);
-  EXPECT_FALSE(marks.Newest(offers.front().relay_id, RelayOfferWho::Friends)) << "noted longest ago";
+  EXPECT_TRUE(marks.Newest(offers.front().relay_id, RelayOfferWho::Friends)) << "read again, so not the oldest noted";
+  EXPECT_FALSE(marks.Newest(offers[1].relay_id, RelayOfferWho::Friends)) << "noted longest ago";
   EXPECT_TRUE(marks.Newest(offers.back().relay_id, RelayOfferWho::Friends));
 }
 

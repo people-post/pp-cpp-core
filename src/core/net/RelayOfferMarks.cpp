@@ -76,9 +76,11 @@ void RelayOfferMarks::Note(const std::vector<RelayOffer>& offers) {
     const auto it = std::find_if(marks_.begin(), marks_.end(), [&offer](const RelayOfferMark& mark) {
       return mark.relay_id == offer.relay_id && mark.who == offer.who;
     });
-    if (it != marks_.end() && it->issued_at >= offer.issued_at) {
-      continue;
+    if (it != marks_.end() && it->issued_at > offer.issued_at) {
+      continue; // an older offer moves nothing
     }
+    // The same offer read again confirms its mark: it counts as noted now (in memory, written with the next save).
+    const bool raises = it == marks_.end() || offer.issued_at > it->issued_at;
     if (it != marks_.end()) {
       marks_.erase(it);
     }
@@ -86,7 +88,7 @@ void RelayOfferMarks::Note(const std::vector<RelayOffer>& offers) {
       marks_.erase(marks_.begin());
     }
     marks_.push_back(RelayOfferMark{.relay_id = offer.relay_id, .who = offer.who, .issued_at = offer.issued_at});
-    moved = true;
+    moved = moved || raises;
   }
   if (moved) {
     SaveLocked();
