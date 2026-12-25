@@ -88,6 +88,11 @@ enum class Auth : int32_t {
    * this account is not the owner, or the relay names no owner. Final until the relay's ownership changes.
    */
   OwnerOnly = 16,
+  /**
+   * Not a relay's answer: an import (a link or a restore from the phrase) met a profile that holds another account,
+   * and an import never replaces one. Not a wrong PIN: nothing was changed, and another PIN will not help.
+   */
+  ProfileHoldsOtherAccount = 17,
 };
 
 enum class Network : int32_t {

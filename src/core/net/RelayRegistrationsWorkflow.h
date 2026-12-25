@@ -165,8 +165,11 @@ private:
   int64_t MonoNow() const;
   void Register(const Relay& relay, const std::string& nickname, const RegistrationPublishOpts& publish,
                 int64_t now_ms);
-  /** The org's relay answered with the backend LLM key: the identity keeps it. */
-  void KeepBackendLlmKey(const RegistrationResult& result);
+  /**
+   * A relay took the registration: the identity keeps the account as held (account_held) and, when the org's relay
+   * answered with one, the backend LLM key. One write, none when nothing changed.
+   */
+  void KeepOnIdentity(const RegistrationResult& result);
 
   IdentityStore& identity_;
   std::function<RegistrationPublishOpts()> card_;

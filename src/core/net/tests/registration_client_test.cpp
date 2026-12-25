@@ -5,6 +5,9 @@
 #include "common/Utilities.h"
 #include "core/net/testing/MockOrgBackendClients.h"
 #include "core/people/IdentityStore.h"
+#include "core/people/LinkDeviceCoordinator.h"
+#include "core/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/RecoverySeed.h"
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/KemKeyBinding.h"
@@ -71,6 +74,43 @@ TEST(RegistrationClientTest, ApplyRegistrationResultPersistsFields) {
   EXPECT_TRUE(identity.backend_llm_guest_api_key.empty());
   EXPECT_EQ(identity.registration_expires_at, "2099-12-31T23:59:59.000Z");
   EXPECT_EQ(identity.registered_card_issued_at, 1234);
+}
+
+// A minted account registers with an answer that carries no id, no relay URL and no card time, and a later answer is
+// a failure: the account stays held (the mark rests on no relay's fields), and another account's import is refused.
+TEST(RegistrationClientTest, ARegisteredAccountStaysHeldWhateverTheAnswersCarry) {
+  const auto dir = std::filesystem::temp_directory_path() /
+                   ("pp_core_registration_held_" + std::to_string(::testing::UnitTest::GetInstance()->random_seed()));
+  std::filesystem::remove_all(dir);
+  {
+    ProfileSecretsEngine secrets;
+    ASSERT_TRUE(secrets.Initialize(dir.string()));
+    IdentityStore store(dir.string(), "held");
+    secrets.RegisterDekConsumer(&store);
+    ASSERT_TRUE(secrets.Unlock("device-pin"));
+    const LocalIdentity minted = store.LoadOrCreate().value();
+    ASSERT_FALSE(minted.account_held);
+    ASSERT_TRUE(store.Modify([](LocalIdentity& identity) {
+      ApplyRegistrationResult(identity, RegistrationResult{.success = true});
+      return true;
+    }));
+    const auto failed = store.Modify([](LocalIdentity& identity) {
+      ApplyRegistrationResult(identity, RegistrationResult{.success = false});
+      return true;
+    });
+    ASSERT_TRUE(failed);
+    EXPECT_FALSE(failed->registered);
+    EXPECT_TRUE(failed->account_held);
+
+    auto other = LinkDeviceCoordinator::ImportAccount(store, secrets, GenerateRecoverySeed(), kCardIntentFresh, "eve",
+                                                      "device-pin");
+    ASSERT_FALSE(other);
+    EXPECT_EQ(other.error().code, static_cast<int32_t>(Err::Auth::ProfileHoldsOtherAccount));
+    EXPECT_EQ(store.Get()->account_id, minted.account_id);
+    secrets.UnregisterDekConsumer(&store);
+    secrets.Shutdown();
+  }
+  std::filesystem::remove_all(dir);
 }
 
 // The preferred relay's renewal that leaves the end where it was (its paid time caps it) pauses the end as a reason to

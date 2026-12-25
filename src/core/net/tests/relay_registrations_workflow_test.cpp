@@ -4,7 +4,10 @@
 
 #include "core/crypto/CryptoConstants.h"
 #include "core/net/testing/MockOrgBackendClients.h"
+#include "core/crypto/DataKeyVault.h"
+#include "core/crypto/RecoverySeed.h"
 #include "core/people/IdentityStore.h"
+#include "core/people/LinkDeviceCoordinator.h"
 
 #include <gtest/gtest.h>
 
@@ -157,6 +160,29 @@ TEST_F(RelayRegistrationsWorkflowTest, OurRelaysAreRegisteredWithoutAPreferredRe
   EXPECT_EQ(client_->finish_calls, 1);
   EXPECT_EQ(registered_on_, std::vector<std::string>{kOther});
   EXPECT_FALSE(identity_->Get()->registered) << "the identity keeps the preferred's, which it has not";
+}
+
+// A registration at another relay, with none at the preferred relay, makes the profile hold its account: another
+// account's import is refused after it. A failed one does not.
+TEST_F(RelayRegistrationsWorkflowTest, ARegistrationOnOurRelayMakesTheAccountHeld) {
+  client_->fail = true;
+  RunDueAt(kNow);
+  EXPECT_FALSE(identity_->Get()->account_held) << "no relay took it";
+  client_->fail = false;
+  RunDueAt(kNow + 24 * 60 * 60 * 1000LL);
+  ASSERT_TRUE(workflow_->Registered(kOther));
+  EXPECT_FALSE(identity_->Get()->registered) << "the preferred relay holds none";
+  EXPECT_TRUE(identity_->Get()->account_held);
+
+  const ByteVector dek(kDataEncryptionKeySize, 7);
+  DataKeyVault vault(DataKeyVault::VaultPathForProfile(dir_.string()), "test-profile");
+  ASSERT_TRUE(vault.CreateWithDek("device-pin", dek));
+  const std::string account_id = identity_->Get()->account_id;
+  auto other = LinkDeviceCoordinator::ImportAccount(*identity_, vault, nullptr, GenerateRecoverySeed(),
+                                                    kCardIntentFresh, "eve", "device-pin");
+  ASSERT_FALSE(other);
+  EXPECT_EQ(other.error().code, static_cast<int32_t>(Err::Auth::ProfileHoldsOtherAccount));
+  EXPECT_EQ(identity_->Get()->account_id, account_id);
 }
 
 TEST_F(RelayRegistrationsWorkflowTest, EachOtherRelayGetsOurRegistrationWithOurCard) {

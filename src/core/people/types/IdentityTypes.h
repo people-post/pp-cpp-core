@@ -72,6 +72,15 @@ struct LocalIdentity {
   SecretText backend_llm_guest_api_key;
   /** Registered on the relay: its inbox is addressed by `account_id`. */
   bool registered = false;
+  /**
+   * This profile holds its account: it was imported onto it (a link or a restore) or registered at a relay from it;
+   * until then the account an identity mints is a placeholder. Kept in identity.enc, not with one relay's
+   * registration: no registration answer, relay change or leave clears it, and IdentityStore keeps it on every save;
+   * only a new mint starts it false. An identity saved before it reads as held when a registration field is set, in
+   * identity.enc or in the open relay's registration.enc. An import never replaces a held account
+   * (LinkDeviceCoordinator::ImportAccount).
+   */
+  bool account_held = false;
   /** ISO-8601 expiry from register/finish; empty until registered or if server omitted it. */
   std::string registration_expires_at;
   /**

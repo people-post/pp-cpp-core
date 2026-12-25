@@ -183,7 +183,7 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
     return;
   }
   log().info << "registered on " << logging::LogAddress(NormalizeRegistrationBackend(relay.origin));
-  KeepBackendLlmKey(*result);
+  KeepOnIdentity(*result);
   if (on_receipt_ && result->receipt) {
     on_receipt_(relay.origin, *result->receipt);
   }
@@ -192,24 +192,24 @@ void RelayRegistrationsWorkflow::Register(const Relay& relay, const std::string&
   }
 }
 
-void RelayRegistrationsWorkflow::KeepBackendLlmKey(const RegistrationResult& result) {
-  // Only the org's relay answers with one (HttpRegistrationClient::SetTakesBackendLlmKey): the key is the
-  // org's, wherever our preferred relay is.
-  if (result.llm_token.empty()) {
-    return;
-  }
+void RelayRegistrationsWorkflow::KeepOnIdentity(const RegistrationResult& result) {
   if (auto kept = identity_.Modify([&result](LocalIdentity& identity) {
-        if (identity.backend_llm_api_key == result.llm_token &&
-            identity.backend_llm_token_expires_at == result.llm_token_expires_at) {
-          return false;
+        // A relay took the account's registration: the profile holds it from now on, preferred relay or not.
+        bool changed = !identity.account_held;
+        identity.account_held = true;
+        // Only the org's relay answers with a key (HttpRegistrationClient::SetTakesBackendLlmKey): the key is the
+        // org's, wherever our preferred relay is.
+        if (!result.llm_token.empty() && (identity.backend_llm_api_key != result.llm_token ||
+                                          identity.backend_llm_token_expires_at != result.llm_token_expires_at)) {
+          identity.backend_llm_api_key = result.llm_token;
+          identity.backend_llm_token_expires_at = result.llm_token_expires_at;
+          identity.backend_llm_guest_api_key.clear();
+          changed = true;
         }
-        identity.backend_llm_api_key = result.llm_token;
-        identity.backend_llm_token_expires_at = result.llm_token_expires_at;
-        identity.backend_llm_guest_api_key.clear();
-        return true;
+        return changed; // nothing new: nothing written
       });
       !kept) {
-    log().warning << "Backend LLM key not kept: " << kept.error().message;
+    log().warning << "Registration not kept on the identity: " << kept.error().message;
   }
 }
 
