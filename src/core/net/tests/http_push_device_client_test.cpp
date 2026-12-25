@@ -46,6 +46,8 @@ protected:
       return Reply{.status = 200, .headers = {}, .body = R"({"success":true})"};
     });
   }
+  /** The server stops before the members its handler uses go (they are declared after it). */
+  void TearDown() override { server_.Stop(); }
 
   PushDeviceRegistration Device() const {
     return PushDeviceRegistration{
@@ -121,6 +123,8 @@ protected:
       return Reply{.status = 200, .headers = {}, .body = R"({"success":true})"};
     });
   }
+  /** The server stops before the members its handler uses go (they are declared after it). */
+  void TearDown() override { server_.Stop(); }
 
   ScriptedHttpServer server_;
   HttpPushDeviceClient client_{server_.Origin() + "/api/relay"};
