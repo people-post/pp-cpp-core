@@ -10,14 +10,11 @@ backend's names are neutral. v8.0.0 ends the people directory's move (pp-specs p
 words are core's own ([people](docs/capability-people.md)), pp-cpp-mesh-types v3.0.0 is pinned, the forwarding headers
 and the readers' mesh-client constructors of v7.25.0 are gone, and the live paths' timers are the host's settings, not
 `MeshLimits`' ([product](docs/capability-product.md)). v8.1.0 starts path and relay choice's move out of core (DG010):
-`people/ContactPeerSets.h` gives the address book as plain PeerId sets and rows, and `people/`'s `MeshHopPolicy.h`,
-`RelaySetRules.h`, `MeshNodeReputation.h`, `LastGoodRelayStore.h` and `ContactAddressDisclosure.h` are deprecated. They
-go at the next major with every other deprecated name: `RetiredKeychainBackup.h`, `RecoveryKeys::relay_operator_seed`,
-EnvRead.h's top-level `WarnNotAWholeNumber`, `ProfileSecretsEngine::Vault()`, `LinkDeviceCoordinator::ImportAccount` on
-the vault, `NodeClaimClient::ClaimTook`, and `base/`'s `Diag.h`, `Metrics.h`, `ShareableLine.h` and `StartupTiming.h`
-names. v8.2.0: an import (a link or a restore from the phrase) never replaces an account the profile holds, one imported
-onto it or registered at a relay from it (`LocalIdentity::account_held`), and refuses with
-`Err::Auth::ProfileHoldsOtherAccount`; through the engine, a locked profile is unlocked with the PIN given.
+`people/ContactPeerSets.h` gives the address book as plain PeerId sets and rows. v8.2.0: an import (a link or a restore
+from the phrase) never replaces an account the profile holds, one imported onto it or registered at a relay from it
+(`LocalIdentity::account_held`), and refuses with `Err::Auth::ProfileHoldsOtherAccount`; through the engine, a locked
+profile is unlocked with the PIN given. v9.0.0 ends that move: path and relay choice are no longer core's, `people/`
+names nothing of the mesh, and every deprecated name is gone ([Moving a pin to v9.0.0](#moving-a-pin-to-v900)).
 
 | Capability | What | Used by |
 |------------|------|---------|
@@ -92,6 +89,27 @@ The code came from the first app with its history since it moved into that app's
 `main` only; a release is a tag `vX.Y.Z` on `main`. The version is bumped in the PR that makes the release, as its last
 commit (`project(... VERSION ...)` in `CMakeLists.txt`), not in a PR of its own; the merge commit is tagged `vX.Y.Z`
 once every check of that PR has passed.
+
+### Moving a pin to v9.0.0
+
+What goes, and what to use instead (pp-specs programs/dependency-graph DG010 says where each name of path and relay
+choice went):
+
+- **Path and relay choice:** `core/people/MeshHopPolicy.h`, `RelaySetRules.h`, `MeshNodeReputation.h`,
+  `LastGoodRelayStore.h` and `ContactAddressDisclosure.h` are gone. The address book's half is
+  `core/people/ContactPeerSets.h`: `ContactPeerIds`, `FriendlyPeerIds`, `ContactHopRows` and
+  `BuildContactDisclosureSets`. `PeerIdFromContact(s)` and `IsContactPeerId` are `ContactIdentity.h`'s.
+- **Link pp-cpp-mesh-types where you include it.** `pp_core_people` and `pp_core_people_peers` no longer link it.
+- **`core/base/Diag.h`, `Metrics.h`, `ShareableLine.h` and `StartupTiming.h`** are gone: include pp-cpp-common's
+  `common/Diag.h`, `Metrics.h`, `ShareableLine.h` and `StartupTiming.h`, and spell the names `pp::logging::`.
+- **`ProfileSecretsEngine::Vault()`** is gone: `VerifyPin` checks a PIN, `UnlockedDek` gives the key, `HasVault` and
+  `IsUnlocked` the state, `Unlock` a first run's vault, `ChangePin` a new PIN.
+- **`LinkDeviceCoordinator::ImportAccount` on the vault** is gone: the engine's overload.
+- **`NodeClaimClient::ClaimTook`** is gone: `ClaimedBy`.
+- **`RecoveryKeys::relay_operator_seed`** is gone: each node's operator key is `DeriveRelayOperatorSeed`'s. Its label,
+  `relay-operator`, is retired and never reused.
+- **`core/people/RetiredKeychainBackup.h`** and **EnvRead.h's top-level `WarnNotAWholeNumber`** are gone, with no
+  replacement.
 
 ### Moving a pin to v8.0.0
 
