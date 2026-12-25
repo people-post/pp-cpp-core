@@ -494,6 +494,10 @@ public:
       return Answer(request);
     });
   }
+  /** The server stops first: a request a cancelled transfer left on it is answered while this relay is still here. */
+  ~HttpsFakeRelay() { server_.Stop(); }
+  HttpsFakeRelay(const HttpsFakeRelay&) = delete;
+  HttpsFakeRelay& operator=(const HttpsFakeRelay&) = delete;
   /** The put opens the relay took, from their headers, and each put's proof header ("-" when absent). */
   std::vector<Object> put_opens;
   std::vector<std::string> put_proofs;
