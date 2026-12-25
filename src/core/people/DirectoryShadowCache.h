@@ -1,11 +1,9 @@
 #pragma once
 
 #include "core/directory/IPeopleDirectory.h"
-#include "core/directory/MeshDirectoryAsPeople.h"
 #include "core/people/ContactTypes.h"
 
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -18,10 +16,6 @@ namespace pp::core {
 class DirectoryShadowCache {
 public:
   explicit DirectoryShadowCache(IPeopleDirectory& directory);
-  /** Deprecated: pass an IPeopleDirectory. Goes at pp-cpp-core's next major. */
-  template <MeshOnlyDirectoryClient Client>
-  explicit DirectoryShadowCache(Client& directory)
-      : adapted_(std::make_unique<MeshDirectoryAsPeople>(directory)), directory_(*adapted_) {}
 
   void SetOnUpdated(std::function<void()> callback);
   /** Fired when a hit is cached (lookup or Put) — used to refresh initiation floors. */
@@ -43,7 +37,6 @@ public:
   void Clear();
 
 private:
-  std::unique_ptr<IPeopleDirectory> adapted_;
   IPeopleDirectory& directory_;
   mutable std::mutex mutex_;
   std::unordered_map<std::string, DirectoryHit> by_id_;

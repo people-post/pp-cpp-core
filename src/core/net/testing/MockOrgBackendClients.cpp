@@ -142,13 +142,13 @@ Roe<RelayFileListResult> MockBlobClient::FileList(const std::string& /*account_i
   return result;
 }
 
-Roe<std::vector<mesh::DirectoryHit>> MockDirectoryClient::SearchPeople(const std::string& query) {
-  mesh::DirectoryHit alice;
+Roe<std::vector<DirectoryHit>> MockDirectoryClient::SearchPeople(const std::string& query) {
+  DirectoryHit alice;
   alice.hit_id = "hit_alice";
   alice.display_name = "Alice Example";
   alice.nickname = "alice";
   alice.account_id = "account:alice_acct";
-  alice.ids = {{mesh::ContactIdKind::Account, "account:alice_acct", true}};
+  alice.ids = {{ContactIdKind::Account, "account:alice_acct", true}};
   alice.signing_public_key_b64 = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=";
   if (auto kem = MockPeerKemPublicKeyB64()) {
     alice.kem_public_key_b64 = *kem;
@@ -156,12 +156,12 @@ Roe<std::vector<mesh::DirectoryHit>> MockDirectoryClient::SearchPeople(const std
     alice.kem_public_key_b64 = default_kem_public_key_b64_;
   }
 
-  mesh::DirectoryHit bob;
+  DirectoryHit bob;
   bob.hit_id = "hit_bob";
   bob.display_name = "Bob Builder";
   bob.nickname = "bob";
   bob.account_id = "account:bob_acct";
-  bob.ids = {{mesh::ContactIdKind::Account, "account:bob_acct", true}};
+  bob.ids = {{ContactIdKind::Account, "account:bob_acct", true}};
   bob.signing_public_key_b64 = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=";
   if (auto kem = MockPeerKemPublicKeyB64()) {
     bob.kem_public_key_b64 = *kem;
@@ -170,11 +170,11 @@ Roe<std::vector<mesh::DirectoryHit>> MockDirectoryClient::SearchPeople(const std
   }
 
   if (query.empty()) {
-    return std::vector<mesh::DirectoryHit>{alice, bob};
+    return std::vector<DirectoryHit>{alice, bob};
   }
 
-  std::vector<mesh::DirectoryHit> out;
-  for (const mesh::DirectoryHit& hit : {alice, bob}) {
+  std::vector<DirectoryHit> out;
+  for (const DirectoryHit& hit : {alice, bob}) {
     if (hit.display_name.find(query) != std::string::npos || hit.nickname.find(query) != std::string::npos) {
       out.push_back(hit);
       continue;
@@ -183,7 +183,7 @@ Roe<std::vector<mesh::DirectoryHit>> MockDirectoryClient::SearchPeople(const std
       out.push_back(hit);
       continue;
     }
-    for (const mesh::ContactId& id : hit.ids) {
+    for (const ContactId& id : hit.ids) {
       if (id.value.find(query) != std::string::npos) {
         out.push_back(hit);
         break;
@@ -193,17 +193,17 @@ Roe<std::vector<mesh::DirectoryHit>> MockDirectoryClient::SearchPeople(const std
   return out;
 }
 
-Roe<mesh::DirectoryHit> MockDirectoryClient::LookupByAccount(const std::string& account_id) {
+Roe<DirectoryHit> MockDirectoryClient::LookupByAccount(const std::string& account_id) {
   auto hits = SearchPeople("");
   if (!hits) {
     return hits.error();
   }
-  for (const mesh::DirectoryHit& hit : *hits) {
+  for (const DirectoryHit& hit : *hits) {
     if (hit.account_id && *hit.account_id == account_id) {
       return hit;
     }
-    for (const mesh::ContactId& id : hit.ids) {
-      if (id.kind == mesh::ContactIdKind::Account && id.value == account_id) {
+    for (const ContactId& id : hit.ids) {
+      if (id.kind == ContactIdKind::Account && id.value == account_id) {
         return hit;
       }
     }

@@ -404,12 +404,6 @@ jobs:
             echo "::error::core fetched pp-cpp-third-party although the consumer had googletest and zlib"
             exit 1
           fi
-      # Code written against an earlier minor that includes only OwnCards.h and names the resolver still compiles
-      # (cmake/consumers/own-cards): a moved header leaves a forwarding one until core's next major (DG008).
-      - name: OwnCards.h as code written against 7.24 includes it
-        run: |
-          cmake -S cmake/consumers/own-cards -B build-own-cards -G Ninja
-          cmake --build build-own-cards --target own_cards
 
   # An app's build (PP_HEADLESS=OFF) and its tests, on Linux: what the build job's headless build leaves out (the
   # directory's readers, OwnCards, people's peers library and the client's tests on it). Not yet one of the jobs

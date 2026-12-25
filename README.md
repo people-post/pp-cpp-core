@@ -4,8 +4,14 @@ The capabilities every people-post app builds on: a capability lives in the lowe
 these five are pinned by every app. The node services left in v3.0.0 for a node's own library, with the Amp and mesh
 pins: core is the person's world with no mesh host and no Amp. v4.0.0 carries the host's limits in the mesh config
 (`mesh.limits`, pp-cpp-mesh-types v2.0.0): `mesh.capacity.links` left for `mesh.limits.max_links`
-([product](docs/capability-product.md)). v5.0.0 names no app: the app sets its product identity (folder, log, crash title, upgrade URL) at startup, the
-runtime variables are `PP_*` (the old `PP_BROWSER_*` read with a warning), and the backend's names are neutral.
+([product](docs/capability-product.md)). v5.0.0 names no app: the app sets its product identity (folder, log, crash
+title, upgrade URL) at startup, the runtime variables are `PP_*` (the old `PP_BROWSER_*` read with a warning), and the
+backend's names are neutral. v8.0.0 ends the people directory's move (pp-specs programs/dependency-graph DG008): its
+words are core's own ([people](docs/capability-people.md)), pp-cpp-mesh-types v3.0.0 is pinned, the forwarding headers
+and the readers' mesh-client constructors of v7.25.0 are gone, and the live paths' timers are the host's settings, not
+`MeshLimits`' ([product](docs/capability-product.md)). Deprecated names that wait for a later major, kept in v8.0.0:
+`RetiredKeychainBackup.h`, `RecoveryKeys::relay_operator_seed`, EnvRead.h's top-level `WarnNotAWholeNumber`, and
+`base/`'s `Diag.h`, `Metrics.h`, `ShareableLine.h` and `StartupTiming.h` names.
 
 | Capability | What | Used by |
 |------------|------|---------|

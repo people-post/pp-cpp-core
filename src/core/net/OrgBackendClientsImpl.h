@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/directory/IPeopleDirectory.h"
-#include "mesh/types/DirectoryTypes.h"
+#include "core/net/IDirectoryBackend.h"
 #include "core/net/BlobClient.h"
 #include "core/net/ClientCompat.h"
 #include "core/net/HttpClient.h"
@@ -68,7 +67,7 @@ private:
   Keep keep_;
 };
 
-class HttpDirectoryClient : public mesh::IDirectoryClient, public IPeopleDirectory {
+class HttpDirectoryClient : public IDirectoryBackend {
 public:
   /**
    * `timeout` bounds each request; `cards`, when given, gets the card a lookup answer carries; `public_only`: https to
@@ -76,8 +75,8 @@ public:
    */
   explicit HttpDirectoryClient(std::string base_url, HttpTimeout timeout = {},
                                std::shared_ptr<const DirectoryCardSink> cards = nullptr, bool public_only = false);
-  Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string& query) override;
-  Roe<mesh::DirectoryHit> LookupByAccount(const std::string& account_id) override;
+  Roe<std::vector<DirectoryHit>> SearchPeople(const std::string& query) override;
+  Roe<DirectoryHit> LookupByAccount(const std::string& account_id) override;
   Roe<std::vector<mesh::MeshNodeHit>> ListMeshNodes() override;
 
 private:
@@ -90,7 +89,7 @@ private:
 /** What a relay keeps for an account (`GET /v1/users/by-account/{account_id}`): its row, and the card it registered. */
 struct StoredAccountRow {
   /** The row: keys, nickname, photo, device endpoints (as a directory hit). */
-  mesh::DirectoryHit hit;
+  DirectoryHit hit;
   /** The account card it registered with (`account_card`); none when it gave none. */
   std::optional<pp::common::Object> card;
 };
@@ -113,15 +112,15 @@ Roe<std::optional<pp::common::Object>> FetchStoredAccountCard(const std::string&
                                                               const std::string& account_id, bool public_only = false);
 
 /** Try each backend in order until one succeeds. */
-class FailoverDirectoryClient : public mesh::IDirectoryClient, public IPeopleDirectory {
+class FailoverDirectoryClient : public IDirectoryBackend {
 public:
-  explicit FailoverDirectoryClient(std::vector<std::unique_ptr<mesh::IDirectoryClient>> backends);
-  Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string& query) override;
-  Roe<mesh::DirectoryHit> LookupByAccount(const std::string& account_id) override;
+  explicit FailoverDirectoryClient(std::vector<std::unique_ptr<IDirectoryBackend>> backends);
+  Roe<std::vector<DirectoryHit>> SearchPeople(const std::string& query) override;
+  Roe<DirectoryHit> LookupByAccount(const std::string& account_id) override;
   Roe<std::vector<mesh::MeshNodeHit>> ListMeshNodes() override;
 
 private:
-  std::vector<std::unique_ptr<mesh::IDirectoryClient>> backends_;
+  std::vector<std::unique_ptr<IDirectoryBackend>> backends_;
 };
 
 /**

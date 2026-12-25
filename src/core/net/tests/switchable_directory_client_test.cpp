@@ -10,17 +10,15 @@
 namespace pp::core {
 namespace {
 
-class NamedDirectory : public mesh::IDirectoryClient {
+class NamedDirectory : public IDirectoryBackend {
 public:
   explicit NamedDirectory(std::string name) : name_(std::move(name)) {}
-  Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string&) override {
-    return std::vector<mesh::DirectoryHit>{Hit()};
-  }
-  Roe<mesh::DirectoryHit> LookupByAccount(const std::string&) override { return Hit(); }
+  Roe<std::vector<DirectoryHit>> SearchPeople(const std::string&) override { return std::vector<DirectoryHit>{Hit()}; }
+  Roe<DirectoryHit> LookupByAccount(const std::string&) override { return Hit(); }
 
 private:
-  mesh::DirectoryHit Hit() const {
-    mesh::DirectoryHit hit;
+  DirectoryHit Hit() const {
+    DirectoryHit hit;
     hit.hit_id = name_;
     return hit;
   }
@@ -37,7 +35,7 @@ TEST(SwitchableDirectoryClientTest, WithNoBackendEveryLookupSaysNotConfigured) {
 
 TEST(SwitchableDirectoryClientTest, AHolderFollowsTheConfiguredBackendAcrossChanges) {
   SwitchableDirectoryClient directory;
-  mesh::IDirectoryClient& held = directory; // what a resolver keeps
+  IPeopleDirectory& held = directory; // what a resolver keeps
 
   directory.SetBackend(std::make_shared<NamedDirectory>("first"));
   EXPECT_TRUE(directory.Configured());

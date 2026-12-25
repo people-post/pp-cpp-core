@@ -24,7 +24,7 @@ AccountLockerState SampleState() {
   bob.id = "c1";
   bob.local.display_name = "Bob from work";
   bob.remote.nickname = "bob";
-  bob.remote.ids.push_back({mesh::ContactIdKind::Account, "account:bob", true});
+  bob.remote.ids.push_back({ContactIdKind::Account, "account:bob", true});
   SyncContactMirrors(bob);
   state.contacts = {bob};
   AccountStateGroup group;
@@ -117,7 +117,7 @@ TEST(AccountLockerTest, PublishingMergesWhatAnotherDeviceStored) {
   AccountLockerState stored = SampleState();
   Contact carol;
   carol.id = "c2";
-  carol.remote.ids.push_back({mesh::ContactIdKind::Account, "account:carol", true});
+  carol.remote.ids.push_back({ContactIdKind::Account, "account:carol", true});
   SyncContactMirrors(carol);
   stored.contacts.push_back(carol);
   stored.contacts[0].local.display_name = "Bob (laptop's name)";

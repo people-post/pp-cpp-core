@@ -4,12 +4,5 @@
 # count the pp_* targets a folder's CMakeLists.txt names.
 #
 # The capability order holds, and the product's base (foundation/data, platform, i18n) is the apps' alone. A new edge
-# against the order fails the gate; fix it, do not list it. The one exception is a forwarding header at a moved file's
-# old path (pp-specs programs/dependency-graph DG008, step 1). Each goes at core's next major (step 6), and its lines
-# with it:
-#   types/MeshConfig.h -> product/MeshConfig.h
-#   people/AccountKeyResolver.h -> net/AccountKeyResolver.h, with people's peers library linking pp_core_net where
-#   the build has net (the people capability alone still configures)
-base -> product 1
-people -> net 1
-link people -> net 1
+# against the order fails the gate; fix it, do not list it. None is listed: the last ones, DG008's forwarding headers,
+# went in v8.0.0.

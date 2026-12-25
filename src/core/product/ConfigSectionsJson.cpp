@@ -181,7 +181,8 @@ void WriteLimitDuration(Object& object, const char* key, const std::optional<Dur
   }
 }
 
-Object MeshLimitsToObject(const mesh::MeshLimits& limits) {
+/** The `limits` section: the host's limits and, under the same keys as before they left MeshLimits, the path timers. */
+Object MeshLimitsToObject(const mesh::MeshLimits& limits, const PathTimers& timers) {
   Object object;
   WriteLimitCount(object, "max_links", limits.max_links);
   WriteLimitCount(object, "max_pending_inbound", limits.max_pending_inbound);
@@ -192,18 +193,17 @@ Object MeshLimitsToObject(const mesh::MeshLimits& limits) {
   WriteLimitDuration(object, "min_rekey_interval_ms", limits.min_rekey_interval);
   WriteLimitDuration(object, "unanswered_send_window_ms", limits.unanswered_send_window);
   WriteLimitDuration(object, "turn_budget_us", limits.turn_budget);
-  WriteLimitDuration(object, "active_heartbeat_ms", limits.active_heartbeat);
-  WriteLimitDuration(object, "standby_heartbeat_ms", limits.standby_heartbeat);
-  WriteLimitDuration(object, "active_silence_failover_ms", limits.active_silence_failover);
-  WriteLimitDuration(object, "active_silence_lost_ms", limits.active_silence_lost);
-  WriteLimitDuration(object, "reconnect_window_ms", limits.reconnect_window);
-  WriteLimitDuration(object, "migrate_timeout_ms", limits.migrate_timeout);
+  WriteLimitDuration(object, "active_heartbeat_ms", timers.active_heartbeat);
+  WriteLimitDuration(object, "standby_heartbeat_ms", timers.standby_heartbeat);
+  WriteLimitDuration(object, "active_silence_failover_ms", timers.active_silence_failover);
+  WriteLimitDuration(object, "active_silence_lost_ms", timers.active_silence_lost);
+  WriteLimitDuration(object, "migrate_timeout_ms", timers.migrate_timeout);
   return object;
 }
 
 /**
- * Each key read replaces that limit; one absent, null or out of range leaves it as it was. The link table and the
- * timers are positive; an Amp budget, the rekey interval and the turn budget may be 0 (off).
+ * Each key read replaces that limit; one absent, null or out of range leaves it as it was. The link table is
+ * positive; an Amp budget, the rekey interval and the turn budget may be 0 (off).
  */
 void MeshLimitsFromObject(const Object& object, mesh::MeshLimits& limits) {
   ReadLimitCount(object, "max_links", LimitRange::Positive, limits.max_links);
@@ -216,15 +216,12 @@ void MeshLimitsFromObject(const Object& object, mesh::MeshLimits& limits) {
   // 0: a link's unanswered sends are never probed.
   ReadLimitDuration(object, "unanswered_send_window_ms", LimitRange::NonNegative, limits.unanswered_send_window);
   ReadLimitDuration(object, "turn_budget_us", LimitRange::NonNegative, limits.turn_budget);
-  ReadLimitDuration(object, "active_heartbeat_ms", LimitRange::Positive, limits.active_heartbeat);
-  ReadLimitDuration(object, "standby_heartbeat_ms", LimitRange::Positive, limits.standby_heartbeat);
-  ReadLimitDuration(object, "active_silence_failover_ms", LimitRange::Positive, limits.active_silence_failover);
-  ReadLimitDuration(object, "active_silence_lost_ms", LimitRange::Positive, limits.active_silence_lost);
-  ReadLimitDuration(object, "reconnect_window_ms", LimitRange::Positive, limits.reconnect_window);
-  ReadLimitDuration(object, "migrate_timeout_ms", LimitRange::Positive, limits.migrate_timeout);
 }
 
-/** The five path timers from the same keys and ranges as MeshLimitsFromObject reads them into `limits`. */
+/**
+ * The five path timers, from the keys they had in MeshLimits (each positive). `reconnect_window_ms`, the sixth, is
+ * the live session's own option now: a file that has it still loads, and it is neither read nor written.
+ */
 void PathTimersFromObject(const Object& object, PathTimers& timers) {
   ReadLimitDuration(object, "active_heartbeat_ms", LimitRange::Positive, timers.active_heartbeat);
   ReadLimitDuration(object, "standby_heartbeat_ms", LimitRange::Positive, timers.standby_heartbeat);
@@ -233,26 +230,11 @@ void PathTimersFromObject(const Object& object, PathTimers& timers) {
   ReadLimitDuration(object, "migrate_timeout_ms", LimitRange::Positive, timers.migrate_timeout);
 }
 
-/** `limits` as written: a path timer it leaves unset takes the host settings' own (MeshConfig::path_timers). */
-mesh::MeshLimits LimitsWithPathTimers(mesh::MeshLimits limits, const PathTimers& timers) {
-  auto fill = [](std::optional<std::chrono::milliseconds>& limit, const std::optional<std::chrono::milliseconds>& own) {
-    if (!limit) {
-      limit = own;
-    }
-  };
-  fill(limits.active_heartbeat, timers.active_heartbeat);
-  fill(limits.standby_heartbeat, timers.standby_heartbeat);
-  fill(limits.active_silence_failover, timers.active_silence_failover);
-  fill(limits.active_silence_lost, timers.active_silence_lost);
-  fill(limits.migrate_timeout, timers.migrate_timeout);
-  return limits;
-}
-
-bool AnyLimitSet(const mesh::MeshLimits& limits) {
+bool AnyLimitSet(const mesh::MeshLimits& limits, const PathTimers& timers) {
   return limits.max_links || limits.max_pending_inbound || limits.per_source || limits.max_sources ||
          limits.per_association || limits.opens || limits.min_rekey_interval || limits.unanswered_send_window ||
-         limits.turn_budget || limits.active_heartbeat || limits.standby_heartbeat || limits.active_silence_failover ||
-         limits.active_silence_lost || limits.reconnect_window || limits.migrate_timeout;
+         limits.turn_budget || timers.active_heartbeat || timers.standby_heartbeat || timers.active_silence_failover ||
+         timers.active_silence_lost || timers.migrate_timeout;
 }
 
 /**
@@ -450,9 +432,8 @@ Object MeshConfigToObject(const MeshConfig& config) {
   object.set("pricing", MeshPricingToObject(config.pricing));
   object.set("media_relay_budget", MediaRelayBudgetToObject(config.media_relay_budget));
   object.set("capacity", MeshCapacityToObject(config.capacity));
-  const mesh::MeshLimits limits = LimitsWithPathTimers(config.limits, config.path_timers);
-  if (AnyLimitSet(limits)) {
-    object.set("limits", MeshLimitsToObject(limits));
+  if (AnyLimitSet(config.limits, config.path_timers)) {
+    object.set("limits", MeshLimitsToObject(config.limits, config.path_timers));
   }
   object.set("media_relay_video", MediaRelayVideoToObject(config.media_relay_video));
   return object;

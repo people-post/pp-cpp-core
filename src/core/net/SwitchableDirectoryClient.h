@@ -1,8 +1,6 @@
 #pragma once
 
-#include "core/directory/IPeopleDirectory.h"
-
-#include "mesh/types/IDirectoryClient.h"
+#include "core/net/IDirectoryBackend.h"
 
 #include <memory>
 #include <mutex>
@@ -17,21 +15,21 @@ namespace pp::core {
  * (a config change) never leaves a holder with a freed client; a call already running keeps the old
  * backend alive until it returns. Thread-safe.
  */
-class SwitchableDirectoryClient : public mesh::IDirectoryClient, public IPeopleDirectory {
+class SwitchableDirectoryClient : public IDirectoryBackend {
 public:
   /** `backend` may be null: no directory. */
-  void SetBackend(std::shared_ptr<mesh::IDirectoryClient> backend);
+  void SetBackend(std::shared_ptr<IDirectoryBackend> backend);
   bool Configured() const;
 
-  Roe<std::vector<mesh::DirectoryHit>> SearchPeople(const std::string& query) override;
-  Roe<mesh::DirectoryHit> LookupByAccount(const std::string& account_id) override;
+  Roe<std::vector<DirectoryHit>> SearchPeople(const std::string& query) override;
+  Roe<DirectoryHit> LookupByAccount(const std::string& account_id) override;
   Roe<std::vector<mesh::MeshNodeHit>> ListMeshNodes() override;
 
 private:
-  std::shared_ptr<mesh::IDirectoryClient> Backend() const;
+  std::shared_ptr<IDirectoryBackend> Backend() const;
 
   mutable std::mutex mutex_;
-  std::shared_ptr<mesh::IDirectoryClient> backend_;
+  std::shared_ptr<IDirectoryBackend> backend_;
 };
 
 } // namespace pp::core

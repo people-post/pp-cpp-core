@@ -92,15 +92,14 @@ std::vector<Contact> TwoContacts() {
   full.local.display_name = "Alice (work)";
   full.local.trust = TrustLevel::Friendly;
   full.remote.nickname = "alice";
-  full.remote.ids = {{mesh::ContactIdKind::Account, "account:alice", true},
-                     {mesh::ContactIdKind::PeerId, "12D3KooWAlice", false}};
+  full.remote.ids = {{ContactIdKind::Account, "account:alice", true}, {ContactIdKind::PeerId, "12D3KooWAlice", false}};
   full.remote.endpoints = {{"12D3KooWAlice",
                             {"/ip4/1.2.3.4/tcp/4001/p2p/12D3KooWAlice"},
                             1761235200,
                             {"QmYyQSo1c1Ym7orWxLYvCrM2EmxFTANf8wXmmE7DWjhx5N"}}};
   full.remote.multiaddrs = {"/ip4/1.2.3.4/tcp/4001/p2p/12D3KooWAlice"};
   full.remote.fetched_at = 1761235200123;
-  full.remote.icon = mesh::ProfileIconRef{"", "blob-alice", "image/png"};
+  full.remote.icon = ProfileIconRef{"", "blob-alice", "image/png"};
   full.remote.locator_relay = "https://relay.example";
   full.remote.locator_relay_id = test::RelayIdOf(0x11);
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mesh/types/DirectoryTypes.h"
+#include "core/directory/DirectoryWords.h"
 #include "core/types/CommonNames.h"
 
 #include <optional>
@@ -14,7 +14,7 @@ struct DirectoryAnswer {
   /** The directory's base URL, to say which could not be reached. */
   std::string origin;
   /** None: no answer (a failure, a timeout). */
-  std::optional<std::vector<mesh::DirectoryHit>> hits;
+  std::optional<std::vector<DirectoryHit>> hits;
   std::string error;
 };
 
@@ -23,7 +23,7 @@ struct DirectoryAnswer {
  * ID, the KEM key carries the account's binding). A hit with no account or a key missing does not, nor one whose keys
  * need a newer app (`keys_update_needed`).
  */
-bool DirectoryHitKeysVerify(const mesh::DirectoryHit& hit);
+bool DirectoryHitKeysVerify(const DirectoryHit& hit);
 
 /**
  * One list from several directories' answers, the first one's (the preferred relay's) first, then each next one's
@@ -32,6 +32,6 @@ bool DirectoryHitKeysVerify(const mesh::DirectoryHit& hit);
  * entry's endpoint times are its relay's unsigned word and decide nothing). A hit with no Account ID is kept once per
  * hit id. Directories that gave no answer add nothing.
  */
-std::vector<mesh::DirectoryHit> MergeDirectoryAnswers(const std::vector<DirectoryAnswer>& answers);
+std::vector<DirectoryHit> MergeDirectoryAnswers(const std::vector<DirectoryAnswer>& answers);
 
 } // namespace pp::core

@@ -52,6 +52,7 @@ pp_core_add_lib_library(pp_core_net
     pp_core_tls
     pp_core_people
     pp_core_payment_codec
+    pp_mesh_types # the directory's node list is the mesh's
     CURL::libcurl)
 
 # Post-DNS SSRF guard socket (OS backend next to HttpClient).

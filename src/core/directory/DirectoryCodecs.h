@@ -10,8 +10,10 @@
 
 #include "common/Value.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace pp::core {
@@ -28,8 +30,20 @@ void AppendContactIdsFromJson(const pp::common::Object& json, std::vector<Contac
 pp::common::Value MultiaddrsToJson(const std::vector<std::string>& multiaddrs);
 void ParseMultiaddrsArray(const pp::common::Array& arr, std::vector<std::string>& multiaddrs);
 
+/**
+ * The bound on a device's relays as read: at most kMaxDeviceRelays names, each a name by IsDeviceRelayName. Another
+ * entry is dropped; past the count, the first ones are kept in their order. The bound is wider than the mesh's rule for
+ * the relays a host names (at most 4, each a PeerId's text: base58, at most 46 characters), so a row that rule keeps
+ * whole reads back the same. Which names the mesh dials is its own rule, applied where it takes a row.
+ */
+inline constexpr size_t kMaxDeviceRelays = 8;
+inline constexpr size_t kMaxDeviceRelayBytes = 128;
+
+/** A name a device's relays may hold: 1 to kMaxDeviceRelayBytes ASCII letters and digits. */
+bool IsDeviceRelayName(std::string_view name);
+
 pp::common::Value DirectoryEndpointsToJson(const std::vector<DirectoryDevice>& endpoints);
-/** Appends each device with a PeerId; its relays are kept as the relays a host names (mesh/types/RelayNames.h). */
+/** Appends each device with a PeerId; its relays are kept within the bound above. */
 void ParseDirectoryEndpointsArray(const pp::common::Array& arr, std::vector<DirectoryDevice>& endpoints);
 
 std::optional<ProfileIconRef> ProfileIconRefFromJson(const pp::common::Object& json);

@@ -12,7 +12,7 @@ Contact Person(const std::string& id, const std::string& account, const std::str
   Contact c;
   c.id = id;
   c.local.display_name = remark;
-  c.remote.ids.push_back({mesh::ContactIdKind::Account, account, true});
+  c.remote.ids.push_back({ContactIdKind::Account, account, true});
   SyncContactMirrors(c);
   return c;
 }

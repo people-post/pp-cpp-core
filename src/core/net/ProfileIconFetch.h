@@ -10,10 +10,9 @@
 
 namespace pp::core {
 
-Roe<void> FetchProfileIcon(const std::string& profile_dir, const std::string& cache_key,
-                           const mesh::ProfileIconRef& icon);
+Roe<void> FetchProfileIcon(const std::string& profile_dir, const std::string& cache_key, const ProfileIconRef& icon);
 
 Roe<void> FetchProfileIconIfNeeded(const std::string& profile_dir, const std::string& cache_key,
-                                   const mesh::ProfileIconRef& icon);
+                                   const ProfileIconRef& icon);
 
 } // namespace pp::core

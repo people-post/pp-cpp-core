@@ -24,7 +24,7 @@ struct RecoveryKeys {
   ByteVector locker_signing_seed;  // 32 — MlDsa::GenerateKeyPairFromSeed; signs snapshots
   /**
    * 32 — one operator key for all of the account's nodes (label `relay-operator`). Deprecated: each node has its own
-   * (DeriveRelayOperatorSeed); this goes at the next major. No app uses it.
+   * (DeriveRelayOperatorSeed); this goes at a later major (kept in v8.0.0). No app uses it.
    */
   ByteVector relay_operator_seed;
 };

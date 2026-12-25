@@ -35,8 +35,8 @@ void WarnNotAWholeNumber(const char* name, const char* value, LimitRange range);
 } // namespace detail
 
 /**
- * Deprecated: not an API (the templates below use detail::WarnNotAWholeNumber); removed at the next major. Same as
- * detail::WarnNotAWholeNumber.
+ * Deprecated: not an API (the templates below use detail::WarnNotAWholeNumber); removed at a later major (kept in
+ * v8.0.0). Same as detail::WarnNotAWholeNumber.
  */
 void WarnNotAWholeNumber(const char* name, const char* value, LimitRange range);
 

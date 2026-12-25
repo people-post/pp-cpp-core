@@ -34,10 +34,6 @@ Object MustParseObject(const std::string& json_utf8) {
   return parsed.value_or(Object{});
 }
 
-// The words are mesh-types' own until the core major: a value passes either way without a copy.
-static_assert(std::is_same_v<ContactId, pp::mesh::ContactId>);
-static_assert(std::is_same_v<DirectoryDevice, pp::mesh::DirectoryEndpoint>);
-static_assert(std::is_same_v<DirectoryHit, pp::mesh::DirectoryHit>);
 static_assert(std::is_abstract_v<IPeopleDirectory>);
 
 // Stored contacts and the wire carry these spellings: they never change.
@@ -122,6 +118,60 @@ TEST(DirectoryCodecs, HitBytesAreFrozen) {
   ASSERT_EQ(again.ids.size(), 2u);
   EXPECT_EQ(again.ids[1].kind, ContactIdKind::PeerId);
   EXPECT_EQ(again.ids[1].value, "12D3KooWX");
+}
+
+/** A PeerId's text as long as the mesh's rule accepts one: `Qm` and 44 more base58 characters. */
+std::string LongestPeerId(const char fill) {
+  return "Qm" + std::string(44, fill);
+}
+
+std::vector<DirectoryDevice> ReadDevices(const std::string& json) {
+  std::vector<DirectoryDevice> devices;
+  ParseDirectoryEndpointsArray(*MustParseObject(json).getArray("endpoints"), devices);
+  return devices;
+}
+
+// The codec's bound is wider than the mesh's rule (DirectoryCodecs.h): a row at the rule's limits, four names each as
+// long as a PeerId's text can be, reads and writes back byte for byte.
+TEST(DirectoryCodecs, ARowAtTheMeshRulesLimitsRoundTrips) {
+  static_assert(kMaxDeviceRelays >= 4 && kMaxDeviceRelayBytes >= 46);
+  const DirectoryDevice device{
+      "12D3KooWA", {}, 5, {LongestPeerId('a'), LongestPeerId('b'), LongestPeerId('c'), LongestPeerId('d')}};
+  Object row;
+  row.set("endpoints", DirectoryEndpointsToJson({device}));
+  const std::string bytes = DumpJson(row);
+
+  const std::vector<DirectoryDevice> again = ReadDevices(bytes);
+  ASSERT_EQ(again.size(), 1u);
+  EXPECT_EQ(again[0].relays, device.relays);
+  Object rewritten;
+  rewritten.set("endpoints", DirectoryEndpointsToJson(again));
+  EXPECT_EQ(DumpJson(rewritten), bytes);
+}
+
+// Past the bound: a name that is empty, too long or not letters and digits is dropped, and past the count the first
+// ones are kept, in their order. What the mesh dials of them is its own rule's.
+TEST(DirectoryCodecs, ADevicesRelaysAreReadWithinTheBound) {
+  EXPECT_TRUE(IsDeviceRelayName(std::string(kMaxDeviceRelayBytes, 'z')));
+  EXPECT_FALSE(IsDeviceRelayName(std::string(kMaxDeviceRelayBytes + 1, 'z')));
+  EXPECT_FALSE(IsDeviceRelayName(""));
+  EXPECT_FALSE(IsDeviceRelayName("/ip4/1.2.3.4/tcp/1"));
+  EXPECT_FALSE(IsDeviceRelayName("Qm\xc3\xa9"));
+
+  const std::string too_long(kMaxDeviceRelayBytes + 1, 'z');
+  std::string names = R"("", "/dns/relay.example", ")" + too_long + R"(", 7)";
+  std::vector<std::string> expected;
+  for (int i = 0; i < 10; ++i) {
+    const std::string name = "relay" + std::to_string(i);
+    names += R"(, ")" + name + R"(")";
+    if (expected.size() < kMaxDeviceRelays) {
+      expected.push_back(name);
+    }
+  }
+  const std::vector<DirectoryDevice> devices =
+      ReadDevices(R"({"endpoints":[{"peer_id":"12D3KooWA","relays":[)" + names + "]}]}");
+  ASSERT_EQ(devices.size(), 1u);
+  EXPECT_EQ(devices[0].relays, expected);
 }
 
 } // namespace

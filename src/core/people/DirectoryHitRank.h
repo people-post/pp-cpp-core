@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mesh/types/DirectoryTypes.h"
+#include "core/directory/DirectoryWords.h"
 #include "core/types/CommonNames.h"
 
 #include <optional>
@@ -15,7 +15,7 @@ namespace pp::core {
  * then prefix matches, then the rest in the server's order. Stable, so ties keep the server's ranking.
  * (Kenneth 2026-10-23: searching a nickname must put that person first.)
  */
-void RankDirectoryHits(std::vector<mesh::DirectoryHit>& hits, const std::string& query);
+void RankDirectoryHits(std::vector<DirectoryHit>& hits, const std::string& query);
 
 /**
  * Canonical exact-lookup id for a query: trims whitespace; "account:…" kept as is; a bare
@@ -30,6 +30,6 @@ bool HasExactIdPrefix(std::string_view query);
  * True when `query` is an exact id and `hit` carries that id (account_id or any of its ids). A bare token
  * that fell through to a name search and matched a nickname is not an exact match.
  */
-bool HitMatchesExactPeopleId(const mesh::DirectoryHit& hit, std::string_view query);
+bool HitMatchesExactPeopleId(const DirectoryHit& hit, std::string_view query);
 
 } // namespace pp::core

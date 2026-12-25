@@ -27,9 +27,9 @@ struct PeerDisplayLabel {
 std::string FormatContactTitle(const Contact& contact);
 
 /** The name a directory hit goes by (nickname, else display name); empty when it has none. */
-std::string DirectoryHitName(const mesh::DirectoryHit& hit);
+std::string DirectoryHitName(const DirectoryHit& hit);
 
 /** Unverified directory nickname: "~nick @account:…". Empty nickname → empty unless id present. */
-std::string FormatDirectoryTitle(const mesh::DirectoryHit& hit);
+std::string FormatDirectoryTitle(const DirectoryHit& hit);
 
 } // namespace pp::core

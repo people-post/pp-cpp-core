@@ -8,7 +8,7 @@ namespace pp::core {
 
 namespace {
 
-std::string ExtensionFromProfileIcon(const mesh::ProfileIconRef& icon) {
+std::string ExtensionFromProfileIcon(const ProfileIconRef& icon) {
   if (!icon.kind.empty()) {
     if (icon.kind == "image/jpeg" || icon.kind == "image/jpg") {
       return "jpg";
@@ -36,8 +36,7 @@ std::vector<uint8_t> BytesFromHttpBody(const std::string& body) {
 
 } // namespace
 
-Roe<void> FetchProfileIcon(const std::string& profile_dir, const std::string& cache_key,
-                           const mesh::ProfileIconRef& icon) {
+Roe<void> FetchProfileIcon(const std::string& profile_dir, const std::string& cache_key, const ProfileIconRef& icon) {
   if (icon.url.empty()) {
     return Error("Profile icon URL is required");
   }
@@ -68,7 +67,7 @@ Roe<void> FetchProfileIcon(const std::string& profile_dir, const std::string& ca
 }
 
 Roe<void> FetchProfileIconIfNeeded(const std::string& profile_dir, const std::string& cache_key,
-                                   const mesh::ProfileIconRef& icon) {
+                                   const ProfileIconRef& icon) {
   if (icon.url.empty() || cache_key.empty()) {
     return Roe<void>{};
   }

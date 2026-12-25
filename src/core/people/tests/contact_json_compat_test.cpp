@@ -1,7 +1,7 @@
 #include "core/people/ContactJson.h"
 #include "common/ValueJson.h"
-// The old path, kept on purpose: it forwards to core/directory/DirectoryCodecs.h until the next major.
-#include "core/people/types/DirectoryJson.h"
+#include "core/directory/DirectoryCodecs.h"
+#include "mesh/types/RelayNames.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/KemKeyBinding.h"
 #include "core/crypto/TypedBlob.h"
@@ -65,7 +65,7 @@ TEST(ContactJsonCompat, NestedRoundTripPreservesLocalRemote) {
   contact.local.display_name = "Local Alice";
   contact.local.trust = TrustLevel::Friendly;
   contact.remote.nickname = "alice";
-  contact.remote.ids = {{pp::mesh::ContactIdKind::Account, "account:alice", true}};
+  contact.remote.ids = {{ContactIdKind::Account, "account:alice", true}};
   contact.remote.multiaddrs = {"/ip4/1.2.3.4/tcp/1/p2p/12D3"};
   contact.remote.fetched_at = 1700000000000;
   SyncContactMirrors(contact);
@@ -95,12 +95,12 @@ TEST(ContactJsonCompat, ParsesTheLookupRowByItsAccountId) {
   json.set("kem_public_key_b64", TypedKem());
   json.set("kem_binding_b64", Binding());
 
-  const pp::mesh::DirectoryHit hit = DirectoryHitFromJson(json);
+  const DirectoryHit hit = DirectoryHitFromJson(json);
   EXPECT_EQ(hit.hit_id, "account:demon");
   EXPECT_EQ(hit.nickname, "demon");
   EXPECT_EQ(hit.display_name, "demon");
   ASSERT_EQ(hit.ids.size(), 1u) << "a retired relay id is no id";
-  EXPECT_EQ(hit.ids[0].kind, pp::mesh::ContactIdKind::Account);
+  EXPECT_EQ(hit.ids[0].kind, ContactIdKind::Account);
   EXPECT_EQ(hit.ids[0].value, "account:demon");
   EXPECT_TRUE(hit.ids[0].primary);
   EXPECT_EQ(hit.signing_public_key_b64, TypedSigning());
@@ -120,11 +120,11 @@ TEST(ContactJsonCompat, ARowsKeysAreReadByTheirShape) {
     row.set("kem_binding_b64", binding);
     return DirectoryHitFromJson(row);
   };
-  const pp::mesh::DirectoryHit ok = read(TypedSigning(), TypedKem(), Binding());
+  const DirectoryHit ok = read(TypedSigning(), TypedKem(), Binding());
   EXPECT_TRUE(ok.signing_public_key_b64 && ok.kem_public_key_b64 && ok.kem_binding_b64);
   EXPECT_FALSE(ok.keys_update_needed);
 
-  const pp::mesh::DirectoryHit raw = read(Base64Encode(ByteVector(1952, 0x01)), "kemkey", Binding(1));
+  const DirectoryHit raw = read(Base64Encode(ByteVector(1952, 0x01)), "kemkey", Binding(1));
   EXPECT_FALSE(raw.signing_public_key_b64) << "an untyped key (id 1, the wrong size): malformed, dropped";
   EXPECT_FALSE(raw.kem_public_key_b64) << "not base64 of a key: dropped";
   EXPECT_FALSE(raw.kem_binding_b64) << "binding v1: older, dropped";
@@ -139,23 +139,23 @@ TEST(ContactJsonCompat, ARowsKeysAreReadByTheirShape) {
     EXPECT_TRUE(hit.signing_public_key_b64 && hit.kem_public_key_b64 && hit.kem_binding_b64)
         << what << ": kept as received";
   }
-  const pp::mesh::DirectoryHit zero = read(TypedSigning(0x42, 0), TypedKem(), Binding(2, 0));
+  const DirectoryHit zero = read(TypedSigning(0x42, 0), TypedKem(), Binding(2, 0));
   EXPECT_FALSE(zero.signing_public_key_b64 || zero.kem_binding_b64) << "id 0: malformed";
   EXPECT_FALSE(zero.keys_update_needed);
 }
 
 TEST(ContactJsonCompat, DirectoryHitRoundTripPreservesKeys) {
-  pp::mesh::DirectoryHit hit;
+  DirectoryHit hit;
   hit.hit_id = "account:x";
   hit.display_name = "X";
   hit.nickname = "x";
-  hit.ids = {{pp::mesh::ContactIdKind::Account, "account:x", true}};
+  hit.ids = {{ContactIdKind::Account, "account:x", true}};
   hit.signing_public_key_b64 = TypedSigning();
   hit.kem_public_key_b64 = TypedKem();
   hit.initiation_floor = 55;
   hit.endpoints = {{"12D3KooWX", {"/ip4/1.2.3.4/tcp/1/p2p/12D3KooWX"}, 99}};
 
-  const pp::mesh::DirectoryHit again = DirectoryHitFromJson(DirectoryHitToJson(hit));
+  const DirectoryHit again = DirectoryHitFromJson(DirectoryHitToJson(hit));
   EXPECT_EQ(again.hit_id, hit.hit_id);
   EXPECT_EQ(again.signing_public_key_b64, TypedSigning());
   EXPECT_EQ(again.kem_public_key_b64, TypedKem());
@@ -178,14 +178,14 @@ TEST(ContactJsonCompat, DirectoryHitIgnoresTopLevelPeerId) {
       "updated_at": 5
     }]
   })");
-  const pp::mesh::DirectoryHit hit = DirectoryHitFromJson(json);
+  const DirectoryHit hit = DirectoryHitFromJson(json);
   ASSERT_EQ(hit.endpoints.size(), 1u);
   EXPECT_EQ(hit.endpoints[0].peer_id, "12D3New");
   ASSERT_EQ(hit.multiaddrs.size(), 1u);
   EXPECT_EQ(hit.multiaddrs[0], "/ip4/1.1.1.1/tcp/1");
   bool saw_legacy = false;
-  for (const pp::mesh::ContactId& id : hit.ids) {
-    if (id.kind == pp::mesh::ContactIdKind::PeerId && id.value == "12D3Legacy") {
+  for (const ContactId& id : hit.ids) {
+    if (id.kind == ContactIdKind::PeerId && id.value == "12D3Legacy") {
       saw_legacy = true;
     }
   }
@@ -194,7 +194,7 @@ TEST(ContactJsonCompat, DirectoryHitIgnoresTopLevelPeerId) {
 
 TEST(ContactJsonCompat, DirectoryHitMissingFloorDefaultsZero) {
   const Object json = MustParseObject(R"({"account_id":"account:y","nickname":"y"})");
-  const pp::mesh::DirectoryHit hit = DirectoryHitFromJson(json);
+  const DirectoryHit hit = DirectoryHitFromJson(json);
   EXPECT_EQ(hit.initiation_floor, 0);
 }
 
@@ -209,7 +209,7 @@ TEST(ContactJsonCompat, ParsesDirectoryIconAndRoundTripsContactRemote) {
     }
   })");
 
-  const pp::mesh::DirectoryHit hit = DirectoryHitFromJson(json);
+  const DirectoryHit hit = DirectoryHitFromJson(json);
   ASSERT_TRUE(hit.icon.has_value());
   EXPECT_EQ(hit.icon->url, "https://cdn.example/icon.jpg");
   EXPECT_EQ(hit.icon->blob_id, "blob-1");
@@ -227,13 +227,15 @@ TEST(ContactJsonCompat, ParsesDirectoryIconAndRoundTripsContactRemote) {
   EXPECT_EQ(again.remote.icon->url, hit.icon->url);
   EXPECT_EQ(again.remote.icon->blob_id, hit.icon->blob_id);
 
-  const pp::mesh::DirectoryHit hit_again = DirectoryHitFromJson(DirectoryHitToJson(hit));
+  const DirectoryHit hit_again = DirectoryHitFromJson(DirectoryHitToJson(hit));
   ASSERT_TRUE(hit_again.icon.has_value());
   EXPECT_EQ(hit_again.icon->url, hit.icon->url);
 }
 
-// A lookup row's endpoints name their relays as a reader keeps them (PeerIds only, not the endpoint itself, no
-// repeats, at most four), and a hit written back keeps them; an endpoint naming none writes no `relays`.
+// A lookup row's endpoints keep their relays as read, within the codec's bound (DirectoryCodecs.h), and a hit written
+// back keeps them; an endpoint naming none writes no `relays`. The mesh's rule for the relays a host names (PeerIds
+// only, not the endpoint itself, no repeats, at most four) is the mesh's, where it takes a row: applied to what the
+// hit kept, it keeps the same four as when the codec applied it (before v8.0.0).
 TEST(ContactJsonCompat, DirectoryHitEndpointsNameTheirRelays) {
   const auto peer = [](const char letter) { return "Qm" + std::string(44, letter); };
   const std::string me = peer('M');
@@ -253,15 +255,17 @@ TEST(ContactJsonCompat, DirectoryHitEndpointsNameTheirRelays) {
   json.set("account_id", "account:node");
   json.set("endpoints", ArrayValue({ObjectValue(std::move(endpoint)), ObjectValue(std::move(bare))}));
 
-  const pp::mesh::DirectoryHit hit = DirectoryHitFromJson(json);
+  const DirectoryHit hit = DirectoryHitFromJson(json);
   ASSERT_EQ(hit.endpoints.size(), 2u);
-  const std::vector<std::string> kept{peer('A'), peer('B'), peer('C'), peer('D')};
-  EXPECT_EQ(hit.endpoints[0].relays, kept);
+  const std::vector<std::string> as_read{peer('A'), "junk", me, peer('A'), peer('B'), peer('C'), peer('D'), peer('E')};
+  EXPECT_EQ(hit.endpoints[0].relays, as_read);
   EXPECT_TRUE(hit.endpoints[1].relays.empty());
+  const std::vector<std::string> kept{peer('A'), peer('B'), peer('C'), peer('D')};
+  EXPECT_EQ(mesh::NamedRelays(hit.endpoints[0].relays, me), kept);
 
-  const pp::mesh::DirectoryHit again = DirectoryHitFromJson(DirectoryHitToJson(hit));
+  const DirectoryHit again = DirectoryHitFromJson(DirectoryHitToJson(hit));
   ASSERT_EQ(again.endpoints.size(), 2u);
-  EXPECT_EQ(again.endpoints[0].relays, kept);
+  EXPECT_EQ(again.endpoints[0].relays, as_read);
   const Object written_hit = DirectoryHitToJson(hit);
   const Array* written = written_hit.getArray("endpoints");
   ASSERT_NE(written, nullptr);

@@ -58,17 +58,17 @@ TEST(OrgBackendClientFactoryTest, SkipsNonHttpDirectoryProviders) {
 
 namespace {
 
-class ScriptedDirectoryClient : public pp::mesh::IDirectoryClient {
+class ScriptedDirectoryClient : public pp::core::IDirectoryBackend {
 public:
   explicit ScriptedDirectoryClient(bool fail) : fail_(fail) {}
 
-  pp::core::Roe<std::vector<pp::mesh::DirectoryHit>> SearchPeople(const std::string& /*query*/) override {
+  pp::core::Roe<std::vector<pp::core::DirectoryHit>> SearchPeople(const std::string& /*query*/) override {
     if (fail_) {
       return pp::core::Error("scripted search fail");
     }
-    return std::vector<pp::mesh::DirectoryHit>{};
+    return std::vector<pp::core::DirectoryHit>{};
   }
-  pp::core::Roe<pp::mesh::DirectoryHit> LookupByAccount(const std::string& /*account_id*/) override {
+  pp::core::Roe<pp::core::DirectoryHit> LookupByAccount(const std::string& /*account_id*/) override {
     return pp::core::Error("unused");
   }
   pp::core::Roe<std::vector<pp::mesh::MeshNodeHit>> ListMeshNodes() override {
@@ -90,7 +90,7 @@ private:
 } // namespace
 
 TEST(OrgBackendClientFactoryTest, FailoverDirectoryClientUsesSecondBackend) {
-  std::vector<std::unique_ptr<pp::mesh::IDirectoryClient>> backends;
+  std::vector<std::unique_ptr<pp::core::IDirectoryBackend>> backends;
   auto first = std::make_unique<ScriptedDirectoryClient>(true);
   auto second = std::make_unique<ScriptedDirectoryClient>(false);
   auto* second_ptr = second.get();

@@ -4,8 +4,8 @@
 #include "common/ValueJson.h"
 #include "crypto/AlgId.h"
 #include "crypto/SodiumUtil.h"
-#include "mesh/types/RelayNames.h"
 
+#include <algorithm>
 #include <span>
 
 namespace pp::core {
@@ -120,6 +120,15 @@ Value DirectoryEndpointsToJson(const std::vector<DirectoryDevice>& endpoints) {
   return ArrayValue(std::move(out));
 }
 
+bool IsDeviceRelayName(std::string_view name) {
+  if (name.empty() || name.size() > kMaxDeviceRelayBytes) {
+    return false;
+  }
+  return std::all_of(name.begin(), name.end(), [](const char c) {
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+  });
+}
+
 void ParseDirectoryEndpointsArray(const Array& arr, std::vector<DirectoryDevice>& endpoints) {
   for (const Value& item_value : arr.elements) {
     const Object* item = asObject(item_value);
@@ -137,9 +146,15 @@ void ParseDirectoryEndpointsArray(const Array& arr, std::vector<DirectoryDevice>
       endpoint.updated_at = *updated;
     }
     if (const Array* relays = item->getArray("relays")) {
-      std::vector<std::string> named;
-      ParseMultiaddrsArray(*relays, named);
-      endpoint.relays = mesh::NamedRelays(named, endpoint.peer_id);
+      for (const Value& relay_value : relays->elements) {
+        if (endpoint.relays.size() == kMaxDeviceRelays) {
+          break;
+        }
+        auto relay = asString(relay_value);
+        if (relay && IsDeviceRelayName(*relay)) {
+          endpoint.relays.push_back(*relay);
+        }
+      }
     }
     if (!endpoint.peer_id.empty()) {
       endpoints.push_back(std::move(endpoint));

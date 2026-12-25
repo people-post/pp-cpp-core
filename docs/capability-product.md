@@ -11,18 +11,18 @@ The headless part of the product's base that both apps use identically: an app a
 
 **Not here** (the desktop app's own): its config (`AppConfig`, `Config`, `ConfigJson`), preferences and session, its text catalogs, its name and slug (`ProductBranding.h`) and the names it hands core (`SetProductIdentity`, in the base: `core/base/ProductIdentity.h`; `ProductDirBasename` reads its folder name), and the platform hooks only the app uses (assets, credentials, the GUI platform). A node's config is its own, read from the same file keys with the same rules.
 
-**The mesh section** (`MeshConfig`, `core/product/MeshConfig.h`; the old path `core/types/MeshConfig.h` forwards to it until core's next major; `mesh` in the file): besides the role, the seeds and the services' settings, it
+**The mesh section** (`MeshConfig`, `core/product/MeshConfig.h`, since v7.25.0; the old path `core/types/MeshConfig.h` went in v8.0.0; `mesh` in the file): besides the role, the seeds and the services' settings, it
 carries the host's limits, `mesh.limits` (pp-cpp-mesh-types `MeshLimits`, since v4.0.0): overrides of the role's preset
 in the mesh, each key optional and written only when set. Counts are plain numbers — `max_links`,
 `max_pending_inbound`, `per_source`, `max_sources`, `per_association`, `opens`; durations carry their unit —
-`min_rekey_interval_ms`, `unanswered_send_window_ms`, `turn_budget_us`, `active_heartbeat_ms`, `standby_heartbeat_ms`, `active_silence_failover_ms`,
-`active_silence_lost_ms`, `reconnect_window_ms`, `migrate_timeout_ms`. The link table and the timers are positive; an
+`min_rekey_interval_ms`, `unanswered_send_window_ms`, `turn_budget_us`. The link table is positive; an
 Amp budget (`per_source`, `max_sources`, `per_association`, `opens`), `min_rekey_interval_ms`,
 `unanswered_send_window_ms` (a link's unanswered sends never probed) and `turn_budget_us` may be 0 (off). A key absent, `null`, not an integer, negative or out of range is not read (the preset's stays).
-A live path's five timers (`active_heartbeat_ms`, `standby_heartbeat_ms`, `active_silence_failover_ms`,
-`active_silence_lost_ms`, `migrate_timeout_ms`) are also read into the host's own settings, `MeshConfig::path_timers`
-(pp-specs programs/dependency-graph DG008, § 2.6), with the same ranges; on write a limit that is set is written as
-it was, and one left unset takes the path timer's value. `reconnect_window_ms` is `MeshLimits`' only.
+The same section carries a live path's five timers, the host's own settings since v8.0.0 (`MeshConfig::path_timers`,
+pp-specs programs/dependency-graph DG008, § 2.6; no longer in `MeshLimits`): `active_heartbeat_ms`,
+`standby_heartbeat_ms`, `active_silence_failover_ms`, `active_silence_lost_ms`, `migrate_timeout_ms`, each positive.
+The keys and the file are as before. `reconnect_window_ms` is the live session's own option: a file that has it
+loads, and it is not written back.
 `mesh.capacity` keeps `reservations`, `bridges` and `group_calls`. The link table's size was `mesh.capacity.links`
 before v4.0.0: a file that still has it is read into `mesh.limits.max_links` when that is not set, with a warning on
 the `Config` logger naming the new key, and it is never written back.

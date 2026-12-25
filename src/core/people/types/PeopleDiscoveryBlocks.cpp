@@ -27,14 +27,14 @@ std::string Fill(std::string templ, const std::string& name, const std::string& 
   return templ;
 }
 
-std::string PrimaryIdentityValue(const std::vector<mesh::ContactId>& ids) {
-  for (const mesh::ContactId& id : ids) {
-    if (id.kind == mesh::ContactIdKind::Account && id.primary) {
+std::string PrimaryIdentityValue(const std::vector<ContactId>& ids) {
+  for (const ContactId& id : ids) {
+    if (id.kind == ContactIdKind::Account && id.primary) {
       return id.value;
     }
   }
-  for (const mesh::ContactId& id : ids) {
-    if (id.kind == mesh::ContactIdKind::Account) {
+  for (const ContactId& id : ids) {
+    if (id.kind == ContactIdKind::Account) {
       return id.value;
     }
   }
@@ -65,12 +65,12 @@ std::string ShortIdentityId(const std::string& account_or_peer_id) {
   return account_or_peer_id.substr(0, kKeep) + "…";
 }
 
-std::string PreferPersonId(const mesh::DirectoryHit& hit) {
+std::string PreferPersonId(const DirectoryHit& hit) {
   if (hit.account_id && !hit.account_id->empty()) {
     return *hit.account_id;
   }
-  for (const mesh::ContactId& id : hit.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+  for (const ContactId& id : hit.ids) {
+    if (id.kind == ContactIdKind::Account && !id.value.empty()) {
       return id.value;
     }
   }
@@ -78,15 +78,15 @@ std::string PreferPersonId(const mesh::DirectoryHit& hit) {
 }
 
 std::string PreferPersonId(const PeopleDiscoveryContactView& contact) {
-  for (const mesh::ContactId& id : contact.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+  for (const ContactId& id : contact.ids) {
+    if (id.kind == ContactIdKind::Account && !id.value.empty()) {
       return id.value;
     }
   }
   return PrimaryIdentityValue(contact.ids);
 }
 
-bool IdentityKnown(const std::vector<mesh::ContactId>& ids, const std::optional<std::string>& account_id,
+bool IdentityKnown(const std::vector<ContactId>& ids, const std::optional<std::string>& account_id,
                    const std::unordered_set<std::string>& known) {
   if (known.empty()) {
     return false;
@@ -94,7 +94,7 @@ bool IdentityKnown(const std::vector<mesh::ContactId>& ids, const std::optional<
   if (account_id && known.count(*account_id) != 0) {
     return true;
   }
-  for (const mesh::ContactId& id : ids) {
+  for (const ContactId& id : ids) {
     if (!id.value.empty() && known.count(id.value) != 0) {
       return true;
     }
@@ -102,19 +102,19 @@ bool IdentityKnown(const std::vector<mesh::ContactId>& ids, const std::optional<
   return false;
 }
 
-std::optional<std::string> MatchingContactId(const std::vector<mesh::ContactId>& hit_ids,
+std::optional<std::string> MatchingContactId(const std::vector<ContactId>& hit_ids,
                                              const std::optional<std::string>& account_id,
                                              const std::vector<PeopleDiscoveryContactView>& contacts) {
   auto matches = [&](const PeopleDiscoveryContactView& contact) {
     if (account_id) {
-      for (const mesh::ContactId& id : contact.ids) {
+      for (const ContactId& id : contact.ids) {
         if (id.value == *account_id) {
           return true;
         }
       }
     }
-    for (const mesh::ContactId& hit_id : hit_ids) {
-      for (const mesh::ContactId& id : contact.ids) {
+    for (const ContactId& hit_id : hit_ids) {
+      for (const ContactId& id : contact.ids) {
         if (!hit_id.value.empty() && hit_id.value == id.value) {
           return true;
         }
@@ -168,13 +168,13 @@ Object MakeAction(const std::string& label, const std::string& message, Object p
 }
 
 /** The hit's account id, picked as ContactsStore::AddFromDirectoryHit picks it; empty when it has none. */
-std::string HitAccountId(const mesh::DirectoryHit& hit) {
+std::string HitAccountId(const DirectoryHit& hit) {
   if (hit.account_id && !hit.account_id->empty()) {
     return *hit.account_id;
   }
   std::string account_id;
-  for (const mesh::ContactId& id : hit.ids) {
-    if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+  for (const ContactId& id : hit.ids) {
+    if (id.kind == ContactIdKind::Account && !id.value.empty()) {
       account_id = id.value;
       if (id.primary) {
         break;
@@ -188,7 +188,7 @@ std::string HitAccountId(const mesh::DirectoryHit& hit) {
  * Add / Message on a directory row name the person only: the list is stored with the message (capped at
  * kMaxComposeTextBytes), and a hit's keys are ~8.6 KB. ContactActionDispatcher looks the account up when used.
  */
-Object PersonActionPayload(const std::string& type, const mesh::DirectoryHit& hit) {
+Object PersonActionPayload(const std::string& type, const DirectoryHit& hit) {
   Object payload;
   payload.set("type", type);
   if (const std::string account_id = HitAccountId(hit); !account_id.empty()) {
@@ -200,7 +200,7 @@ Object PersonActionPayload(const std::string& type, const mesh::DirectoryHit& hi
   return payload;
 }
 
-Value DirectoryHitItemActions(const mesh::DirectoryHit& hit, const bool already_contact,
+Value DirectoryHitItemActions(const DirectoryHit& hit, const bool already_contact,
                               const std::optional<std::string>& contact_id, const PeopleDiscoveryLabels& labels) {
   std::vector<Value> actions;
   const std::string label_name =
@@ -341,7 +341,7 @@ std::unordered_set<std::string> CollectKnownIdentities(const std::vector<PeopleD
                                                        const PeopleDiscoveryBuildOptions& options) {
   std::unordered_set<std::string> known = options.known_local_identity_values;
   for (const PeopleDiscoveryContactView& contact : contacts) {
-    for (const mesh::ContactId& id : contact.ids) {
+    for (const ContactId& id : contact.ids) {
       if (!id.value.empty()) {
         known.insert(id.value);
       }
@@ -391,14 +391,14 @@ std::unordered_set<std::string> SelfIdentityValuesFromLocal(const LocalIdentity&
   return out;
 }
 
-bool DirectoryHitMatchesIdentities(const mesh::DirectoryHit& hit, const std::unordered_set<std::string>& identities) {
+bool DirectoryHitMatchesIdentities(const DirectoryHit& hit, const std::unordered_set<std::string>& identities) {
   if (identities.empty()) {
     return false;
   }
   if (hit.account_id && identities.count(*hit.account_id) != 0) {
     return true;
   }
-  for (const mesh::ContactId& id : hit.ids) {
+  for (const ContactId& id : hit.ids) {
     if (!id.value.empty() && identities.count(id.value) != 0) {
       return true;
     }
@@ -410,7 +410,7 @@ void SetPersonAvatarFields(Object& item, const std::string& display_name, const 
   SetAvatarFields(item, display_name, stable_id);
 }
 
-std::string BuildPeopleDiscoveryBlocksJson(const std::vector<mesh::DirectoryHit>& directory_hits,
+std::string BuildPeopleDiscoveryBlocksJson(const std::vector<DirectoryHit>& directory_hits,
                                            const std::vector<PeopleDiscoveryContactView>& contacts,
                                            const PeopleDiscoveryBuildOptions& options) {
   const PeopleDiscoveryLabels& labels = options.labels;
@@ -418,9 +418,9 @@ std::string BuildPeopleDiscoveryBlocksJson(const std::vector<mesh::DirectoryHit>
   const size_t max_visible = options.max_visible_items == 0 ? kDefaultMaxVisible : options.max_visible_items;
   const auto known = CollectKnownIdentities(contacts, options);
 
-  std::vector<mesh::DirectoryHit> filtered_hits;
+  std::vector<DirectoryHit> filtered_hits;
   filtered_hits.reserve(directory_hits.size());
-  for (const mesh::DirectoryHit& hit : directory_hits) {
+  for (const DirectoryHit& hit : directory_hits) {
     if (!options.self_identity_values.empty() && DirectoryHitMatchesIdentities(hit, options.self_identity_values)) {
       continue;
     }
@@ -444,7 +444,7 @@ std::string BuildPeopleDiscoveryBlocksJson(const std::vector<mesh::DirectoryHit>
 
     std::vector<Value> items;
     items.reserve(total);
-    for (const mesh::DirectoryHit& hit : filtered_hits) {
+    for (const DirectoryHit& hit : filtered_hits) {
       const bool already = IdentityKnown(hit.ids, hit.account_id, known) ||
                            MatchingContactId(hit.ids, hit.account_id, contacts).has_value();
       const auto contact_id = MatchingContactId(hit.ids, hit.account_id, contacts);
@@ -587,7 +587,7 @@ std::string TryPeopleDiscoveryBlocksFromToolJson(const std::string& raw_json, co
     return {};
   }
 
-  std::vector<mesh::DirectoryHit> hits;
+  std::vector<DirectoryHit> hits;
   std::vector<PeopleDiscoveryContactView> contacts;
   for (const Value& item_value : doc->elements) {
     const Object* item = asObject(item_value);

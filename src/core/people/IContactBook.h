@@ -21,7 +21,7 @@ public:
   virtual Roe<std::vector<Contact>> List() const = 0;
   /** Exact match on contact.ids[].value; when kind is set, also requires matching kind. */
   virtual Roe<std::optional<Contact>> FindByIdentity(const std::string& identity_value,
-                                                     std::optional<mesh::ContactIdKind> kind = std::nullopt) const = 0;
+                                                     std::optional<ContactIdKind> kind = std::nullopt) const = 0;
   virtual Roe<Contact> Upsert(const Contact& contact) = 0;
 };
 

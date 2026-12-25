@@ -53,7 +53,10 @@ pp_core_add_lib_library(pp_core_people
     pp_core_error
     pp_core_crypto
     pp_crypto
-    sodium)
+    sodium
+    # Path and relay choice (MeshHopPolicy, RelaySetRules, ContactAddressDisclosure: DG008 § 2.5) is in the mesh's
+    # words; the people words are the directory contract's.
+    pp_mesh_types)
 
 if(PP_BUILD_TESTS)
   # People's stores in memory (peer cards): test binaries only, never linked into a product.
@@ -75,10 +78,7 @@ if(NOT PP_HEADLESS)
     PUBLIC_LIBS
       pp_core_people
       pp_mesh_types
-      pp_core_runtime
-      # AccountKeyResolver.h forwards to the client's resolver (net/) until core's next major (DG008). Linked only
-      # where this build has net, so the people capability still configures alone.
-      $<TARGET_NAME_IF_EXISTS:pp_core_net>)
+      pp_core_runtime)
   if(PP_BUILD_TESTS)
     pp_core_add_own_test_subdirectory(peers/tests)
   endif()

@@ -12,7 +12,7 @@ Error NotConfigured() {
 
 } // namespace
 
-void SwitchableDirectoryClient::SetBackend(std::shared_ptr<mesh::IDirectoryClient> backend) {
+void SwitchableDirectoryClient::SetBackend(std::shared_ptr<IDirectoryBackend> backend) {
   std::lock_guard lock(mutex_);
   backend_ = std::move(backend);
 }
@@ -21,12 +21,12 @@ bool SwitchableDirectoryClient::Configured() const {
   return Backend() != nullptr;
 }
 
-std::shared_ptr<mesh::IDirectoryClient> SwitchableDirectoryClient::Backend() const {
+std::shared_ptr<IDirectoryBackend> SwitchableDirectoryClient::Backend() const {
   std::lock_guard lock(mutex_);
   return backend_;
 }
 
-Roe<std::vector<mesh::DirectoryHit>> SwitchableDirectoryClient::SearchPeople(const std::string& query) {
+Roe<std::vector<DirectoryHit>> SwitchableDirectoryClient::SearchPeople(const std::string& query) {
   const auto backend = Backend();
   if (!backend) {
     return NotConfigured();
@@ -34,7 +34,7 @@ Roe<std::vector<mesh::DirectoryHit>> SwitchableDirectoryClient::SearchPeople(con
   return backend->SearchPeople(query);
 }
 
-Roe<mesh::DirectoryHit> SwitchableDirectoryClient::LookupByAccount(const std::string& account_id) {
+Roe<DirectoryHit> SwitchableDirectoryClient::LookupByAccount(const std::string& account_id) {
   const auto backend = Backend();
   if (!backend) {
     return NotConfigured();

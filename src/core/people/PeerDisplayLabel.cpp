@@ -13,19 +13,19 @@ std::string FormatContactTitle(const Contact& contact) {
   return contact.server_nickname;
 }
 
-std::string DirectoryHitName(const mesh::DirectoryHit& hit) {
+std::string DirectoryHitName(const DirectoryHit& hit) {
   return !hit.nickname.empty() ? hit.nickname : hit.display_name;
 }
 
-std::string FormatDirectoryTitle(const mesh::DirectoryHit& hit) {
+std::string FormatDirectoryTitle(const DirectoryHit& hit) {
   const std::string nick = DirectoryHitName(hit);
   std::string person_id;
   if (hit.account_id && !hit.account_id->empty()) {
     person_id = *hit.account_id;
   }
   if (person_id.empty()) {
-    for (const mesh::ContactId& id : hit.ids) {
-      if (id.kind == mesh::ContactIdKind::Account && !id.value.empty()) {
+    for (const ContactId& id : hit.ids) {
+      if (id.kind == ContactIdKind::Account && !id.value.empty()) {
         person_id = id.value;
         break;
       }

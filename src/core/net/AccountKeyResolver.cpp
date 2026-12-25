@@ -15,16 +15,6 @@ AccountKeyResolver::AccountKeyResolver(PeerSigningKeyStore& signing_keys, PeerKe
   redirectLogger("AccountKeyResolver");
 }
 
-AccountKeyResolver::AccountKeyResolver(PeerSigningKeyStore& signing_keys, PeerKemKeyStore& kem_keys, PeerCards& cards,
-                                       std::unique_ptr<IPeopleDirectory> adapted)
-    : signing_keys_(signing_keys),
-      kem_keys_(kem_keys),
-      cards_(cards),
-      adapted_(std::move(adapted)),
-      directory_(*adapted_) {
-  redirectLogger("AccountKeyResolver");
-}
-
 bool AccountKeyResolver::IsAccountKind(const std::string& kind) {
   return kind == ContactIdKindToString(ContactIdKind::Account);
 }
