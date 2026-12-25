@@ -10,6 +10,9 @@ Identity (pp_core_identity, src/core/people/Identity.cmake; DG008) includes only
 (people/card/) and its floor: pp-cpp-common, pp-cpp-crypto, core's types/, base/, error/ and crypto/. No mesh
 include and no `mesh::` name in its files (a name can arrive through a header that is allowed).
 
+The people directory's contract (directory/) and people/ name nothing of the mesh: no mesh include and no `mesh::`
+name in their sources and tests (DG008 for the directory, DG010 for people/: path and relay choice are the mesh's).
+
   python3 scripts/check/check_module_deps.py
   python3 scripts/check/check_module_deps.py --list
 """
@@ -82,14 +85,14 @@ def identity_leaks() -> list[str]:
     return leaks
 
 
-# The people directory's contract names nothing of the mesh since v8.0.0 (DG008): no mesh include, no mesh:: name,
-# in its sources and tests.
-DIRECTORY = SRC / "directory"
+# The people directory's contract names nothing of the mesh since v8.0.0 (DG008), and people/ nothing since v9.0.0
+# (DG010): no mesh include, no mesh:: name, in their sources and tests.
+NO_MESH = (SRC / "directory", SRC / "people")
 
 
-def directory_mesh_leaks() -> list[str]:
+def no_mesh_leaks() -> list[str]:
     leaks: list[str] = []
-    for path in sorted(DIRECTORY.rglob("*")):
+    for path in sorted(p for folder in NO_MESH for p in folder.rglob("*")):
         if path.suffix not in SOURCE:
             continue
         for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
@@ -168,14 +171,14 @@ def main() -> int:
     for site in identity_leaks():
         failed = True
         print(f"FAIL: identity reaches past its floor: {site}")
-    for site in directory_mesh_leaks():
+    for site in no_mesh_leaks():
         failed = True
-        print(f"FAIL: the directory's contract names the mesh: {site}")
+        print(f"FAIL: the mesh named where it is not a word (directory/, people/): {site}")
     if failed:
         return 1
     print(
         f"module deps: ok ({sum(len(v) for v in edges.values())} cross-module includes,"
-        f" identity's {len(identity_files())} files on their floor, the directory's contract names no mesh)"
+        f" identity's {len(identity_files())} files on their floor, directory/ and people/ name no mesh)"
     )
     return 0
 

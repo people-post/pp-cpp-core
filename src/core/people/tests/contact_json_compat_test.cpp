@@ -1,7 +1,6 @@
 #include "core/people/ContactJson.h"
 #include "common/ValueJson.h"
 #include "core/directory/DirectoryCodecs.h"
-#include "mesh/types/RelayNames.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/KemKeyBinding.h"
 #include "core/crypto/TypedBlob.h"
@@ -233,9 +232,8 @@ TEST(ContactJsonCompat, ParsesDirectoryIconAndRoundTripsContactRemote) {
 }
 
 // A lookup row's endpoints keep their relays as read, within the codec's bound (DirectoryCodecs.h), and a hit written
-// back keeps them; an endpoint naming none writes no `relays`. The mesh's rule for the relays a host names (PeerIds
-// only, not the endpoint itself, no repeats, at most four) is the mesh's, where it takes a row: applied to what the
-// hit kept, it keeps the same four as when the codec applied it (before v8.0.0).
+// back keeps them; an endpoint naming none writes no `relays`. Which of them a host names (PeerIds only, not the
+// endpoint itself, no repeats, at most four) is pp-cpp-mesh-types' rule, and its tests hold it.
 TEST(ContactJsonCompat, DirectoryHitEndpointsNameTheirRelays) {
   const auto peer = [](const char letter) { return "Qm" + std::string(44, letter); };
   const std::string me = peer('M');
@@ -260,8 +258,6 @@ TEST(ContactJsonCompat, DirectoryHitEndpointsNameTheirRelays) {
   const std::vector<std::string> as_read{peer('A'), "junk", me, peer('A'), peer('B'), peer('C'), peer('D'), peer('E')};
   EXPECT_EQ(hit.endpoints[0].relays, as_read);
   EXPECT_TRUE(hit.endpoints[1].relays.empty());
-  const std::vector<std::string> kept{peer('A'), peer('B'), peer('C'), peer('D')};
-  EXPECT_EQ(mesh::NamedRelays(hit.endpoints[0].relays, me), kept);
 
   const DirectoryHit again = DirectoryHitFromJson(DirectoryHitToJson(hit));
   ASSERT_EQ(again.endpoints.size(), 2u);
