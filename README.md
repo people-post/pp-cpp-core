@@ -91,6 +91,8 @@ once every check of that PR has passed.
 
 Pin pp-cpp-mesh-types v3.0.0 with it. Then:
 
+- **Link pp-cpp-mesh-types where you include it.** `pp_core_types` no longer links `pp_mesh_types`: a library that
+  includes `mesh/types/` and linked only core's types links `pp_mesh_types` itself.
 - **The people words are core's.** Spell `ContactId`, `ContactIdKind`, `ProfileIconRef`, `DirectoryHit` and the device
   row `DirectoryDevice` (mesh-types' `DirectoryEndpoint` in a hit) as `pp::core`'s, from
   `core/directory/DirectoryWords.h`, and the helpers as `PreferredDirectoryDevice` and `FlattenDirectoryDevices`.
