@@ -49,8 +49,16 @@ public:
     port_ = listener->port;
     thread_ = std::thread([this] { Serve(); });
   }
-  ~ScriptedHttpServer() {
-    stopping_.store(true);
+  ~ScriptedHttpServer() { Stop(); }
+
+  /**
+   * Stops serving and waits for a request being answered to finish: after it, the handler is never called again. A
+   * handler that uses an object which goes before the server (a fake relay beside it) stops the server first.
+   */
+  void Stop() {
+    if (stopping_.exchange(true)) {
+      return;
+    }
     // Wake a blocking accept, then close.
     if (auto wake = sockets::ConnectLoopback(port_)) {
       sockets::Close(*wake);

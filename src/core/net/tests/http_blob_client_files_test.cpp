@@ -35,6 +35,10 @@ public:
   explicit FakeFilesRelay(ScriptedHttpServer& server) : server_(server) {
     server_.SetHandler([this](const ScriptedHttpServer::Request& request) { return Answer(request); });
   }
+  /** The server stops first, so no request reaches this relay after it goes (the fixture declares it after the server). */
+  ~FakeFilesRelay() { server_.Stop(); }
+  FakeFilesRelay(const FakeFilesRelay&) = delete;
+  FakeFilesRelay& operator=(const FakeFilesRelay&) = delete;
 
   std::string BaseUrl() const { return server_.Origin() + "/api/relay"; }
 
