@@ -8,13 +8,19 @@
 #include "core/crypto/MlDsa.h"
 #include "core/crypto/ProfileSecretsEngine.h"
 #include "core/crypto/RecoverySeed.h"
+#include "core/crypto/tests/RecordingDekConsumer.h"
+#include "core/error/AppError.h"
 #include "core/people/IdentityStore.h"
+#include "core/people/ContactsStore.h"
 #include "core/people/LinkDeviceCoordinator.h"
 #include "core/people/internal/LinkDeviceExchange.h"
 #include "core/people/LinkOffer.h"
 
 #include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
+#include <iterator>
+#include <map>
 #include <optional>
 
 namespace pp::core {
@@ -55,6 +61,18 @@ protected:
     identity.registered = true;
     identity.nickname = "alice";
     return store.Update(identity).value();
+  }
+
+  /** Every file under `dir`, by path, with its bytes. */
+  static std::map<std::string, std::string> ProfileFiles(const std::filesystem::path& dir) {
+    std::map<std::string, std::string> files;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(dir)) {
+      if (entry.is_regular_file()) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        files[entry.path().string()] = std::string(std::istreambuf_iterator<char>(in), {});
+      }
+    }
+    return files;
   }
 
   std::filesystem::path old_dir_;
@@ -150,17 +168,112 @@ TEST_F(LinkDeviceExchangeTest, ThroughTheEngineAnEmptyVaultIsCreatedAndUnlocked)
   secrets.Shutdown();
 }
 
-TEST_F(LinkDeviceExchangeTest, ThroughTheEngineALockedVaultIsRefused) {
+// A first run whose fan-out a store refused leaves the new vault locked under the PIN chosen there: the retry opens it
+// with that PIN and the import completes.
+TEST_F(LinkDeviceExchangeTest, ThroughTheEngineARefusedFirstRunCompletesWithItsPin) {
+  const ByteVector seed = GenerateRecoverySeed();
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
+  RecordingDekConsumer other;
+  other.refuse_sets = 1;
+  secrets.RegisterDekConsumer(&other);
+  IdentityStore store(new_dir_.string(), "new");
+  auto refused = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentFresh, "alice", "pin-1234");
+  ASSERT_FALSE(refused);
+  ASSERT_TRUE(secrets.HasVault()) << "the vault stays";
+  ASSERT_FALSE(secrets.IsUnlocked());
+
+  auto restored = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentFresh, "alice", "pin-1234");
+  ASSERT_TRUE(restored) << restored.error().message;
+  EXPECT_TRUE(secrets.IsUnlocked());
+  EXPECT_TRUE(other.HasDek());
+  const auto signing = MlDsa::GenerateKeyPairFromSeed(DeriveRecoveryKeys(seed)->account_ml_dsa_seed).value();
+  EXPECT_EQ(restored->account_id, AccountIdFromMlDsaPublicKey(signing.public_key).value());
+  secrets.UnregisterDekConsumer(&store);
+  secrets.UnregisterDekConsumer(&other);
+  secrets.Shutdown();
+}
+
+// The retry's PIN is not the one the failed first run chose: the vault's Pin error, and the profile stays locked.
+TEST_F(LinkDeviceExchangeTest, ThroughTheEngineALockedVaultWithAnotherPinStaysLocked) {
   const ByteVector seed = GenerateRecoverySeed();
   ProfileSecretsEngine secrets;
   ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
   ASSERT_TRUE(secrets.Unlock("device-pin"));
   secrets.Lock();
   IdentityStore store(new_dir_.string(), "new");
-  auto imported = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentJoin, "", "ignored");
-  EXPECT_FALSE(imported);
+  auto imported = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentJoin, "", "another-pin");
+  ASSERT_FALSE(imported);
+  EXPECT_EQ(AppError::CategoryOf(imported.error()), ErrorCategory::Pin);
   EXPECT_FALSE(secrets.IsUnlocked());
+  secrets.UnregisterDekConsumer(&store);
   secrets.Shutdown();
+}
+
+// An import never replaces another account: a profile that holds one (registered) refuses it with its own error, on a
+// locked profile and an unlocked one, and every file of the profile (the identity, the vault, the contacts) is byte for
+// byte what it was. The same account imports again.
+TEST_F(LinkDeviceExchangeTest, ThroughTheEngineAProfileWithAnotherAccountRefusesIt) {
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
+  IdentityStore store(new_dir_.string(), "new");
+  secrets.RegisterDekConsumer(&store);
+  ASSERT_TRUE(secrets.Unlock("device-pin"));
+  LocalIdentity minted = store.LoadOrCreate().value();
+  minted.registered = true;
+  const LocalIdentity own = store.Update(minted).value();
+  ContactsStore contacts(new_dir_.string());
+  Contact bob;
+  bob.id = "contact-bob";
+  bob.display_name = "Bob";
+  bob.ids = {{ContactIdKind::Account, "account:bob", true}};
+  ASSERT_TRUE(contacts.Upsert(bob));
+  secrets.Lock();
+  const auto before = ProfileFiles(new_dir_);
+  ASSERT_FALSE(before.empty());
+
+  const ByteVector other_seed = GenerateRecoverySeed();
+  auto locked = LinkDeviceCoordinator::ImportAccount(store, secrets, other_seed, kCardIntentFresh, "eve", "device-pin");
+  ASSERT_FALSE(locked);
+  EXPECT_EQ(AppError::CategoryOf(locked.error()), ErrorCategory::Auth);
+  EXPECT_EQ(locked.error().code, static_cast<int32_t>(Err::Auth::ProfileHoldsOtherAccount));
+  EXPECT_FALSE(secrets.IsUnlocked()) << "locked again, as it was";
+  EXPECT_EQ(ProfileFiles(new_dir_), before) << "nothing half-adopted";
+
+  ASSERT_TRUE(secrets.Unlock("device-pin"));
+  auto unlocked = LinkDeviceCoordinator::ImportAccount(store, secrets, other_seed, kCardIntentFresh, "eve", "");
+  ASSERT_FALSE(unlocked);
+  EXPECT_EQ(unlocked.error().code, static_cast<int32_t>(Err::Auth::ProfileHoldsOtherAccount));
+  EXPECT_TRUE(secrets.IsUnlocked()) << "it was unlocked before";
+  EXPECT_EQ(ProfileFiles(new_dir_), before);
+  EXPECT_EQ(store.Get()->account_id, own.account_id);
+
+  secrets.Lock();
+  const auto own_seed = Base64Decode(own.recovery_seed_b64.Reveal()).value();
+  auto again = LinkDeviceCoordinator::ImportAccount(store, secrets, own_seed, kCardIntentJoin, "", "device-pin");
+  ASSERT_TRUE(again) << again.error().message;
+  EXPECT_EQ(again->account_id, own.account_id);
+  EXPECT_EQ(again->peer_id, own.peer_id);
+  secrets.UnregisterDekConsumer(&store);
+  secrets.Shutdown();
+}
+
+// The vault overload shares the rule.
+TEST_F(LinkDeviceExchangeTest, OnTheVaultAProfileWithAnotherAccountRefusesIt) {
+  const ByteVector local_dek = MakeDek(0x90);
+  IdentityStore store(new_dir_.string(), "new");
+  ASSERT_TRUE(store.SetDek(local_dek));
+  const LocalIdentity own = MainDevice(store);
+  DataKeyVault vault(DataKeyVault::VaultPathForProfile(new_dir_.string()), "new");
+  ASSERT_TRUE(vault.CreateWithDek("device-pin", local_dek));
+  const auto before = ProfileFiles(new_dir_);
+
+  auto imported =
+      LinkDeviceExchange::ImportAccount(store, vault, GenerateRecoverySeed(), kCardIntentFresh, "eve", "device-pin");
+  ASSERT_FALSE(imported);
+  EXPECT_EQ(imported.error().code, static_cast<int32_t>(Err::Auth::ProfileHoldsOtherAccount));
+  EXPECT_EQ(ProfileFiles(new_dir_), before);
+  EXPECT_EQ(store.Get()->account_id, own.account_id);
 }
 
 TEST_F(LinkDeviceExchangeTest, OnlyARegisteredAccountWithItsSeedSealsAReply) {

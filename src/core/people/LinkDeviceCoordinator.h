@@ -26,16 +26,18 @@ public:
 
   /**
    * The account of `seed` onto this install (LinkDeviceExchange::ImportAccount) through the engine, then the DEK to
-   * every store. An existing vault must be unlocked, and `identity` keeps its DEK. With no vault, one is created under
-   * `pin`, and only then is `identity` registered with `secrets` as a DEK consumer (twice is once): its owner
-   * unregisters it before destroying it.
+   * every store. An existing vault keeps its DEK: a locked one is unlocked with `pin` (a wrong PIN is its Pin error)
+   * and locked again when the import fails. With no vault, one is created under `pin`. Either way `identity` is
+   * registered with `secrets` as a DEK consumer (twice is once): its owner unregisters it before destroying it. An
+   * import never replaces another account: a profile that holds one refuses with Err::Auth::ProfileHoldsOtherAccount,
+   * its own error and not a wrong PIN's, and nothing is written.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
                                           const ByteVector& seed, std::string_view card_intent,
                                           const std::string& nickname, const SecretText& pin);
   /**
-   * Deprecated: the same on the vault itself, outside the engine's lock (`secrets` may be null in tests). Use the
-   * overload above; kept until the callers have moved.
+   * Deprecated: the same on the vault itself, outside the engine's lock (`secrets` may be null in tests), with the same
+   * refusal for another account; a locked vault is refused. Use the overload above; kept until the callers have moved.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, DataKeyVault& vault, ProfileSecretsEngine* secrets,
                                           const ByteVector& seed, std::string_view card_intent,

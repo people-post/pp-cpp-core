@@ -5,6 +5,7 @@
 #include "core/crypto/HybridKem.h"
 #include "core/crypto/MlDsa.h"
 #include "core/crypto/RecoverySeed.h"
+#include "core/error/AppError.h"
 
 #include "crypto/Secret.h"
 
@@ -71,37 +72,49 @@ Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, DataKeyVault& va
 }
 
 /**
- * The same through the engine: a first run's vault comes from its Unlock, which fans the new DEK out. The identity gets
- * the key only as a registered consumer (a consumer holds it only while registered): it is registered here, as hosts
- * do anyway (twice is once), and its owner unregisters it before destroying it.
+ * The same through the engine: a first run's vault comes from its Unlock, which fans the new DEK out, and a locked one
+ * is opened by its Unlock with `pin` (a first run whose fan-out was refused left it so: the retry takes the same PIN).
+ * The identity gets the key only as a registered consumer (a consumer holds it only while registered): it is
+ * registered here, as hosts do anyway (twice is once), and its owner unregisters it before destroying it.
  */
 Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, ProfileSecretsEngine& secrets, const SecretText& pin) {
-  if (secrets.HasVault()) {
-    if (!secrets.IsUnlocked()) {
-      return Error("Unlock this profile first");
-    }
+  if (secrets.IsUnlocked()) {
     return identity.Get(); // its DEK stays: nothing another device sealed comes here
   }
   secrets.RegisterDekConsumer(&identity);
-  if (auto created = secrets.Unlock(pin); !created) {
-    return created.error();
+  if (auto unlocked = secrets.Unlock(pin); !unlocked) {
+    return unlocked.error();
   }
-  return identity.LoadOrCreate();
+  return identity.Get();
 }
 
-/** The seed's account onto `loaded`: this device's own keys stay (its PeerId and device KEM). */
-Roe<LocalIdentity> AdoptAccount(IdentityStore& identity, const LocalIdentity& loaded, const ByteVector& seed,
-                                const std::string_view card_intent, const std::string& nickname) {
-  auto account = AccountFromSeed(seed);
-  if (!account) {
-    return account.error();
+/**
+ * Whether `loaded` holds an account other than `account`: one registered at a relay, now or before. Every identity
+ * mints an account at its first load; one that never registered is this install's alone, and the import takes its
+ * place.
+ */
+bool HoldsOtherAccount(const LocalIdentity& loaded, const SeedAccount& account) {
+  const bool registered_once = loaded.registered || !loaded.registration_id.empty() ||
+                               !loaded.registered_backend_url.empty() || loaded.registered_card_issued_at > 0;
+  return registered_once && loaded.account_id != account.account_id;
+}
+
+/**
+ * The seed's account onto `loaded`: this device's own keys stay (its PeerId and device KEM). Refused, with nothing
+ * written, when `loaded` holds another account.
+ */
+Roe<LocalIdentity> AdoptAccount(IdentityStore& identity, const LocalIdentity& loaded, const SeedAccount& account,
+                                const ByteVector& seed, const std::string_view card_intent,
+                                const std::string& nickname) {
+  if (HoldsOtherAccount(loaded, account)) {
+    return AppError::Auth(Err::Auth::ProfileHoldsOtherAccount, "This profile holds another account");
   }
   LocalIdentity next = loaded;
-  next.account_id = account->account_id;
-  next.account_signing_public_key_b64 = account->signing_public_b64;
-  next.account_signing_private_key_b64 = account->signing_secret_b64;
-  next.kem_public_key_b64 = account->kem_public_b64;
-  next.kem_private_key_b64 = account->kem_secret_b64;
+  next.account_id = account.account_id;
+  next.account_signing_public_key_b64 = account.signing_public_b64;
+  next.account_signing_private_key_b64 = account.signing_secret_b64;
+  next.kem_public_key_b64 = account.kem_public_b64;
+  next.kem_private_key_b64 = account.kem_secret_b64;
   next.recovery_seed_b64 = Base64Encode(seed);
   if (!nickname.empty()) {
     next.nickname = nickname;
@@ -154,14 +167,15 @@ Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, Da
   if (card_intent != kCardIntentJoin && card_intent != kCardIntentFresh) {
     return Error("Unknown card intent");
   }
-  if (auto account = AccountFromSeed(seed); !account) {
+  auto account = AccountFromSeed(seed);
+  if (!account) {
     return account.error();
   }
   auto loaded = IdentityUnderOwnDek(identity, vault, pin);
   if (!loaded) {
     return loaded.error();
   }
-  return AdoptAccount(identity, *loaded, seed, card_intent, nickname);
+  return AdoptAccount(identity, *loaded, *account, seed, card_intent, nickname);
 }
 
 Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
@@ -170,14 +184,18 @@ Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, Pr
   if (card_intent != kCardIntentJoin && card_intent != kCardIntentFresh) {
     return Error("Unknown card intent");
   }
-  if (auto account = AccountFromSeed(seed); !account) {
+  auto account = AccountFromSeed(seed);
+  if (!account) {
     return account.error();
   }
+  const bool was_locked = secrets.HasVault() && !secrets.IsUnlocked();
   auto loaded = IdentityUnderOwnDek(identity, secrets, pin);
-  if (!loaded) {
-    return loaded.error();
+  auto adopted = loaded ? AdoptAccount(identity, *loaded, *account, seed, card_intent, nickname)
+                        : Roe<LocalIdentity>(loaded.error());
+  if (!adopted && was_locked) {
+    secrets.Lock(); // as it was: an import that fails opens nothing
   }
-  return AdoptAccount(identity, *loaded, seed, card_intent, nickname);
+  return adopted;
 }
 
 } // namespace pp::core

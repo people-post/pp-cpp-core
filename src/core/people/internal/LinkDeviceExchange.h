@@ -38,13 +38,19 @@ public:
    * the seed kept; this device's own keys (PeerId, device KEM) kept; registered; `card_intent` join (a link: this
    * device appends itself to the main device's list) or fresh (a restore). The DEK is this install's own: on an empty
    * vault a fresh one, wrapped with `pin` (`CreateWithDek`); an existing vault (unlocked, the identity loaded under it)
-   * keeps its DEK and PIN. `nickname` replaces this install's when not empty.
+   * keeps its DEK and PIN. `nickname` replaces this install's when not empty. An import never replaces another
+   * account: an identity that holds one (registered at a relay, now or before) refuses it with
+   * Err::Auth::ProfileHoldsOtherAccount, its own error and not a wrong PIN's, and nothing is written; the same account
+   * imports again.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, DataKeyVault& vault, const ByteVector& seed,
                                           std::string_view card_intent, const std::string& nickname,
                                           const SecretText& pin);
-  /** The same through the engine: an empty vault is created by `secrets.Unlock(pin)` and fanned out; `identity` is
-   *  registered with `secrets` for that (its owner unregisters it before destroying it). */
+  /**
+   * The same through the engine: an empty vault is created by `secrets.Unlock(pin)` and fanned out, and a locked one is
+   * opened by it (a wrong PIN is its Pin error, as it is); `identity` is registered with `secrets` for that (its owner
+   * unregisters it before destroying it). A profile this call unlocked is locked again when the import fails.
+   */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
                                           const ByteVector& seed, std::string_view card_intent,
                                           const std::string& nickname, const SecretText& pin);
