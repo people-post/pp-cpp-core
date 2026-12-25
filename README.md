@@ -86,3 +86,24 @@ The code came from the first app with its history since it moved into that app's
 `main` only; a release is a tag `vX.Y.Z` on `main`. The version is bumped in the PR that makes the release, as its last
 commit (`project(... VERSION ...)` in `CMakeLists.txt`), not in a PR of its own; the merge commit is tagged `vX.Y.Z`
 once every check of that PR has passed.
+
+### Moving a pin to v8.0.0
+
+Pin pp-cpp-mesh-types v3.0.0 with it. Then:
+
+- **The people words are core's.** Spell `ContactId`, `ContactIdKind`, `ProfileIconRef`, `DirectoryHit` and the device
+  row `DirectoryDevice` (mesh-types' `DirectoryEndpoint` in a hit) as `pp::core`'s, from
+  `core/directory/DirectoryWords.h`, and the helpers as `PreferredDirectoryDevice` and `FlattenDirectoryDevices`.
+  `mesh::DirectoryEndpoint` stays the node list's (`MeshNodeHit`).
+- **A directory backend is an `IDirectoryBackend`** (`core/net/IDirectoryBackend.h`): what `FailoverDirectoryClient`
+  takes, `SwitchableDirectoryClient::SetBackend` takes and `OrgBackendClients::directory` holds. A reader of people
+  takes `IPeopleDirectory`; `mesh::IDirectoryClient` has only the node list.
+- **Removed headers:** `core/types/MeshConfig.h` (use `core/product/MeshConfig.h`), `core/people/AccountKeyResolver.h`
+  (use `core/net/AccountKeyResolver.h`; `OwnCards.h` no longer includes it), `core/people/types/DirectoryJson.h` (use
+  `core/directory/DirectoryCodecs.h`), `core/directory/MeshDirectoryAsPeople.h`.
+- **Removed constructors:** `DirectoryShadowCache` and `AccountKeyResolver` no longer take a mesh-only client; pass an
+  `IPeopleDirectory`.
+- **The live paths' timers** are `MeshConfig::path_timers` only; `MeshLimits` has none. The config file does not
+  change, and `reconnect_window_ms` in it is ignored and not written back.
+- **A device's relays** are read within the codec's bound (`DirectoryCodecs.h`), not by the mesh's rule; apply the
+  mesh's `NamedRelays` where a row becomes the mesh's input.
