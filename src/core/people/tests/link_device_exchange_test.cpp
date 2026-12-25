@@ -194,6 +194,34 @@ TEST_F(LinkDeviceExchangeTest, ThroughTheEngineARefusedFirstRunCompletesWithItsP
   secrets.Shutdown();
 }
 
+// A first run whose identity cannot be saved: the new vault is locked again, not left open with no account on it, and
+// the retry takes the road of a refused first run. A failed import never leaves a profile more open than it found it.
+TEST_F(LinkDeviceExchangeTest, ThroughTheEngineAFirstRunWhoseSaveFailedEndsLocked) {
+  namespace fs = std::filesystem;
+  const fs::path identity_dir = old_dir_ / "identity";
+  fs::create_directories(identity_dir);
+  fs::permissions(identity_dir, fs::perms::owner_read | fs::perms::owner_exec, fs::perm_options::replace);
+  if (std::ofstream(identity_dir / "probe")) { // a user the mode does not stop (root), or a system without it
+    fs::permissions(identity_dir, fs::perms::owner_all, fs::perm_options::replace);
+    GTEST_SKIP() << "a read-only directory does not stop writes here";
+  }
+  const ByteVector seed = GenerateRecoverySeed();
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(new_dir_.string()));
+  IdentityStore store(identity_dir.string(), "new");
+  auto failed = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentFresh, "alice", "pin-1234");
+  fs::permissions(identity_dir, fs::perms::owner_all, fs::perm_options::replace);
+  ASSERT_FALSE(failed);
+  EXPECT_TRUE(secrets.HasVault()) << "the vault stays";
+  EXPECT_FALSE(secrets.IsUnlocked()) << "locked again: it was not unlocked before";
+
+  auto restored = LinkDeviceCoordinator::ImportAccount(store, secrets, seed, kCardIntentFresh, "alice", "pin-1234");
+  ASSERT_TRUE(restored) << restored.error().message;
+  EXPECT_TRUE(secrets.IsUnlocked());
+  secrets.UnregisterDekConsumer(&store);
+  secrets.Shutdown();
+}
+
 // The retry's PIN is not the one the failed first run chose: the vault's Pin error, and the profile stays locked.
 TEST_F(LinkDeviceExchangeTest, ThroughTheEngineALockedVaultWithAnotherPinStaysLocked) {
   const ByteVector seed = GenerateRecoverySeed();

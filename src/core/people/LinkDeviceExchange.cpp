@@ -90,8 +90,9 @@ Roe<LocalIdentity> IdentityUnderOwnDek(IdentityStore& identity, ProfileSecretsEn
 
 /**
  * Whether `loaded` holds an account other than `account`: one registered at a relay, now or before. Every identity
- * mints an account at its first load; one that never registered is this install's alone, and the import takes its
- * place.
+ * mints an account at its first load; one that never registered is this install's placeholder, and the import takes
+ * its place. An account that never registered has nothing at any relay and nothing with any peer, so its recovery
+ * phrase restores nothing but its keys and replacing it loses no account.
  */
 bool HoldsOtherAccount(const LocalIdentity& loaded, const SeedAccount& account) {
   const bool registered_once = loaded.registered || !loaded.registration_id.empty() ||
@@ -188,12 +189,12 @@ Roe<LocalIdentity> LinkDeviceExchange::ImportAccount(IdentityStore& identity, Pr
   if (!account) {
     return account.error();
   }
-  const bool was_locked = secrets.HasVault() && !secrets.IsUnlocked();
+  const bool was_unlocked = secrets.IsUnlocked();
   auto loaded = IdentityUnderOwnDek(identity, secrets, pin);
   auto adopted = loaded ? AdoptAccount(identity, *loaded, *account, seed, card_intent, nickname)
                         : Roe<LocalIdentity>(loaded.error());
-  if (!adopted && was_locked) {
-    secrets.Lock(); // as it was: an import that fails opens nothing
+  if (!adopted && !was_unlocked) {
+    secrets.Lock(); // a failed import never leaves a profile more open than it found it
   }
   return adopted;
 }

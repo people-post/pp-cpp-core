@@ -41,7 +41,9 @@ public:
    * keeps its DEK and PIN. `nickname` replaces this install's when not empty. An import never replaces another
    * account: an identity that holds one (registered at a relay, now or before) refuses it with
    * Err::Auth::ProfileHoldsOtherAccount, its own error and not a wrong PIN's, and nothing is written; the same account
-   * imports again.
+   * imports again. The account an identity mints at its first load is replaced while it never registered: an account
+   * that never registered has nothing at any relay and nothing with any peer, so its recovery phrase restores nothing
+   * but its keys and replacing it loses no account.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, DataKeyVault& vault, const ByteVector& seed,
                                           std::string_view card_intent, const std::string& nickname,
@@ -49,7 +51,8 @@ public:
   /**
    * The same through the engine: an empty vault is created by `secrets.Unlock(pin)` and fanned out, and a locked one is
    * opened by it (a wrong PIN is its Pin error, as it is); `identity` is registered with `secrets` for that (its owner
-   * unregisters it before destroying it). A profile this call unlocked is locked again when the import fails.
+   * unregisters it before destroying it). A failed import never leaves a profile more open than it found it: one that
+   * was not unlocked before (a first run's new vault included) is locked again.
    */
   static Roe<LocalIdentity> ImportAccount(IdentityStore& identity, ProfileSecretsEngine& secrets,
                                           const ByteVector& seed, std::string_view card_intent,
