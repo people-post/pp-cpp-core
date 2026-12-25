@@ -15,6 +15,12 @@
 
 namespace pp::core {
 
+/*
+ * Deprecated, with the whole header: path and relay choice leave pp-cpp-core at its next major, and pp-specs' DG010
+ * (programs/dependency-graph) says where each name goes. Its anchors' contact half is FriendlyPeerIds
+ * (ContactPeerSets.h).
+ */
+
 /**
  * The rules a relay list is composed by, against nodes that may lie about themselves. A node's own claims (its
  * directory row) only ever demote it; what this profile verified and remembers decides the rest. Nothing here drops a

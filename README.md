@@ -9,9 +9,13 @@ title, upgrade URL) at startup, the runtime variables are `PP_*` (the old `PP_BR
 backend's names are neutral. v8.0.0 ends the people directory's move (pp-specs programs/dependency-graph DG008): its
 words are core's own ([people](docs/capability-people.md)), pp-cpp-mesh-types v3.0.0 is pinned, the forwarding headers
 and the readers' mesh-client constructors of v7.25.0 are gone, and the live paths' timers are the host's settings, not
-`MeshLimits`' ([product](docs/capability-product.md)). Deprecated names that wait for a later major, kept in v8.0.0:
-`RetiredKeychainBackup.h`, `RecoveryKeys::relay_operator_seed`, EnvRead.h's top-level `WarnNotAWholeNumber`, and
-`base/`'s `Diag.h`, `Metrics.h`, `ShareableLine.h` and `StartupTiming.h` names.
+`MeshLimits`' ([product](docs/capability-product.md)). v8.1.0 starts path and relay choice's move out of core (DG010):
+`people/ContactPeerSets.h` gives the address book as plain PeerId sets and rows, and `people/`'s `MeshHopPolicy.h`,
+`RelaySetRules.h`, `MeshNodeReputation.h`, `LastGoodRelayStore.h` and `ContactAddressDisclosure.h` are deprecated.
+They go at the next major with every other deprecated name: `RetiredKeychainBackup.h`,
+`RecoveryKeys::relay_operator_seed`, EnvRead.h's top-level `WarnNotAWholeNumber`, `ProfileSecretsEngine::Vault()`,
+`LinkDeviceCoordinator::ImportAccount` on the vault, `NodeClaimClient::ClaimTook`, and `base/`'s `Diag.h`,
+`Metrics.h`, `ShareableLine.h` and `StartupTiming.h` names.
 
 | Capability | What | Used by |
 |------------|------|---------|

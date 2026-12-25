@@ -36,19 +36,6 @@ double MediaHopScore(const mesh::MeshHopCandidate& c, bool prefer_contacts) {
 const mesh::RelayScope kEscalateOrder[] = {mesh::RelayScope::Link, mesh::RelayScope::Site, mesh::RelayScope::Social,
                                            mesh::RelayScope::Org, mesh::RelayScope::Public};
 
-std::string FirstMultiaddrForPeer(const Contact& contact, const std::string& peer_id) {
-  std::vector<std::string> matching;
-  for (const std::string& ma : contact.multiaddrs) {
-    if (PeerIdFromMultiaddr(ma) == peer_id) {
-      matching.push_back(ma);
-    }
-  }
-  if (!matching.empty()) {
-    return mesh::PreferredDialMultiaddr(matching);
-  }
-  return mesh::PreferredDialMultiaddr(contact.multiaddrs);
-}
-
 } // namespace
 
 mesh::RelayScopeMask CandidateRelayScopes(const mesh::MeshHopCandidate& candidate,
@@ -94,18 +81,10 @@ mesh::RelayScopeMask ProviderServeScopeMask(mesh::MeshReachabilityClass reachabi
 
 std::vector<mesh::MeshHopCandidate> CollectContactHopCandidates(const std::vector<Contact>& contacts) {
   std::vector<mesh::MeshHopCandidate> out;
-  std::unordered_set<std::string> seen;
-  for (const Contact& contact : contacts) {
-    if (contact.trust == TrustLevel::Blocked) {
-      continue;
-    }
-    const std::string peer_id = PeerIdFromContact(contact);
-    if (peer_id.empty() || !seen.insert(peer_id).second) {
-      continue;
-    }
+  for (auto& [peer_id, addresses] : ContactHopRows(contacts)) {
     mesh::MeshHopCandidate c;
-    c.peer_id = peer_id;
-    c.multiaddr = FirstMultiaddrForPeer(contact, peer_id);
+    c.peer_id = std::move(peer_id);
+    c.multiaddr = mesh::PreferredDialMultiaddr(addresses);
     c.affinity = mesh::MeshHopAffinity::Contact;
     out.push_back(std::move(c));
   }
@@ -333,34 +312,13 @@ std::vector<mesh::MeshHopCandidate> ExcludePeerIds(std::vector<mesh::MeshHopCand
   return out;
 }
 
-std::vector<std::string> ContactPeerIds(const std::vector<Contact>& contacts) {
-  std::vector<std::string> out;
-  std::unordered_set<std::string> seen;
-  for (const Contact& contact : contacts) {
-    for (const std::string& peer_id : PeerIdsFromContact(contact)) {
-      if (peer_id.empty() || !seen.insert(peer_id).second) {
-        continue;
-      }
-      out.push_back(peer_id);
-    }
-  }
-  return out;
-}
-
 std::unordered_set<std::string> TrustedRelayPeerIds(const std::vector<Contact>& contacts,
                                                     const std::vector<std::string>& org_seed_multiaddrs) {
   std::unordered_set<std::string> trusted;
   for (const mesh::MeshHopCandidate& seed : CollectSeedHopCandidates(org_seed_multiaddrs)) {
     trusted.insert(seed.peer_id);
   }
-  for (const Contact& contact : contacts) {
-    if (contact.trust != TrustLevel::Friendly) {
-      continue;
-    }
-    for (const std::string& peer_id : PeerIdsFromContact(contact)) {
-      trusted.insert(peer_id);
-    }
-  }
+  trusted.merge(FriendlyPeerIds(contacts));
   trusted.erase("");
   return trusted;
 }
