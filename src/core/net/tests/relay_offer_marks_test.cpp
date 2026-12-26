@@ -103,6 +103,21 @@ TEST_F(RelayOfferMarksTest, OnlyAnOfferThatVerifiedMovesAMark) {
       << "an offer that did not verify raised no mark against the owner's own";
 }
 
+TEST_F(RelayOfferMarksTest, AnOfferDatedFarAheadMovesNoMark) {
+  int64_t now = kReceiptNowMs;
+  RelayOfferMarks marks("", [&now] { return now; });
+  ASSERT_TRUE(Read({earlier_}, marks));
+  const RelayOffer ahead = OfferAt(kReceiptNowMs + 60 * kReceiptMinuteMs, 1);
+  const auto read = Read({ahead}, marks);
+  ASSERT_TRUE(read);
+  EXPECT_EQ(marks.Newest(World().relay_id, RelayOfferWho::Friends), earlier_.issued_at)
+      << "more than five minutes ahead of the reader's clock: no mark";
+  EXPECT_EQ(Read({newer_}, marks)->offers, std::vector<RelayOffer>{newer_}) << "the owner's later offer is still taken";
+  const RelayOffer within = OfferAt(kReceiptNowMs + 5 * kReceiptMinuteMs, 1);
+  ASSERT_TRUE(Read({within}, marks));
+  EXPECT_EQ(marks.Newest(World().relay_id, RelayOfferWho::Friends), within.issued_at) << "five minutes ahead moves it";
+}
+
 TEST_F(RelayOfferMarksTest, TheMarksAreKeptAcrossARestart) {
   {
     RelayOfferMarks marks(dir_.string());

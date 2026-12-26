@@ -5,6 +5,7 @@
 
 #include "common/AtomicFileWrite.h"
 #include "common/Logger.h"
+#include "common/Utilities.h"
 #include "common/ValueJson.h"
 #include "core/types/CommonNames.h"
 
@@ -34,7 +35,8 @@ std::optional<RelayOfferWho> WhoOfName(const std::string_view name) {
 
 } // namespace
 
-RelayOfferMarks::RelayOfferMarks(std::string profile_data_dir) : profile_data_dir_(std::move(profile_data_dir)) {}
+RelayOfferMarks::RelayOfferMarks(std::string profile_data_dir, std::function<int64_t()> now_ms)
+    : profile_data_dir_(std::move(profile_data_dir)), now_ms_(std::move(now_ms)) {}
 
 void RelayOfferMarks::Load() {
   std::lock_guard lock(mu_);
@@ -70,9 +72,13 @@ std::optional<int64_t> RelayOfferMarks::Newest(const RelayId& relay_id, const Re
 }
 
 void RelayOfferMarks::Note(const std::vector<RelayOffer>& offers) {
+  const int64_t now = now_ms_ ? now_ms_() : util::NowUnixMs();
   std::lock_guard lock(mu_);
   bool moved = false;
   for (const RelayOffer& offer : offers) {
+    if (offer.issued_at > now + kRelayInviteClockSkewMs) {
+      continue; // dated further ahead than a relay takes one: it would hold the mark above the owner's later offers
+    }
     const auto it = std::find_if(marks_.begin(), marks_.end(), [&offer](const RelayOfferMark& mark) {
       return mark.relay_id == offer.relay_id && mark.who == offer.who;
     });
