@@ -49,9 +49,11 @@ struct ProviderRegistrar {
  * with the same end as the one it replaces (a renewal or a registration its paid time caps) is asked again after
  * kUnmovedRetryMs, not at every sweep (pp-specs NODE_RELAY_RECORDS.md § Membership).
  *
- * The receipt is not verified here: its provider's services check it (they hold the provider's keys); this checks that
- * it names this account and is in force. A registrar that answers none (PROVIDER_RECEIPT.md § The transition) leaves
- * nothing to keep: that provider is still option C.
+ * The receipt is verified here only for a caller that holds the provider's authority (Keep's third form): its
+ * provider's services check it (they hold the provider's keys). This checks that it names this account, is in force,
+ * and, where the caller says which provider its registrar serves (and on every renewal), names that provider. A
+ * registrar that answers none (PROVIDER_RECEIPT.md § The transition) leaves nothing to keep: that provider is still
+ * option C.
  *
  * Kept in the profile (`provider_receipts.json`, schema 1). Any thread; a renewal's call runs outside the lock.
  */
@@ -78,16 +80,26 @@ public:
   /**
    * Keeps the receipt `json` (register/finish's `receipt`, RegistrationResult::receipt) that `registrar` answered:
    * refused when it does not parse, names another account, or has ended; a held one of the same provider issued later
-   * stays.
+   * stays. It does not know which provider `registrar` serves: prefer the forms below.
    */
   Roe<void> Keep(const Object& json, const std::string& registrar);
+  /** As Keep, for the registrar of `provider` (an Account ID): a receipt naming another provider is refused. */
+  Roe<void> Keep(const Object& json, const std::string& registrar, const std::string& provider);
+  /**
+   * As Keep, for a caller that holds the provider's authority (its key, its relays' certificates): the receipt must
+   * name `authority.provider` and verify as its services verify it (ReceiveProviderReceipt), else it is refused.
+   */
+  Roe<void> Keep(const Object& json, const std::string& registrar, const ProviderAuthority& authority);
   /** `provider`'s receipt for `service`, when one in force covers it: what a service's call carries. */
   std::optional<ProviderReceipt> For(const std::string& provider, std::string_view service) const;
   std::vector<HeldReceipt> Held() const;
 
   /** Renews every receipt due (two days left, its registrar not waiting) and drops those that ended. */
   void Sweep();
-  /** Renews `provider`'s receipt now (a service answered `receipt_expired`, `invalid_receipt` or `receipt_required`). */
+  /**
+   * Renews `provider`'s receipt now (a service answered `receipt_expired`, `invalid_receipt` or `receipt_required`). An
+   * answer naming another provider is refused, and the held receipt stays.
+   */
   Roe<void> Renew(const std::string& provider);
   /**
    * A service of `provider` refused our receipt with `code`: `receipt_revoked` drops it (Ports::revoked); the others
@@ -104,6 +116,8 @@ public:
 
 private:
   int64_t Now() const;
+  /** Keeps `receipt` (parsed) from `registrar`: the account, bounds and newest-per-provider rules of Keep. */
+  Roe<void> KeepReceipt(ProviderReceipt receipt, const std::string& registrar);
   /** Drops `provider`'s receipt; returns whether one was held. */
   bool Drop(const std::string& provider);
   Roe<void> SaveLocked() const;

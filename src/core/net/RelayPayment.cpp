@@ -1,4 +1,5 @@
 #include "core/net/RelayPayment.h"
+#include "core/net/RelayOfferMarks.h"
 
 #include "core/net/RegistrationSignPayload.h"
 #include "core/payment/codec/PayReference.h"
@@ -272,6 +273,35 @@ Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& 
   return answer;
 }
 
+namespace {
+
+// An owner's newer offer replaces its older one (NODE_RELAY_RECORDS.md § Giving a relay its offer): one older than the
+// newest seen is not its present terms. It is told apart from no offer, which is free.
+void TakeAgainstMarks(RelayOffersAnswer& answer, const RelayId& relay_id, RelayOfferMarks& marks) {
+  std::vector<RelayOffer> taken;
+  for (RelayOffer& offer : answer.offers) {
+    if (const auto newest = marks.Newest(relay_id, offer.who); newest && offer.issued_at < *newest) {
+      answer.older_than_seen.push_back(offer.who);
+    } else {
+      taken.push_back(std::move(offer));
+    }
+  }
+  answer.offers = std::move(taken);
+  marks.Note(answer.offers);
+}
+
+} // namespace
+
+Roe<RelayOffersAnswer> ReadRelayOffersAnswer(const Object& json, const RelayId& relay_id, const std::string& owner,
+                                             const std::string& owner_key_b64, RelayOfferMarks& marks) {
+  auto answer = ReadRelayOffersAnswer(json, relay_id, owner, owner_key_b64);
+  if (!answer) {
+    return answer.error();
+  }
+  TakeAgainstMarks(*answer, relay_id, marks);
+  return answer;
+}
+
 Object RelayOffersAnswerToJson(const RelayOffersAnswer& answer) {
   Object json = RelayOffersToJson(answer.offers);
   std::vector<pp::common::Value> networks;
@@ -318,6 +348,16 @@ Roe<RelayOffersAnswer> RelayPaymentClient::OffersAnswer(const RelayId& relay_id,
     return Error("relay payment: the offers answer is not a JSON object");
   }
   return ReadRelayOffersAnswer(*root, relay_id, owner, owner_key_b64);
+}
+
+Roe<RelayOffersAnswer> RelayPaymentClient::OffersAnswer(const RelayId& relay_id, const std::string& owner,
+                                                        const std::string& owner_key_b64, RelayOfferMarks& marks) {
+  auto answer = OffersAnswer(relay_id, owner, owner_key_b64);
+  if (!answer) {
+    return answer.error();
+  }
+  TakeAgainstMarks(*answer, relay_id, marks);
+  return answer;
 }
 
 Roe<RelayOfferSetResult> RelayPaymentClient::OfferSet(const RelayOffer& offer) {

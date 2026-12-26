@@ -250,3 +250,47 @@ TEST_F(ProviderReceiptsTest, ANewerAppsFileIsKeptAndNotWritten) {
 }
 
 } // namespace
+
+// A registrar answers its own provider's receipt: one naming another provider is not kept, so a registrar cannot take
+// another provider's receipt over (nor become where it is renewed).
+TEST_F(ProviderReceiptsTest, ARenewalAnsweringAnotherProvidersReceiptIsRefusedAndTheHeldOneStays) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "node-relay:ours"));
+  const SeededKey rogue = SeededKey::Of("rogue", 0x25);
+  registrar_->answer = RelayAnswer{
+      .status = 200, .body = Answer(ReceiptEndingAt(rogue, me_.account_id, now_ + 1000, now_ + kReceiptDayMs))};
+  EXPECT_FALSE(receipts.Renew(provider_.account_id));
+  ASSERT_EQ(receipts.Held().size(), 1u);
+  EXPECT_EQ(receipts.Held()[0].receipt.provider, provider_.account_id);
+  EXPECT_EQ(receipts.Held()[0].receipt.issued_at, now_) << "the held receipt stays";
+  EXPECT_EQ(receipts.Held()[0].registrar, "node-relay:ours");
+}
+
+TEST_F(ProviderReceiptsTest, KeptFromAProvidersRegistrarAReceiptNamingAnotherProviderIsRefused) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://ours.example", provider_.account_id));
+  const SeededKey rogue = SeededKey::Of("rogue", 0x25);
+  const Object theirs = ReceiptEndingAt(rogue, me_.account_id, now_ + 1000, now_ + kReceiptDayMs);
+  EXPECT_FALSE(receipts.Keep(theirs, "https://ours.example", provider_.account_id));
+  EXPECT_FALSE(receipts.Keep(Receipt(me_.account_id, now_ + 1000), "https://theirs.example", rogue.account_id))
+      << "nor our provider's receipt from another provider's registrar";
+  ASSERT_EQ(receipts.Held().size(), 1u);
+  EXPECT_EQ(receipts.Held()[0].registrar, "https://ours.example");
+  EXPECT_EQ(receipts.Held()[0].receipt.issued_at, now_);
+}
+
+TEST_F(ProviderReceiptsTest, KeptWithTheProvidersAuthorityAReceiptMustVerify) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  const ProviderAuthority authority{.provider = provider_.account_id, .signing_key_b64 = provider_.typed_key_b64};
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://ours.example", authority));
+  // Our provider's name, another key's signature.
+  const Object forged =
+      ProviderReceiptToJson(IssueProviderReceipt(ProviderReceiptTerms{.provider = provider_.account_id,
+                                                                      .account_id = me_.account_id,
+                                                                      .issued_at = now_ + 1000},
+                                                 other_.Signer())
+                                .value());
+  EXPECT_FALSE(receipts.Keep(forged, "https://ours.example", authority));
+  ASSERT_EQ(receipts.Held().size(), 1u);
+  EXPECT_EQ(receipts.Held()[0].receipt.issued_at, now_) << "the receipt that verified stays";
+}

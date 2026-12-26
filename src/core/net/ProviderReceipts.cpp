@@ -76,26 +76,52 @@ Roe<void> ProviderReceipts::Keep(const Object& json, const std::string& registra
   if (!receipt) {
     return Error("provider receipt: " + receipt.error().message);
   }
+  return KeepReceipt(std::move(*receipt), registrar);
+}
+
+Roe<void> ProviderReceipts::Keep(const Object& json, const std::string& registrar, const std::string& provider) {
+  auto receipt = ProviderReceiptFromJson(json);
+  if (!receipt) {
+    return Error("provider receipt: " + receipt.error().message);
+  }
+  if (provider.empty() || receipt->provider != provider) {
+    return Error("provider receipt: it names another provider than its registrar's");
+  }
+  return KeepReceipt(std::move(*receipt), registrar);
+}
+
+Roe<void> ProviderReceipts::Keep(const Object& json, const std::string& registrar, const ProviderAuthority& authority) {
+  ProviderReceipt receipt;
+  if (const ProviderReceiptCheck check = ReceiveProviderReceipt(json, authority, Now(), &receipt); !check.accepted()) {
+    return Error("provider receipt: it does not verify as its provider's: " + check.detail);
+  }
+  if (authority.provider.empty() || receipt.provider != authority.provider) {
+    return Error("provider receipt: it names another provider than its registrar's");
+  }
+  return KeepReceipt(std::move(receipt), registrar);
+}
+
+Roe<void> ProviderReceipts::KeepReceipt(ProviderReceipt receipt, const std::string& registrar) {
   const std::string account = ports_.account_id ? ports_.account_id() : std::string();
-  if (!InForce(*receipt, account, Now())) {
+  if (!InForce(receipt, account, Now())) {
     return Error("provider receipt: not this account's, or not in force");
   }
   std::lock_guard lock(mu_);
   const auto it = std::find_if(held_.begin(), held_.end(),
-                               [&receipt](const HeldReceipt& h) { return h.receipt.provider == receipt->provider; });
+                               [&receipt](const HeldReceipt& h) { return h.receipt.provider == receipt.provider; });
   if (it != held_.end()) {
-    if (it->receipt.issued_at > receipt->issued_at) {
+    if (it->receipt.issued_at > receipt.issued_at) {
       return {}; // a later one is held
     }
     // A receipt whose end did not move (the registration's paid time caps it) is asked again after a pause, not at
     // every sweep: a payment meanwhile moves it, and asking at once gets the same end.
-    const int64_t retry_at_ms = receipt->expires_at > it->receipt.expires_at ? 0 : Now() + kUnmovedRetryMs;
-    *it = HeldReceipt{.receipt = std::move(*receipt), .registrar = registrar, .retry_at_ms = retry_at_ms};
+    const int64_t retry_at_ms = receipt.expires_at > it->receipt.expires_at ? 0 : Now() + kUnmovedRetryMs;
+    *it = HeldReceipt{.receipt = std::move(receipt), .registrar = registrar, .retry_at_ms = retry_at_ms};
   } else {
     if (held_.size() >= kMaxProviders) {
       return Error("provider receipt: too many providers");
     }
-    held_.push_back(HeldReceipt{.receipt = std::move(*receipt), .registrar = registrar});
+    held_.push_back(HeldReceipt{.receipt = std::move(receipt), .registrar = registrar});
   }
   return SaveLocked();
 }
@@ -190,7 +216,7 @@ Roe<void> ProviderReceipts::Renew(const std::string& provider) {
     if (receipt == nullptr) {
       return Error("provider receipt: the registrar answered none");
     }
-    return Keep(*receipt, registrar_name);
+    return Keep(*receipt, registrar_name, provider);
   }
   const std::string code = RelayRefusalCode(answer->body);
   if (code == kReceiptRevokedCode) {
