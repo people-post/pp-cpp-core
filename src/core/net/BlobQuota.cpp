@@ -44,7 +44,7 @@ uint64_t RelayFileQuotaNeededBytes(const Error& err) {
   for (size_t i = at + kKey.size(); i < err.message.size() && std::isdigit(static_cast<unsigned char>(err.message[i]));
        ++i) {
     const auto digit = static_cast<uint64_t>(err.message[i] - '0');
-    // A size past uint64 reads as the largest: no plan can free it, so none deletes anything for it.
+    // A size past uint64 reads as the largest: under a known quota no plan frees that much, so none deletes anything.
     value = value > (kMaxBytes - digit) / 10 ? kMaxBytes : value * 10 + digit;
   }
   return value;

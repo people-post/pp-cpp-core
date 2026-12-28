@@ -93,6 +93,19 @@ TEST(BlobQuotaFilesTest, ASizeNoSpaceCouldHoldPlansNoDeletion) {
   EXPECT_TRUE(blob.DeletedFileIds().empty());
 }
 
+TEST(BlobQuotaFilesTest, MoreUsedThanTheQuotaTakesFilesUntilItIsUnderAgain) {
+  MockBlobClient blob;
+  RelayFileListResult listed;
+  listed.files = {Complete("newest", 400, Day(3)), Complete("second", 300, Day(2)), Complete("oldest", 100, Day(1))};
+  listed.usage.bytes_used = 1200; // past the quota
+  listed.usage.quota_bytes = 1000;
+  blob.SetFileListResult(listed);
+  auto plan = PlanOldestRelayFileDeletion(blob, "account:u1", 50);
+  ASSERT_TRUE(plan) << plan.error().message;
+  // 1100 is still past the quota once the oldest goes; with the second, 800 + 50 fits.
+  EXPECT_EQ(plan->blob_ids_to_delete, (std::vector<std::string>{"oldest", "second"}));
+}
+
 TEST(BlobQuotaFilesTest, ListedSizesPastUint64AddUpToTheLargest) {
   MockBlobClient blob;
   RelayFileListResult listed;
