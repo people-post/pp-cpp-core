@@ -32,7 +32,10 @@ bool IsBlobQuotaError(const Error& err);
 /** Whether a quota error is the files relay's (`QUOTA_FILE_BYTES`): the one a recovery can free. */
 bool IsRelayFileQuotaError(const Error& err);
 
-/** The size a refused `/blob/start` asked for (HttpBlobClient notes it in the detail); 0 when not there. */
+/**
+ * The size a refused `/blob/start` asked for (HttpBlobClient notes it in the detail); 0 when not there, the largest
+ * uint64 when the number is past it.
+ */
 uint64_t RelayFileQuotaNeededBytes(const Error& err);
 
 /**
