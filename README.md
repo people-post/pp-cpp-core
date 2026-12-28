@@ -18,8 +18,6 @@ names nothing of the mesh, and every deprecated name is gone ([Moving a pin to v
 v9.1.0: a provider receipt is kept only from its own provider's registrar (`ProviderReceipts::Keep` with the provider or
 its authority; a renewal always), and no relay offer older than the newest seen is taken (`RelayOfferMarks`, read by
 `ReadRelayOffersAnswer` and `RelayPaymentClient::OffersAnswer`; such an offer is `older_than_seen`, not free).
-v9.2.0: the files relay's sizes are read and added without wrapping (a size no space could hold plans no deletion),
-and `ByteRateLimiter` is deprecated; it goes at the next major.
 
 | Capability | What | Used by |
 |------------|------|---------|
