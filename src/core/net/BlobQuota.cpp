@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -12,6 +13,9 @@
 namespace pp::core {
 
 namespace {
+
+// The relay's sizes are read and added up to this at most.
+constexpr uint64_t kMaxBytes = std::numeric_limits<uint64_t>::max();
 
 Roe<std::string> RequireAccountId(const std::string& account_id) {
   if (account_id.empty()) {
@@ -39,7 +43,9 @@ uint64_t RelayFileQuotaNeededBytes(const Error& err) {
   uint64_t value = 0;
   for (size_t i = at + kKey.size(); i < err.message.size() && std::isdigit(static_cast<unsigned char>(err.message[i]));
        ++i) {
-    value = value * 10 + static_cast<uint64_t>(err.message[i] - '0');
+    const auto digit = static_cast<uint64_t>(err.message[i] - '0');
+    // A size past uint64 reads as the largest: under a known quota no plan frees that much, so none deletes anything.
+    value = value > (kMaxBytes - digit) / 10 ? kMaxBytes : value * 10 + digit;
   }
   return value;
 }
@@ -76,13 +82,13 @@ Roe<BlobQuotaRecoveryPlan> PlanOldestRelayFileDeletion(IBlobClient& blob, const 
       return freed > 0;
     }
     const uint64_t used = usage.bytes_used > freed ? usage.bytes_used - freed : 0;
-    return used + needed_bytes <= usage.quota_bytes;
+    return used <= usage.quota_bytes && needed_bytes <= usage.quota_bytes - used;
   };
   BlobQuotaRecoveryPlan plan;
   uint64_t freed = 0;
   for (const RelayFileRecord& file : files) {
     plan.blob_ids_to_delete.push_back(file.blob_id);
-    freed += file.byte_length;
+    freed = file.byte_length > kMaxBytes - freed ? kMaxBytes : freed + file.byte_length;
     if (fits(freed)) {
       break;
     }

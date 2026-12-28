@@ -8,6 +8,8 @@ namespace pp::core {
 /**
  * Simple token-bucket for media ↑/↓ budgets.
  * rate_bps ≤ 0 means unbounded (always allow).
+ *
+ * Deprecated: nothing calls it; it goes at the next major version.
  */
 class ByteRateLimiter {
 public:

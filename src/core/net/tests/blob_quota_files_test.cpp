@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -66,6 +67,58 @@ TEST(BlobQuotaFilesTest, TheFullSpaceCodeNamesTheFilesRelayAndTheSize) {
   EXPECT_EQ(RelayFileQuotaNeededBytes(Error("HTTP 429 QUOTA_FILE_BYTES: File storage quota exceeded")), 0u);
   // A /blobs refusal (the profile photo's own limit) is not one a recovery can free.
   EXPECT_FALSE(IsRelayFileQuotaError(AppError::Blob(Err::Blob::QuotaExceeded, "HTTP 429: Small file quota exceeded")));
+}
+
+TEST(BlobQuotaFilesTest, ASizePastUint64ReadsAsTheLargest) {
+  constexpr uint64_t kMax = std::numeric_limits<uint64_t>::max();
+  const Error at_max("HTTP 429 QUOTA_FILE_BYTES: File storage quota exceeded byte_length=18446744073709551615");
+  EXPECT_EQ(RelayFileQuotaNeededBytes(at_max), kMax);
+  const Error one_past("HTTP 429 QUOTA_FILE_BYTES: File storage quota exceeded byte_length=18446744073709551616");
+  EXPECT_EQ(RelayFileQuotaNeededBytes(one_past), kMax);
+  const Error long_number("HTTP 429 QUOTA_FILE_BYTES: File storage quota exceeded byte_length=" + std::string(40, '9'));
+  EXPECT_EQ(RelayFileQuotaNeededBytes(long_number), kMax);
+}
+
+TEST(BlobQuotaFilesTest, ASizeNoSpaceCouldHoldPlansNoDeletion) {
+  MockBlobClient blob;
+  RelayFileListResult listed;
+  listed.files = {Complete("newer", 100, Day(2)), Complete("oldest", 100, Day(1))};
+  listed.usage.bytes_used = 900;
+  listed.usage.quota_bytes = 1000;
+  blob.SetFileListResult(listed);
+  // 800 used once the oldest goes; this size plus 800 is past uint64, and no space holds it.
+  auto plan = PlanOldestRelayFileDeletion(blob, "account:u1", std::numeric_limits<uint64_t>::max() - 500);
+  ASSERT_FALSE(plan);
+  EXPECT_TRUE(IsBlobQuotaError(plan.error()));
+  EXPECT_TRUE(blob.DeletedFileIds().empty());
+}
+
+TEST(BlobQuotaFilesTest, MoreUsedThanTheQuotaTakesFilesUntilItIsUnderAgain) {
+  MockBlobClient blob;
+  RelayFileListResult listed;
+  listed.files = {Complete("newest", 400, Day(3)), Complete("second", 300, Day(2)), Complete("oldest", 100, Day(1))};
+  listed.usage.bytes_used = 1200; // past the quota
+  listed.usage.quota_bytes = 1000;
+  blob.SetFileListResult(listed);
+  auto plan = PlanOldestRelayFileDeletion(blob, "account:u1", 50);
+  ASSERT_TRUE(plan) << plan.error().message;
+  // 1100 is still past the quota once the oldest goes; with the second, 800 + 50 fits.
+  EXPECT_EQ(plan->blob_ids_to_delete, (std::vector<std::string>{"oldest", "second"}));
+}
+
+TEST(BlobQuotaFilesTest, ListedSizesPastUint64AddUpToTheLargest) {
+  MockBlobClient blob;
+  RelayFileListResult listed;
+  listed.files = {Complete("third", 100, Day(3)), Complete("second", std::numeric_limits<uint64_t>::max(), Day(2)),
+                  Complete("oldest", 5, Day(1))};
+  listed.usage.bytes_used = 1000;
+  listed.usage.quota_bytes = 1000;
+  blob.SetFileListResult(listed);
+  auto plan = PlanOldestRelayFileDeletion(blob, "account:u1", 10);
+  ASSERT_TRUE(plan) << plan.error().message;
+  // The second file alone frees all that is used: the third stays.
+  EXPECT_EQ(plan->blob_ids_to_delete, (std::vector<std::string>{"oldest", "second"}));
+  EXPECT_EQ(plan->blob_to_delete.byte_length, std::numeric_limits<uint64_t>::max());
 }
 
 TEST(BlobQuotaFilesTest, AFullSpaceDeletesTheOldestUntilItFitsAndUploadsOnceMore) {
