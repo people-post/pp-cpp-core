@@ -20,6 +20,8 @@ its authority; a renewal always), and no relay offer older than the newest seen 
 `ReadRelayOffersAnswer` and `RelayPaymentClient::OffersAnswer`; such an offer is `older_than_seen`, not free).
 v9.2.0: the files relay's sizes are read and added without wrapping (a size no space could hold plans no deletion),
 and `ByteRateLimiter` is deprecated; it goes at the next major.
+v9.3.0: builds with GCC 12 and its warnings as errors (`core/base/Gcc12FalseWarnings.h` silences the false ones at
+their sites).
 
 | Capability | What | Used by |
 |------------|------|---------|
