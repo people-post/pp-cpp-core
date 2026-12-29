@@ -1,6 +1,5 @@
 #include "core/people/AccountLocker.h"
 
-#include "core/base/Gcc12FalseWarnings.h"
 #include "core/people/ContactJson.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/FileCipher.h"
@@ -484,11 +483,17 @@ std::vector<DeviceNameEntry> DeviceNamesFromJson(const Array& rows) {
 Roe<LockerSnapshot> Seal(const AccountLockerState& state, const LockerKeys& keys, const uint64_t version) {
   const std::string json = StateToJson(state);
   ByteVector padded;
-  // GCC 12: a vector insert after push_back (GCC 13 does not warn)
-  PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wstringop-overflow")
   AppendU32(padded, static_cast<uint32_t>(json.size()));
+// GCC 12 at -O2 and up warns falsely that this insert after AppendU32's push_backs overflows (inside the standard
+// library's memmove; GCC 13 does not): the code is right as written.
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 12
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
   padded.insert(padded.end(), json.begin(), json.end());
-  PP_CORE_GCC12_FALSE_WARNING_END
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 12
+#pragma GCC diagnostic pop
+#endif
   padded.resize(BucketFor(padded.size()), 0);
   auto sealed = FileCipher::Encrypt(keys.locker_key, padded, SealAad(keys.locker_id, version));
   if (!sealed) {

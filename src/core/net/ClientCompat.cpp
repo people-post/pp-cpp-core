@@ -1,5 +1,4 @@
 #include "core/net/ClientCompat.h"
-#include "core/base/Gcc12FalseWarnings.h"
 #include "core/types/PlatformLimits.h"
 #include "core/base/BoundedRead.h"
 
@@ -346,10 +345,8 @@ std::string ClientHeaderVersion(std::string_view version) {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.';
   });
   if (readable) {
-    // GCC 12: a string literal + std::string (GCC 13 does not warn)
-    PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wrestrict")
-    out += "-" + std::string(pre);
-    PP_CORE_GCC12_FALSE_WARNING_END
+    out += '-';
+    out += pre;
   }
   return out;
 }

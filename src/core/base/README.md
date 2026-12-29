@@ -12,7 +12,7 @@ The base's helpers: small utilities every capability may use, and the lines that
 
 | Path | Contents |
 |------|----------|
-| *(root)* | Small utilities: `ArgsText`, `BoundedRead`, `ByteRateLimiter` (deprecated, goes at the next major), `DeviceName`, `Gcc12FalseWarnings` (silences a false warning only GCC 12 gives, at its one site), `ImageMetadata`, `Iso8601`, `PathUtf8`, `Secret` (`SecretText`: a secret that cannot be logged), `ProductIdentity` (the names the app hands core: folder, log file, log tag, crash-dump title, upgrade page), `RenamedEnv` (a renamed environment variable: the new name, else the old one with a warning), `EnvRead` (typed reads of a host's environment: on/off, counts and durations in range, a count under its old name; a bad value keeps the setting, warned) |
+| *(root)* | Small utilities: `ArgsText`, `BoundedRead`, `ByteRateLimiter` (deprecated, goes at the next major), `DeviceName`, `ImageMetadata`, `Iso8601`, `PathUtf8`, `Secret` (`SecretText`: a secret that cannot be logged), `ProductIdentity` (the names the app hands core: folder, log file, log tag, crash-dump title, upgrade page), `RenamedEnv` (a renamed environment variable: the new name, else the old one with a warning), `EnvRead` (typed reads of a host's environment: on/off, counts and durations in range, a count under its old name; a bad value keeps the setting, warned) |
 | `internal/` | `LengthPrefixedCodec` (u64-BE length + body) |
 | `testing/` | Test helpers: `VectorFile` (a frozen JSON vector file), `ScopedEnv` (an environment variable for one scope), `TeardownLikeTheApp` (frees owners the way the app does at quit) |
 | `tests/` | Unit tests (CTest label `capability:base`) |

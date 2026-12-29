@@ -1,4 +1,3 @@
-#include "core/base/Gcc12FalseWarnings.h"
 #include "core/crypto/blob/BlobId.h"
 
 #include "crypto/Sha256.h"
@@ -172,10 +171,9 @@ TEST(BlobIdTest, TextRoundTripsAndRefusesOtherForms) {
   EXPECT_EQ(*BlobId::Parse(text), id);
 
   EXPECT_FALSE(BlobId::Parse(text + "=").has_value());
-  // GCC 12: a string literal + std::string (GCC 13 does not warn)
-  PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wrestrict")
-  EXPECT_FALSE(BlobId::Parse(" " + text.substr(1)).has_value());
-  PP_CORE_GCC12_FALSE_WARNING_END
+  std::string spaced = text;
+  spaced[0] = ' ';
+  EXPECT_FALSE(BlobId::Parse(spaced).has_value());
   EXPECT_FALSE(BlobId::Parse("blob=" + text.substr(5)).has_value());
   EXPECT_FALSE(BlobId::Parse(text.substr(0, text.size() - 1)).has_value());
   std::string plus = text;

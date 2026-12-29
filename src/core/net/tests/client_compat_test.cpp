@@ -1,4 +1,3 @@
-#include "core/base/Gcc12FalseWarnings.h"
 #include "core/net/ClientCompat.h"
 
 #include "common/Utilities.h"
@@ -135,10 +134,9 @@ TEST(ClientCompatParse, TheRelayCertificateIsTakenAsItCame) {
 TEST(ClientCompatParse, AtMostSixtyFourSwitchesAreKept) {
   std::string json = R"({"schema_version": 1, "switches": {)";
   for (int i = 0; i < 80; ++i) {
-    // GCC 12: a string literal + std::string (GCC 13 does not warn)
-    PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wrestrict")
-    json += (i ? "," : "") + std::string("\"s") + std::to_string(i) + "\":true";
-    PP_CORE_GCC12_FALSE_WARNING_END
+    json += i ? ",\"s" : "\"s";
+    json += std::to_string(i);
+    json += "\":true";
   }
   json += "}}";
   auto doc = ParseClientCompatDocument(json);

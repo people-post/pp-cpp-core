@@ -1,6 +1,5 @@
 #include "core/net/RegistrationSignPayload.h"
 
-#include "core/base/Gcc12FalseWarnings.h"
 #include "core/crypto/TypedBlob.h"
 #include "core/net/RelaySignBytes.h"
 
@@ -13,12 +12,18 @@ namespace {
 /** A typed blob as it was read: its id byte, then the algorithm's bytes. */
 ByteVector TypedBytes(const TypedRead& read) {
   ByteVector bytes{read.alg_id};
-  // GCC 12: an insert into a one-byte vector (GCC 13 does not warn)
-  PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Warray-bounds")
-  PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wstringop-overread")
+// GCC 12 at -O2 and up warns falsely that this insert into a one-byte vector reads and writes out of bounds
+// (-Warray-bounds, -Wstringop-overread, inside the standard library's memmove; GCC 13 does not): the code is right as
+// written.
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 12
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Warray-bounds"
+#pragma GCC diagnostic ignored "-Wstringop-overread"
+#endif
   bytes.insert(bytes.end(), read.raw.begin(), read.raw.end());
-  PP_CORE_GCC12_FALSE_WARNING_END
-  PP_CORE_GCC12_FALSE_WARNING_END
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 12
+#pragma GCC diagnostic pop
+#endif
   return bytes;
 }
 

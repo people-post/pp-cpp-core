@@ -645,7 +645,7 @@ jobs:
 
   # GCC 12 as Debian 12 ships it (the oldest compiler this library is built with), Release, the repository's warnings as
   # errors (PP_WARNINGS_AS_ERRORS), and the whole suite. Its false warnings that newer compilers do not give are
-  # silenced at their sites (core/base/Gcc12FalseWarnings.h).
+  # written around (a string built by appending) or silenced for GCC 12 alone at their sites, with the reason there.
   # Informational for now: not among the jobs `required` waits for, so a red run here does not gate a merge.
   gcc12:
     needs: changes
