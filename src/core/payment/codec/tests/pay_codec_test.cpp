@@ -1,6 +1,7 @@
 // The payment's text codecs (pp-specs contracts/relay/PAYMENT.md § The reference, § The payment request). The
 // committed cases are node_relay_vectors.json's (core/net/tests/node_relay_vectors_test.cpp); these pin the edges.
 
+#include "core/base/Gcc12FalseWarnings.h"
 #include "core/payment/codec/PayReference.h"
 #include "core/payment/codec/PayRequest.h"
 #include "core/payment/codec/internal/Base64Url.h"
@@ -140,6 +141,8 @@ TEST(PayRequestTest, RefusesMalformedRequests) {
     json.erase(key);
     return std::string(kPayRequestPrefix) + Base64UrlEncodeUnpadded(pp::common::DumpJson(json));
   };
+  // GCC 12: a string literal + std::string (GCC 13 does not warn)
+  PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wrestrict")
   const std::vector<std::string> bad = {
       "",
       "pp-pay-v2:" + PayRequestText(Request()).substr(kPayRequestPrefix.size()),
@@ -164,12 +167,16 @@ TEST(PayRequestTest, RefusesMalformedRequests) {
       without("reference"),
       without("expires_at"),
   };
+  PP_CORE_GCC12_FALSE_WARNING_END
   for (const std::string& text : bad) {
     EXPECT_EQ(ReadPayRequest(text, held).verdict, PayRequestVerdict::kMalformed) << text;
   }
+  // GCC 12: a string literal + std::string (GCC 13 does not warn)
+  PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wrestrict")
   EXPECT_TRUE(ReadPayRequest(with("network", "\"" + std::string(kMaxPayNetworkIdBytes, 'n') + "\""),
                              {std::string(kMaxPayNetworkIdBytes, 'n')})
                   .accepted());
+  PP_CORE_GCC12_FALSE_WARNING_END
 }
 
 // PAYMENT.md § The payment request, its length: the JSON is at most 1536 bytes, so the text at most 2048 characters

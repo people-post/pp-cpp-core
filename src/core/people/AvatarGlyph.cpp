@@ -1,3 +1,4 @@
+#include "core/base/Gcc12FalseWarnings.h"
 #include "core/people/AvatarGlyph.h"
 
 #include <cstdint>
@@ -116,7 +117,10 @@ AvatarGlyph MakeAvatarGlyph(std::string_view display_name, std::string_view stab
     out.letter = LetterFromStableId(stable_id);
   }
   if (out.letter.empty()) {
+    // GCC 12: a std::string assigned a literal (GCC 13 does not warn)
+    PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wrestrict")
     out.letter = "?";
+    PP_CORE_GCC12_FALSE_WARNING_END
   }
 
   std::string_view seed = TrimAsciiWs(stable_id);

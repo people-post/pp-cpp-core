@@ -1,3 +1,4 @@
+#include "core/base/Gcc12FalseWarnings.h"
 #include "core/error/AppError.h"
 #include "core/net/BlobClient.h"
 #include "core/net/BlobQuota.h"
@@ -145,7 +146,10 @@ TEST(BlobQuotaFilesTest, TheOldestByCompletionGoesFirstEvenAmongFiveHundred) {
     char stamp[40];
     std::snprintf(stamp, sizeof(stamp), "2026-10-%02dT%02d:%02d:00.000Z", 1 + (499 - i) / 60 % 28, (499 - i) / 24 % 24,
                   (499 - i) % 60);
+    // GCC 12: a string literal + std::string (GCC 13 does not warn)
+    PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wrestrict")
     listed.files.push_back(Complete("f" + std::to_string(i), 1, stamp));
+    PP_CORE_GCC12_FALSE_WARNING_END
   }
   listed.usage.bytes_used = 1000;
   listed.usage.quota_bytes = 1000;

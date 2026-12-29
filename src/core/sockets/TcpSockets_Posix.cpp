@@ -1,5 +1,6 @@
 #if !defined(_WIN32)
 
+#include "core/base/Gcc12FalseWarnings.h"
 #include "core/sockets/TcpSockets.h"
 
 #include "common/LogText.h"
@@ -89,7 +90,10 @@ Roe<Listener> Listen(const std::string& host, const uint16_t port, const int bac
   socklen_t length = sizeof(local);
   if (::getsockname(fd, reinterpret_cast<sockaddr*>(&local), &length) == 0) {
     listener.bound = AddressText(local, listener.port);
+    // GCC 12: a string literal + std::string (GCC 13 does not warn)
+    PP_CORE_GCC12_FALSE_WARNING_BEGIN("-Wrestrict")
     listener.bound += ":" + std::to_string(listener.port);
+    PP_CORE_GCC12_FALSE_WARNING_END
   } else {
     listener.port = port;
     listener.bound = host + ":" + std::to_string(port);
