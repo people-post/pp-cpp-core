@@ -643,9 +643,10 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: Linux-core-fuzz-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
 
-  # GCC 12 as Debian 12 ships it (the oldest compiler this library is built with), Release, the repository's warnings
-  # as errors (PP_WARNINGS_AS_ERRORS), and the whole suite. Its false warnings that newer compilers do not give are
-  # silenced at their sites (core/base/Gcc12FalseWarnings.h). Not one of the jobs `required` waits for.
+  # GCC 12 as Debian 12 ships it (the oldest compiler this library is built with), Release, the repository's warnings as
+  # errors (PP_WARNINGS_AS_ERRORS), and the whole suite. Its false warnings that newer compilers do not give are
+  # silenced at their sites (core/base/Gcc12FalseWarnings.h).
+  # Informational for now: not among the jobs `required` waits for, so a red run here does not gate a merge.
   gcc12:
     needs: changes
     if: needs.changes.outputs.build_os != '[]'
