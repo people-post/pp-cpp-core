@@ -89,7 +89,8 @@ Roe<Listener> Listen(const std::string& host, const uint16_t port, const int bac
   socklen_t length = sizeof(local);
   if (::getsockname(fd, reinterpret_cast<sockaddr*>(&local), &length) == 0) {
     listener.bound = AddressText(local, listener.port);
-    listener.bound += ":" + std::to_string(listener.port);
+    listener.bound += ':';
+    listener.bound += std::to_string(listener.port);
   } else {
     listener.port = port;
     listener.bound = host + ":" + std::to_string(port);

@@ -140,9 +140,17 @@ TEST(PayRequestTest, RefusesMalformedRequests) {
     json.erase(key);
     return std::string(kPayRequestPrefix) + Base64UrlEncodeUnpadded(pp::common::DumpJson(json));
   };
+  auto quoted = [](const std::string& inner) {
+    std::string out = "\"";
+    out += inner;
+    out += '"';
+    return out;
+  };
+  std::string other_version = "pp-pay-v2:";
+  other_version += PayRequestText(Request()).substr(kPayRequestPrefix.size());
   const std::vector<std::string> bad = {
       "",
-      "pp-pay-v2:" + PayRequestText(Request()).substr(kPayRequestPrefix.size()),
+      other_version,
       PayRequestText(Request()) + "=",
       TextOfJson("[1]"),
       TextOfJson("not json"),
@@ -154,7 +162,7 @@ TEST(PayRequestTest, RefusesMalformedRequests) {
       with("pay_to", R"("-1")"),
       with("network", R"("")"),
       with("network", R"("pp\u0001net")"),
-      with("network", "\"" + std::string(kMaxPayNetworkIdBytes + 1, 'n') + "\""),
+      with("network", quoted(std::string(kMaxPayNetworkIdBytes + 1, 'n'))),
       with("reference", R"("pp-pay/1:AAECAwQFBgcICQoLDA0O")"),
       with("expires_at", "0"),
       with("expires_at", R"("1796256000000")"),
@@ -167,7 +175,7 @@ TEST(PayRequestTest, RefusesMalformedRequests) {
   for (const std::string& text : bad) {
     EXPECT_EQ(ReadPayRequest(text, held).verdict, PayRequestVerdict::kMalformed) << text;
   }
-  EXPECT_TRUE(ReadPayRequest(with("network", "\"" + std::string(kMaxPayNetworkIdBytes, 'n') + "\""),
+  EXPECT_TRUE(ReadPayRequest(with("network", quoted(std::string(kMaxPayNetworkIdBytes, 'n'))),
                              {std::string(kMaxPayNetworkIdBytes, 'n')})
                   .accepted());
 }

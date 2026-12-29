@@ -484,7 +484,16 @@ Roe<LockerSnapshot> Seal(const AccountLockerState& state, const LockerKeys& keys
   const std::string json = StateToJson(state);
   ByteVector padded;
   AppendU32(padded, static_cast<uint32_t>(json.size()));
+// GCC 12 at -O2 and up warns falsely that this insert after AppendU32's push_backs overflows (inside the standard
+// library's memmove; GCC 13 does not): the code is right as written.
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 12
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
   padded.insert(padded.end(), json.begin(), json.end());
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 12
+#pragma GCC diagnostic pop
+#endif
   padded.resize(BucketFor(padded.size()), 0);
   auto sealed = FileCipher::Encrypt(keys.locker_key, padded, SealAad(keys.locker_id, version));
   if (!sealed) {

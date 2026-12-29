@@ -12,7 +12,18 @@ namespace {
 /** A typed blob as it was read: its id byte, then the algorithm's bytes. */
 ByteVector TypedBytes(const TypedRead& read) {
   ByteVector bytes{read.alg_id};
+// GCC 12 at -O2 and up warns falsely that this insert into a one-byte vector reads and writes out of bounds
+// (-Warray-bounds, -Wstringop-overread, inside the standard library's memmove; GCC 13 does not): the code is right as
+// written.
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 12
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Warray-bounds"
+#pragma GCC diagnostic ignored "-Wstringop-overread"
+#endif
   bytes.insert(bytes.end(), read.raw.begin(), read.raw.end());
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 12
+#pragma GCC diagnostic pop
+#endif
   return bytes;
 }
 

@@ -345,7 +345,8 @@ std::string ClientHeaderVersion(std::string_view version) {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.';
   });
   if (readable) {
-    out += "-" + std::string(pre);
+    out += '-';
+    out += pre;
   }
   return out;
 }

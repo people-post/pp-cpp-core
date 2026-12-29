@@ -171,7 +171,9 @@ TEST(BlobIdTest, TextRoundTripsAndRefusesOtherForms) {
   EXPECT_EQ(*BlobId::Parse(text), id);
 
   EXPECT_FALSE(BlobId::Parse(text + "=").has_value());
-  EXPECT_FALSE(BlobId::Parse(" " + text.substr(1)).has_value());
+  std::string spaced = text;
+  spaced[0] = ' ';
+  EXPECT_FALSE(BlobId::Parse(spaced).has_value());
   EXPECT_FALSE(BlobId::Parse("blob=" + text.substr(5)).has_value());
   EXPECT_FALSE(BlobId::Parse(text.substr(0, text.size() - 1)).has_value());
   std::string plus = text;

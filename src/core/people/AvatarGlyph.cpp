@@ -116,7 +116,7 @@ AvatarGlyph MakeAvatarGlyph(std::string_view display_name, std::string_view stab
     out.letter = LetterFromStableId(stable_id);
   }
   if (out.letter.empty()) {
-    out.letter = "?";
+    out.letter.push_back('?');
   }
 
   std::string_view seed = TrimAsciiWs(stable_id);

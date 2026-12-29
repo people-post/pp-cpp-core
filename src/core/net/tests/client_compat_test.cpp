@@ -134,7 +134,9 @@ TEST(ClientCompatParse, TheRelayCertificateIsTakenAsItCame) {
 TEST(ClientCompatParse, AtMostSixtyFourSwitchesAreKept) {
   std::string json = R"({"schema_version": 1, "switches": {)";
   for (int i = 0; i < 80; ++i) {
-    json += (i ? "," : "") + std::string("\"s") + std::to_string(i) + "\":true";
+    json += i ? ",\"s" : "\"s";
+    json += std::to_string(i);
+    json += "\":true";
   }
   json += "}}";
   auto doc = ParseClientCompatDocument(json);

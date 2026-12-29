@@ -145,7 +145,9 @@ TEST(BlobQuotaFilesTest, TheOldestByCompletionGoesFirstEvenAmongFiveHundred) {
     char stamp[40];
     std::snprintf(stamp, sizeof(stamp), "2026-10-%02dT%02d:%02d:00.000Z", 1 + (499 - i) / 60 % 28, (499 - i) / 24 % 24,
                   (499 - i) % 60);
-    listed.files.push_back(Complete("f" + std::to_string(i), 1, stamp));
+    std::string name = "f";
+    name += std::to_string(i);
+    listed.files.push_back(Complete(name, 1, stamp));
   }
   listed.usage.bytes_used = 1000;
   listed.usage.quota_bytes = 1000;
