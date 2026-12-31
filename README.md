@@ -21,6 +21,8 @@ its authority; a renewal always), and no relay offer older than the newest seen 
 v9.2.0: the files relay's sizes are read and added without wrapping (a size no space could hold plans no deletion),
 and `ByteRateLimiter` is deprecated; it goes at the next major.
 v9.2.1: builds with GCC 12 and its warnings as errors (no behaviour change).
+v9.3.0: `PeerCards::SetOnKeptChanged` tells one listener, with the account, when a keep changes what is kept of it
+(its first card too; a card that only came another way does not).
 
 | Capability | What | Used by |
 |------------|------|---------|

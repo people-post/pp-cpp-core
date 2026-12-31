@@ -90,6 +90,20 @@ Object CarriedCardJson(const PeerCardRecord& record) {
   return record.newest_card ? AccountCardToJson(*record.newest_card) : KeyCardToJson(record.keys);
 }
 
+namespace {
+
+/** Whether `after` keeps anything `before` did not, where a card came from (`source`) aside. */
+bool KeptChanged(const std::optional<PeerCardRecord>& before, const PeerCardRecord& after) {
+  if (!before) {
+    return true;
+  }
+  PeerCardRecord same_source = *before;
+  same_source.source = after.source;
+  return !(same_source == after);
+}
+
+} // namespace
+
 PeerCards::PeerCards(IPeerCardStore& store) : store_(store) {
   redirectLogger("PeerCards");
 }
@@ -98,14 +112,25 @@ Roe<PeerCardRecord> PeerCards::AddKeyCard(const KeyCard& card, const std::string
   if (auto checked = VerifyKeyCard(card); !checked) {
     return checked.error();
   }
-  std::lock_guard lock(mutex_);
-  auto known = store_.Get(card.account_id);
-  if (!known) {
-    return known.error();
+  std::function<void(const std::string&)> kept_changed;
+  PeerCardRecord merged;
+  {
+    std::lock_guard lock(mutex_);
+    auto known = store_.Get(card.account_id);
+    if (!known) {
+      return known.error();
+    }
+    const std::optional<PeerCardRecord> kept_before = known.value();
+    merged = MergeKeyCard(std::move(known.value()), card, source);
+    if (KeptChanged(kept_before, merged)) {
+      kept_changed = on_kept_changed_;
+    }
+    if (auto put = store_.Put(merged); !put) {
+      return put.error();
+    }
   }
-  PeerCardRecord merged = MergeKeyCard(std::move(known.value()), card, source);
-  if (auto put = store_.Put(merged); !put) {
-    return put.error();
+  if (kept_changed) {
+    kept_changed(card.account_id);
   }
   return merged;
 }
@@ -117,6 +142,7 @@ Roe<PeerCardRecord> PeerCards::AddAccountCard(const AccountCard& card, int64_t n
   std::function<void()> notify;
   std::function<void(const std::string&)> devices_added;
   std::function<void(const std::string&, const std::vector<std::string>&)> devices_removed;
+  std::function<void(const std::string&)> kept_changed;
   std::vector<std::string> removed;
   PeerCardRecord merged;
   {
@@ -135,7 +161,11 @@ Roe<PeerCardRecord> PeerCards::AddAccountCard(const AccountCard& card, int64_t n
     const int64_t before = known.value() ? known.value()->issued_at : 0;
     const std::vector<std::string> listed_before = known.value() ? known.value()->devices : std::vector<std::string>{};
     const bool was_known = known.value().has_value();
+    const std::optional<PeerCardRecord> kept_before = known.value();
     merged = MergeAccountCard(std::move(known.value()), card, source);
+    if (KeptChanged(kept_before, merged)) {
+      kept_changed = on_kept_changed_;
+    }
     if (merged.issued_at > before) {
       notify = on_newer_card_;
     }
@@ -166,6 +196,9 @@ Roe<PeerCardRecord> PeerCards::AddAccountCard(const AccountCard& card, int64_t n
   }
   if (devices_removed) {
     devices_removed(card.keys.account_id, removed);
+  }
+  if (kept_changed) {
+    kept_changed(card.keys.account_id);
   }
   return merged;
 }
@@ -234,6 +267,11 @@ void PeerCards::SetOnDevicesRemoved(
     std::function<void(const std::string& account_id, const std::vector<std::string>& removed_device_ids)> callback) {
   std::lock_guard lock(mutex_);
   on_devices_removed_ = std::move(callback);
+}
+
+void PeerCards::SetOnKeptChanged(std::function<void(const std::string& account_id)> callback) {
+  std::lock_guard lock(mutex_);
+  on_kept_changed_ = std::move(callback);
 }
 
 void PeerCards::SetOnNewerCard(std::function<void()> callback) {
