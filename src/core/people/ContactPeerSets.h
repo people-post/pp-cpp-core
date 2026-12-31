@@ -15,10 +15,16 @@ namespace pp::core {
  * sets into its own.
  */
 
-/** All PeerId values from contacts (for provider admission), each once, in the contacts' order. */
+/**
+ * All PeerId values from contacts (for provider admission), each once, in the contacts' order.
+ * Deprecated: it reads only the contacts' own ids, not a kept card's devices; it goes at the next major version.
+ */
 std::vector<std::string> ContactPeerIds(const std::vector<Contact>& contacts);
 
-/** The PeerIds of contacts marked Friendly: a relay there is trusted with both ends' addresses. */
+/**
+ * The PeerIds of contacts marked Friendly: a relay there is trusted with both ends' addresses.
+ * Deprecated: it reads only the contacts' own ids, not a kept card's devices; it goes at the next major version.
+ */
 std::unordered_set<std::string> FriendlyPeerIds(const std::vector<Contact>& contacts);
 
 /** A contact as a hop: its PeerId, and its addresses that name that PeerId (all of its addresses when none does). */
@@ -44,6 +50,7 @@ struct ContactDisclosureSets {
  * Each contact's device PeerIds and identity values (account ids) go to `contacts`, and to `friendly` when it is
  * marked Friendly, or only to `blocked` when it is Blocked. `own_devices`: our own account's other devices, as trusted
  * as a Friendly contact.
+ * Deprecated: it reads only the contacts' own ids, not a kept card's devices; it goes at the next major version.
  */
 ContactDisclosureSets BuildContactDisclosureSets(const std::vector<Contact>& contacts,
                                                  const std::vector<std::string>& own_devices = {});
