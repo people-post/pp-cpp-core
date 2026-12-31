@@ -21,6 +21,13 @@ Object PeerCardRecordToJson(const PeerCardRecord& record) {
   if (record.newest_card) {
     json.set("newest_card", AccountCardToJson(*record.newest_card));
   }
+  if (!record.proven_devices.empty()) {
+    std::vector<Value> proven;
+    for (const std::string& peer_id : record.proven_devices) {
+      proven.emplace_back(peer_id);
+    }
+    json.set("proven_devices", ArrayValue(std::move(proven)));
+  }
   return json;
 }
 
@@ -45,6 +52,18 @@ Roe<PeerCardRecord> PeerCardRecordFromJson(const Object& json) {
     if (auto card = AccountCardFromJson(*newest)) {
       record.newest_card = std::move(card.value());
     }
+  }
+  // Optional: a row without it proves no device. Only devices the row lists, each once.
+  if (const Array* proven = json.getArray("proven_devices")) {
+    for (const Value& item : proven->elements) {
+      if (auto peer_id = asString(item);
+          peer_id && std::find(record.devices.begin(), record.devices.end(), *peer_id) != record.devices.end()) {
+        record.proven_devices.push_back(*peer_id);
+      }
+    }
+    std::sort(record.proven_devices.begin(), record.proven_devices.end());
+    record.proven_devices.erase(std::unique(record.proven_devices.begin(), record.proven_devices.end()),
+                                record.proven_devices.end());
   }
   return record;
 }
@@ -72,6 +91,9 @@ PeerCardRecord MergeAccountCard(std::optional<PeerCardRecord> known, const Accou
   merged.devices = CardDevicePeerIds(card);
   merged.source = source;
   merged.newest_card = card;
+  std::erase_if(merged.proven_devices, [&merged](const std::string& device) {
+    return std::find(merged.devices.begin(), merged.devices.end(), device) == merged.devices.end();
+  });
   return merged;
 }
 
@@ -267,6 +289,39 @@ void PeerCards::SetOnDevicesRemoved(
     std::function<void(const std::string& account_id, const std::vector<std::string>& removed_device_ids)> callback) {
   std::lock_guard lock(mutex_);
   on_devices_removed_ = std::move(callback);
+}
+
+Roe<void> PeerCards::NoteDeviceProven(const std::string& account_id, const std::string& device, int64_t signed_at) {
+  std::function<void(const std::string&)> kept_changed;
+  {
+    std::lock_guard lock(mutex_);
+    auto known = store_.Get(account_id);
+    if (!known) {
+      return known.error();
+    }
+    // A key card lists no device, and no card lists an empty one.
+    if (!known.value() || std::find(known.value()->devices.begin(), known.value()->devices.end(), device) ==
+                              known.value()->devices.end()) {
+      return Error("device proof: the newest kept card does not list the device");
+    }
+    PeerCardRecord record = std::move(*known.value());
+    if (signed_at < record.issued_at) {
+      return Error("device proof: signed before the newest kept card");
+    }
+    auto at = std::lower_bound(record.proven_devices.begin(), record.proven_devices.end(), device);
+    if (at != record.proven_devices.end() && *at == device) {
+      return {};
+    }
+    record.proven_devices.insert(at, device);
+    if (auto put = store_.Put(record); !put) {
+      return put.error();
+    }
+    kept_changed = on_kept_changed_;
+  }
+  if (kept_changed) {
+    kept_changed(account_id);
+  }
+  return {};
 }
 
 void PeerCards::SetOnKeptChanged(std::function<void(const std::string& account_id)> callback) {
