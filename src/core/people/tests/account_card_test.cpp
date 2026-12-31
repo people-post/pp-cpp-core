@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -437,6 +438,37 @@ TEST(PeerCardMergeTest, TheNewestCardsRelaysAndFloorAreTheAccounts) {
   EXPECT_FALSE(KeptInitiationFloor(keys_only));
 }
 
+// The proven devices are kept with the row: a row without them (written before them, or by a writer that drops what it
+// does not know) reads as proving none, and a row is read as proving only devices it lists, each once.
+TEST(PeerCardMergeTest, TheProvenDevicesAreKeptWithTheRowAndOptional) {
+  const test::TestAccount alice = test::TestAccount::Make();
+  const std::string phone = test::PeerIdOf("QmPhone");
+  PeerCardRecord known = MergeAccountCard(std::nullopt, CardOf(alice, test::Devices({"QmPhone"}), kNow), "envelope");
+  EXPECT_FALSE(PeerCardRecordToJson(known).contains("proven_devices")) << "none proven: no field";
+  known.proven_devices = {phone};
+  Object json = PeerCardRecordToJson(known);
+  auto reread = PeerCardRecordFromJson(json);
+  ASSERT_TRUE(reread);
+  EXPECT_EQ(*reread, known);
+
+  json.erase("proven_devices");
+  auto dropped = PeerCardRecordFromJson(json);
+  ASSERT_TRUE(dropped);
+  EXPECT_TRUE(dropped->proven_devices.empty());
+  EXPECT_EQ(dropped->devices, known.devices) << "the rest of the row reads as before";
+
+  Object later = PeerCardRecordToJson(known);
+  later.set("a_field_from_later", "x");
+  auto tolerant = PeerCardRecordFromJson(later);
+  ASSERT_TRUE(tolerant) << "a reader keeps reading a row with a field it does not know (as one before this field did)";
+  EXPECT_EQ(*tolerant, known);
+
+  json.set("proven_devices", ArrayValue({Value(phone), Value(phone), Value(test::PeerIdOf("QmTablet")), Value(7)}));
+  auto odd = PeerCardRecordFromJson(json);
+  ASSERT_TRUE(odd);
+  EXPECT_EQ(odd->proven_devices, (std::vector<std::string>{phone})) << "listed devices only, once";
+}
+
 TEST(PeerCardMergeTest, AnUndatedKeyCardDoesNotOverrideASignedCard) {
   const test::TestAccount alice = test::TestAccount::Make();
   const test::TestAccount other = test::TestAccount::Make();
@@ -589,6 +621,118 @@ TEST(PeerCardsTest, AKeepThatChangesWhatIsKeptSaysWhichAccount) {
   EXPECT_EQ(order, (std::vector<std::string>{"removed", "kept"})) << "after the device hooks";
   store.SetOnDevicesRemoved(nullptr);
   store.SetOnKeptChanged(nullptr);
+}
+
+// A device proves it is the account's only when the newest kept card lists it, with a proof signed no earlier than
+// that card (`kNow` here), strictly. A refusal keeps nothing and tells nobody; the error says which of the two it was.
+struct ProvenDevices {
+  InMemoryPeerCards cards;
+  PeerCards& store = cards;
+  test::TestAccount alice = test::TestAccount::Make();
+  std::string phone = test::PeerIdOf("QmPhone");
+  std::vector<std::string> told;
+
+  ProvenDevices() {
+    EXPECT_TRUE(
+        store.AddAccountCard(CardOf(alice, test::Devices({"QmPhone", "QmLaptop"}), kNow), kNow + 10, "envelope"));
+    store.SetOnKeptChanged([this](const std::string& account) { told.push_back(account); });
+  }
+  ~ProvenDevices() { store.SetOnKeptChanged(nullptr); }
+  std::vector<std::string> Proven() { return store.Get(alice.account_id).value().value().proven_devices; }
+  static std::string Refusal(const Roe<void>& noted) { return noted ? std::string() : noted.error().message; }
+};
+
+TEST(PeerCardsTest, AProofSignedAtTheCardsIssueTimeProves) {
+  ProvenDevices f;
+  ASSERT_TRUE(f.store.NoteDeviceProven(f.alice.account_id, f.phone, kNow));
+  EXPECT_EQ(f.Proven(), (std::vector<std::string>{f.phone}));
+  EXPECT_EQ(f.told, (std::vector<std::string>{f.alice.account_id}));
+}
+
+TEST(PeerCardsTest, AProofSignedOneBeforeTheCardDoesNotProve) {
+  ProvenDevices f;
+  EXPECT_NE(ProvenDevices::Refusal(f.store.NoteDeviceProven(f.alice.account_id, f.phone, kNow - 1))
+                .find("signed before the newest kept card"),
+            std::string::npos);
+  EXPECT_TRUE(f.Proven().empty());
+  EXPECT_TRUE(f.told.empty());
+}
+
+TEST(PeerCardsTest, AProofSignedAtZeroDoesNotProve) {
+  ProvenDevices f;
+  EXPECT_NE(ProvenDevices::Refusal(f.store.NoteDeviceProven(f.alice.account_id, f.phone, 0))
+                .find("signed before the newest kept card"),
+            std::string::npos);
+  EXPECT_TRUE(f.Proven().empty());
+  EXPECT_TRUE(f.told.empty());
+}
+
+TEST(PeerCardsTest, AProofSignedAtTheLatestTimeProves) {
+  ProvenDevices f;
+  ASSERT_TRUE(f.store.NoteDeviceProven(f.alice.account_id, f.phone, std::numeric_limits<int64_t>::max()));
+  EXPECT_EQ(f.Proven(), (std::vector<std::string>{f.phone}));
+  EXPECT_EQ(f.told.size(), 1u);
+}
+
+TEST(PeerCardsTest, OnlyADeviceTheNewestCardListsCanProve) {
+  ProvenDevices f;
+  const auto refused = [&f](const std::string& account, const std::string& device) {
+    return ProvenDevices::Refusal(f.store.NoteDeviceProven(account, device, kNow)).find("does not list the device") !=
+           std::string::npos;
+  };
+  EXPECT_TRUE(refused(f.alice.account_id, test::PeerIdOf("QmTablet")));
+  EXPECT_TRUE(refused(f.alice.account_id, ""));
+  const test::TestAccount bob = test::TestAccount::Make();
+  EXPECT_TRUE(refused(bob.account_id, f.phone)) << "no card kept for the account";
+  ASSERT_TRUE(f.store.AddKeyCard(KeysOf(bob), "directory"));
+  EXPECT_TRUE(refused(bob.account_id, f.phone)) << "a key card lists no device";
+  EXPECT_TRUE(f.Proven().empty());
+  EXPECT_EQ(f.told, (std::vector<std::string>{bob.account_id})) << "only bob's key card was a keep";
+}
+
+TEST(PeerCardsTest, ADeviceProvenAgainChangesNothing) {
+  ProvenDevices f;
+  ASSERT_TRUE(f.store.NoteDeviceProven(f.alice.account_id, f.phone, kNow));
+  ASSERT_TRUE(f.store.NoteDeviceProven(f.alice.account_id, f.phone, kNow + 5));
+  EXPECT_EQ(f.Proven(), (std::vector<std::string>{f.phone}));
+  EXPECT_EQ(f.told.size(), 1u);
+  const std::string laptop = test::PeerIdOf("QmLaptop");
+  ASSERT_TRUE(f.store.NoteDeviceProven(f.alice.account_id, laptop, kNow));
+  std::vector<std::string> both{f.phone, laptop};
+  std::sort(both.begin(), both.end());
+  EXPECT_EQ(f.Proven(), both);
+  EXPECT_EQ(f.told.size(), 2u);
+}
+
+// A newer card that leaves a device out drops its proof, and a still newer one that lists it again does not bring the
+// proof back: the device proves itself again. The same card again, an older card or a key card keep the proofs.
+TEST(PeerCardsTest, ACardThatLeavesADeviceOutDropsItsProof) {
+  InMemoryPeerCards cards;
+  PeerCards& store = cards;
+  const test::TestAccount alice = test::TestAccount::Make();
+  const std::string phone = test::PeerIdOf("QmPhone");
+  const std::string laptop = test::PeerIdOf("QmLaptop");
+  const auto proven = [&store, &alice] { return store.Get(alice.account_id).value().value().proven_devices; };
+
+  const AccountCard first = CardOf(alice, test::Devices({"QmPhone", "QmLaptop"}), kNow);
+  ASSERT_TRUE(store.AddAccountCard(first, kNow + 10, "envelope"));
+  ASSERT_TRUE(store.NoteDeviceProven(alice.account_id, phone, kNow));
+  ASSERT_TRUE(store.NoteDeviceProven(alice.account_id, laptop, kNow));
+  ASSERT_TRUE(store.AddAccountCard(first, kNow + 10, "directory"));
+  ASSERT_TRUE(store.AddAccountCard(CardOf(alice, test::Devices({"QmPhone"}), kNow - 1), kNow + 10, "envelope"));
+  ASSERT_TRUE(store.AddKeyCard(KeysOf(alice), "contact_card"));
+  EXPECT_EQ(proven().size(), 2u) << "the same card, an older one, a key card: the proofs stay";
+
+  ASSERT_TRUE(store.AddAccountCard(CardOf(alice, test::Devices({"QmPhone"}), kNow + 1), kNow + 10, "envelope"));
+  EXPECT_EQ(proven(), (std::vector<std::string>{phone})) << "the laptop left the card, and its proof with it";
+  ASSERT_TRUE(
+      store.AddAccountCard(CardOf(alice, test::Devices({"QmPhone", "QmLaptop"}), kNow + 2), kNow + 10, "envelope"));
+  EXPECT_EQ(proven(), (std::vector<std::string>{phone})) << "listed again: not proven until it proves itself again";
+  EXPECT_NE(store.NoteDeviceProven(alice.account_id, laptop, kNow + 1).error().message.find("signed before"),
+            std::string::npos)
+      << "a proof from before the card that lists it again does not count";
+  ASSERT_TRUE(store.NoteDeviceProven(alice.account_id, laptop, kNow + 2));
+  EXPECT_EQ(proven().size(), 2u);
 }
 
 TEST(PeerCardsTest, ARestoredFloorRefusesOlderCardsAndIsBackedUp) {

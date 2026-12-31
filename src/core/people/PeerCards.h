@@ -27,6 +27,11 @@ struct PeerCardRecord {
   std::string source;
   /** The newest signed account card as received, to pass on (a contact card); none while only key cards are known. */
   std::optional<AccountCard> newest_card;
+  /**
+   * The newest card's devices (PeerIds, sorted) that proved they are the account's (PeerCards::NoteDeviceProven): only
+   * ever ones `devices` lists. A newer card that leaves a device out drops its proof.
+   */
+  std::vector<std::string> proven_devices;
 
   bool operator==(const PeerCardRecord&) const = default;
 };
@@ -38,7 +43,7 @@ struct PeerCardRecord {
 PeerCardRecord MergeKeyCard(std::optional<PeerCardRecord> known, const KeyCard& card, const std::string& source);
 /**
  * Folds a checked account card in: the newest card (`issued_at`) is the account's word on its keys, nickname and device
- * list — an older one changes nothing.
+ * list — an older one changes nothing. Of the devices proven, those the card still lists stay proven.
  */
 PeerCardRecord MergeAccountCard(std::optional<PeerCardRecord> known, const AccountCard& card,
                                 const std::string& source);
@@ -126,12 +131,21 @@ public:
       std::function<void(const std::string& account_id, const std::vector<std::string>& removed_device_ids)> callback);
   /**
    * Called (outside the lock, after the device hooks) with the account when a card kept for it changed what this device
-   * keeps of it: its keys, nickname, issue time, devices or newest card, the first card for an account too. Not when a
-   * card only came another way (`source` alone), not for a card older than the kept one or one that does not verify, and
-   * never when the kept cards are only read. It runs on the thread that kept the card, and cards are kept from several
-   * (a carried card's, a directory answer's), so a listener posts.
+   * keeps of it: its keys, nickname, issue time, devices or newest card, the first card for an account too; and when a
+   * device is newly proven (NoteDeviceProven). Not when a card only came another way (`source` alone), not for a card
+   * older than the kept one or one that does not verify, and never when the kept cards are only read. It runs on the
+   * thread that kept the card, and cards are kept from several (a carried card's, a directory answer's), so a listener
+   * posts.
    */
   void SetOnKeptChanged(std::function<void(const std::string& account_id)> callback);
+  /**
+   * Keeps `device` as proven for `account_id`: the caller has checked that the device's own key signed, at
+   * `signed_at`, that it is this account's device (this class cannot). Refused, keeping nothing, unless the newest kept
+   * account card lists the device ("does not list the device") and `signed_at` >= that card's `issued_at`, strictly:
+   * equal proves, one less does not, with no allowance for clocks ("signed before the newest kept card"). A device
+   * already proven changes nothing. `signed_at` is not kept. A change is told as any keep (SetOnKeptChanged).
+   */
+  Roe<void> NoteDeviceProven(const std::string& account_id, const std::string& device, int64_t signed_at);
 
 private:
   IPeerCardStore& store_;
