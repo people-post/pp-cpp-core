@@ -124,6 +124,14 @@ public:
    */
   void SetOnDevicesRemoved(
       std::function<void(const std::string& account_id, const std::vector<std::string>& removed_device_ids)> callback);
+  /**
+   * Called (outside the lock, after the device hooks) with the account when a card kept for it changed what this device
+   * keeps of it: its keys, nickname, issue time, devices or newest card, the first card for an account too. Not when a
+   * card only came another way (`source` alone), not for a card older than the kept one or one that does not verify, and
+   * never when the kept cards are only read. It runs on the thread that kept the card, and cards are kept from several
+   * (a carried card's, a directory answer's), so a listener posts.
+   */
+  void SetOnKeptChanged(std::function<void(const std::string& account_id)> callback);
 
 private:
   IPeerCardStore& store_;
@@ -131,6 +139,7 @@ private:
   std::function<void()> on_newer_card_;
   std::function<void(const std::string&)> on_devices_added_;
   std::function<void(const std::string&, const std::vector<std::string>&)> on_devices_removed_;
+  std::function<void(const std::string&)> on_kept_changed_;
 };
 
 } // namespace pp::core
