@@ -29,7 +29,8 @@ for arg in "$@"; do
   fi
 done
 
-# One sample of a listing that has not ended: its state, its threads' states, and the machine's load.
+# One sample of a listing that has not ended: its state, its threads' states, and the machine's load, memory and
+# writeback.
 sample() {
   pid=$1 at=$2 what=$3
   echo "pp-test: ${what} is still listing its tests ${at} s after its start (pid ${pid}):"
@@ -50,10 +51,11 @@ sample() {
       echo "  pressure ${p}: $(paste -sd ' ' "/proc/pressure/${p}")"
     fi
   done
-  echo "  $(grep -E '^MemAvailable:' /proc/meminfo | tr -s ' ')"
+  echo "  memory: $(grep -E '^(MemAvailable|Dirty|Writeback):' /proc/meminfo | tr -s ' ' | paste -sd ';' -)"
   echo "  top CPU:"
   ps -eo pid=,stat=,pcpu=,rss=,comm= --sort=-pcpu 2>/dev/null | head -n 5 | sed 's/^/    /'
-  echo "  kernel $(uname -r); cores $(nproc 2>/dev/null || echo '?')"
+  echo "  kernel $(uname -r); cores $(nproc 2>/dev/null || echo '?');" \
+    "mmap_rnd_bits $(cat /proc/sys/vm/mmap_rnd_bits 2>/dev/null || echo 'unreadable')"
 }
 
 # Samples at 2 s and 4 s while the listing lives. Its stdout is /dev/null and it writes to stderr only; it ends with
