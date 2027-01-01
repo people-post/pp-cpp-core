@@ -144,10 +144,25 @@ public:
    * account card lists the device ("does not list the device") and `signed_at` >= that card's `issued_at`, strictly:
    * equal proves, one less does not, with no allowance for clocks ("signed before the newest kept card"). A device
    * already proven changes nothing. `signed_at` is not kept. A change is told as any keep (SetOnKeptChanged).
+   *
+   * This compares the proving device's clock with the issuing device's. It stays for a proof that names no card;
+   * NoteDeviceProvenForCard is for one that does.
    */
   Roe<void> NoteDeviceProven(const std::string& account_id, const std::string& device, int64_t signed_at);
+  /**
+   * NoteDeviceProven for a proof that names the card it proves under: `card_issued_at` is the `issued_at` of the card
+   * the device signed it is on (the caller has checked the device's own key signed that). It proves only when it
+   * names the newest kept card, exactly. A proof naming an older card is refused ("names an older card"), and so is
+   * one naming a card not kept yet ("names a card not kept"), which proves once that card is kept and the proof comes
+   * again. No clock is compared: both numbers are the card's. Otherwise as NoteDeviceProven.
+   */
+  Roe<void> NoteDeviceProvenForCard(const std::string& account_id, const std::string& device, int64_t card_issued_at);
 
 private:
+  /** NoteDeviceProven's body; `refusal` names why a proof does not prove the newest kept card (issued at its argument). */
+  Roe<void> KeepProven(const std::string& account_id, const std::string& device,
+                       const std::function<const char*(int64_t card_issued_at)>& refusal);
+
   IPeerCardStore& store_;
   mutable std::mutex mutex_;
   std::function<void()> on_newer_card_;

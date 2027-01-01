@@ -292,6 +292,22 @@ void PeerCards::SetOnDevicesRemoved(
 }
 
 Roe<void> PeerCards::NoteDeviceProven(const std::string& account_id, const std::string& device, int64_t signed_at) {
+  return KeepProven(account_id, device, [signed_at](const int64_t card_issued_at) {
+    return signed_at < card_issued_at ? "device proof: signed before the newest kept card" : nullptr;
+  });
+}
+
+Roe<void> PeerCards::NoteDeviceProvenForCard(const std::string& account_id, const std::string& device,
+                                             int64_t card_issued_at) {
+  return KeepProven(account_id, device, [card_issued_at](const int64_t kept_issued_at) {
+    return card_issued_at < kept_issued_at   ? "device proof: names an older card than the newest kept"
+           : card_issued_at > kept_issued_at ? "device proof: names a card not kept"
+                                             : nullptr;
+  });
+}
+
+Roe<void> PeerCards::KeepProven(const std::string& account_id, const std::string& device,
+                                const std::function<const char*(int64_t card_issued_at)>& refusal) {
   std::function<void(const std::string&)> kept_changed;
   {
     std::lock_guard lock(mutex_);
@@ -305,8 +321,8 @@ Roe<void> PeerCards::NoteDeviceProven(const std::string& account_id, const std::
       return Error("device proof: the newest kept card does not list the device");
     }
     PeerCardRecord record = std::move(*known.value());
-    if (signed_at < record.issued_at) {
-      return Error("device proof: signed before the newest kept card");
+    if (const char* why = refusal(record.issued_at)) {
+      return Error(why);
     }
     auto at = std::lower_bound(record.proven_devices.begin(), record.proven_devices.end(), device);
     if (at != record.proven_devices.end() && *at == device) {
