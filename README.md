@@ -36,6 +36,9 @@ ending stay), and a payment promise is not accepted once its end has passed.
 v9.7.0: `PeerCards::NoteDeviceProvenForCard` proves a device for a proof that names its card: only under the newest
 kept card, exactly, so no device's clock is compared with another's. `NoteDeviceProven` stays for a proof that names
 none.
+v9.7.1: the test wrapper (`scripts/test/private_tmp.sh`) writes to stderr what a test listing and the machine are
+doing when the listing is still running 2 s and 4 s after its start (Linux), so a discovery timeout has a cause in
+the log.
 
 | Capability | What | Used by |
 |------------|------|---------|
