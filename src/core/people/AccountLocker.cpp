@@ -1,6 +1,7 @@
 #include "core/people/AccountLocker.h"
 
 #include "core/people/ContactJson.h"
+#include "core/people/types/RelayGrant.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/FileCipher.h"
 #include "core/crypto/MlDsa.h"
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -650,8 +652,21 @@ std::vector<DeviceNameEntry> CapDeviceNames(std::vector<DeviceNameEntry> entries
   return entries;
 }
 
+namespace {
+/** `now_ms` and `span_ms` on, or the type's most where that would pass it. */
+int64_t SaturatingAdd(const int64_t now_ms, const int64_t span_ms) {
+  return now_ms > std::numeric_limits<int64_t>::max() - span_ms ? std::numeric_limits<int64_t>::max()
+                                                                : now_ms + span_ms;
+}
+} // namespace
+
 std::vector<AccountStateGrant> CapGrants(std::vector<AccountStateGrant> grants, const int64_t now_ms) {
-  std::erase_if(grants, [now_ms](const AccountStateGrant& g) { return g.expires_at <= now_ms; });
+  // A row carries no lifetime check, so its end is held to the reader's clock here: a row no reader would take now
+  // (expired, issued further ahead than the skew, or ending further ahead than a grant lasts) goes.
+  std::erase_if(grants, [now_ms](const AccountStateGrant& g) {
+    return g.expires_at <= now_ms || g.issued_at > SaturatingAdd(now_ms, kRelayGrantClockSkewMs) ||
+           g.expires_at > SaturatingAdd(now_ms, kRelayGrantMaxLifetimeMs + kRelayGrantClockSkewMs);
+  });
   // Per grantor the latest issued first (the larger signature on a tie: the same one on every device), then one each.
   std::sort(grants.begin(), grants.end(), [](const AccountStateGrant& a, const AccountStateGrant& b) {
     return std::tie(a.grantor_account_id, b.issued_at, b.signature) <
@@ -663,8 +678,9 @@ std::vector<AccountStateGrant> CapGrants(std::vector<AccountStateGrant> grants, 
                            }),
                grants.end());
   if (grants.size() > kMaxLockerGrants) {
+    // By their ends, now that each is held to the reader's clock (a grantor's "issued at" is its own clock).
     std::sort(grants.begin(), grants.end(), [](const AccountStateGrant& a, const AccountStateGrant& b) {
-      return std::tie(b.issued_at, a.grantor_account_id) < std::tie(a.issued_at, b.grantor_account_id);
+      return std::tie(b.expires_at, a.grantor_account_id) < std::tie(a.expires_at, b.grantor_account_id);
     });
     grants.resize(kMaxLockerGrants);
     std::sort(grants.begin(), grants.end(), [](const AccountStateGrant& a, const AccountStateGrant& b) {

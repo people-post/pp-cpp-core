@@ -1,5 +1,6 @@
 // The account locker: sealed, padded, signed snapshots any provider can hold.
 #include "core/people/AccountLocker.h"
+#include "core/people/types/RelayGrant.h"
 
 #include "core/crypto/CryptoUtil.h"
 #include "core/crypto/RecoveryPhrase.h"
@@ -8,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <limits>
 #include "core/types/CommonNames.h"
 
 namespace pp::core {
@@ -552,6 +554,44 @@ TEST(AccountLockerTest, OverTheCapTheLatestIssuedGrantsStay) {
   EXPECT_EQ(capped.front().grantor_account_id, "account:g103") << "the three issued first went";
   EXPECT_TRUE(std::is_sorted(capped.begin(), capped.end(),
                              [](const auto& a, const auto& b) { return a.grantor_account_id < b.grantor_account_id; }));
+}
+
+// A row's end is held to the reader's clock: issued further ahead than the skew, or ending further ahead than a grant
+// lasts, it goes, so it neither shadows the grantor's right one nor stays in the cut.
+TEST(AccountLockerTest, AGrantRowAheadOfTheReadersClockGoes) {
+  constexpr int64_t kNow = 1761235200000;
+  constexpr int64_t kLast = kRelayGrantMaxLifetimeMs + kRelayGrantClockSkewMs;
+  const std::vector<AccountStateGrant> kept =
+      account_locker::CapGrants({GrantFrom("account:bob", kNow + kRelayGrantClockSkewMs, kNow + kLast),
+                                 GrantFrom("account:carol", kNow + kRelayGrantClockSkewMs + 1, kNow + kLast),
+                                 GrantFrom("account:dave", kNow, kNow + kLast + 1),
+                                 GrantFrom("account:erin", kNow, std::numeric_limits<int64_t>::max()),
+                                 GrantFrom("account:fay", kNow - 10, kNow + 1000),
+                                 GrantFrom("account:fay", kNow + 10LL * 86'400'000, kNow + kLast)},
+                                kNow);
+  EXPECT_EQ(kept, (std::vector<AccountStateGrant>{GrantFrom("account:bob", kNow + kRelayGrantClockSkewMs, kNow + kLast),
+                                                  GrantFrom("account:fay", kNow - 10, kNow + 1000)}))
+      << "at the skew and the lifetime: kept; one past either, or the type's most: gone; Fay's row issued ten days "
+         "ahead no longer shadows her right one";
+  EXPECT_TRUE(account_locker::CapGrants({GrantFrom("account:bob", 1, std::numeric_limits<int64_t>::max())},
+                                        std::numeric_limits<int64_t>::max() - 1)
+                  .size() == 1)
+      << "a reader's clock at the type's most does not overflow";
+}
+
+// Over the cap the grants ending latest stay: each end is held to the reader's clock, a grantor's "issued at" is
+// only its own clock.
+TEST(AccountLockerTest, OverTheCapTheGrantsEndingLatestStay) {
+  std::vector<AccountStateGrant> grants;
+  for (size_t i = 0; i < kMaxLockerGrants; ++i) {
+    grants.push_back(GrantFrom("account:g" + std::to_string(100 + i), 1000, static_cast<int64_t>(5000 + i)));
+  }
+  grants.push_back(GrantFrom("account:late", 2000, 4000));
+  const std::vector<AccountStateGrant> capped = account_locker::CapGrants(grants, 0);
+  ASSERT_EQ(capped.size(), kMaxLockerGrants);
+  EXPECT_TRUE(std::none_of(capped.begin(), capped.end(), [](const AccountStateGrant& g) {
+    return g.grantor_account_id == "account:late";
+  })) << "issued last, it ends first: it goes";
 }
 
 } // namespace

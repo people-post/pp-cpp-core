@@ -3,9 +3,11 @@
 #include "core/payment/PaymentPromiseStore.h"
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
 #include "core/people/ContactsStore.h"
 #include "core/people/ContactTypes.h"
 #include "core/people/IdentityStore.h"
+#include "common/Utilities.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>
@@ -103,6 +105,53 @@ TEST_F(PaymentPromiseLifecycleTest, CreateAcceptReleaseRoundTrip) {
   auto listed = store_->ListForAccount(local_account_id_);
   ASSERT_TRUE(static_cast<bool>(listed));
   ASSERT_EQ(listed->size(), 1u);
+}
+
+// A promise's end is judged by this device's clock: once it has passed, it is not accepted, by us or by the
+// counterparty's accept of our offer.
+TEST_F(PaymentPromiseLifecycleTest, APromiseIsNotAcceptedOnceItsEndHasPassed) {
+  PaymentPromiseLifecycle::OfferParams params;
+  params.counterparty_account_id = "account:bob-counterparty";
+  params.amount_minor = 25;
+  params.service_ref = "service:job-ended";
+  params.expires_at_ms = pp::util::NowUnixMs() - 1;
+  auto ended = PaymentPromiseLifecycle::CreateOffer(*store_, *identity_, params);
+  ASSERT_TRUE(ended) << ended.error().message;
+  EXPECT_FALSE(PaymentPromiseLifecycle::Accept(*store_, *identity_, ended->promise_id)) << "its end has passed";
+
+  params.expires_at_ms = pp::util::NowUnixMs() + 60'000;
+  auto open = PaymentPromiseLifecycle::CreateOffer(*store_, *identity_, params);
+  ASSERT_TRUE(open) << open.error().message;
+  EXPECT_TRUE(PaymentPromiseLifecycle::Accept(*store_, *identity_, open->promise_id)) << "a minute left";
+
+  params.expires_at_ms = 0;
+  auto no_end = PaymentPromiseLifecycle::CreateOffer(*store_, *identity_, params);
+  ASSERT_TRUE(no_end) << no_end.error().message;
+  EXPECT_TRUE(PaymentPromiseLifecycle::Accept(*store_, *identity_, no_end->promise_id)) << "0: no end";
+}
+
+TEST_F(PaymentPromiseLifecycleTest, TheirAcceptOfOurOfferIsRefusedOnceItsEndHasPassed) {
+  auto bob = MlDsa::GenerateKeyPair();
+  ASSERT_TRUE(bob);
+  const AccountSigningKeyLookup bob_key = [&bob](const std::string&) -> Roe<ByteVector> { return bob->public_key; };
+  const auto offer_and_their_accept = [&](const int64_t expires_at_ms) {
+    PaymentPromiseLifecycle::OfferParams params;
+    params.counterparty_account_id = "account:bob";
+    params.amount_minor = 25;
+    params.service_ref = "service:job-theirs";
+    params.expires_at_ms = expires_at_ms;
+    auto ours = PaymentPromiseLifecycle::CreateOffer(*store_, *identity_, params);
+    EXPECT_TRUE(ours) << ours.error().message;
+    PaymentPromise accept = *ours;
+    accept.state = PaymentPromiseState::Accepted;
+    accept.payee_signature_b64 = *PaymentPromiseCodec::SignPromise(bob->secret_key, accept);
+    EXPECT_TRUE(store_->StageInbound(accept));
+    return PaymentPromiseLifecycle::CommitInbound(*store_, *identity_, bob_key, ours->promise_id);
+  };
+  EXPECT_FALSE(offer_and_their_accept(pp::util::NowUnixMs() - 1)) << "its end has passed";
+  auto in_time = offer_and_their_accept(pp::util::NowUnixMs() + 60'000);
+  ASSERT_TRUE(in_time) << in_time.error().message;
+  EXPECT_EQ(in_time->state, PaymentPromiseState::Accepted) << "a minute left";
 }
 
 TEST_F(PaymentPromiseLifecycleTest, AvoidViaLifecycle) {

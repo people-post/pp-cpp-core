@@ -9,6 +9,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 namespace pp::core {
 namespace {
 
@@ -82,6 +84,22 @@ TEST_F(RelayGrantSignerTest, AGrantLongerThanThirtyDaysIsRefused) {
                    .expires_at = kNow + kRelayGrantMaxLifetimeMs + 1};
   grant.signature = TypedSignatureB64(*bob.Signer()(BuildRelayGrantSignBytes(grant))).value();
   EXPECT_FALSE(CheckRelayGrant(grant, bob.id, alice.id, bob.public_key_b64, kNow));
+}
+
+// The grantor's clock may be ahead of ours by the skew, no more: issued further ahead, a grant is not valid yet, so
+// none we take ends further ahead of our clock than its lifetime and the skew.
+TEST_F(RelayGrantSignerTest, AGrantIssuedFurtherAheadThanTheSkewIsNotValidYet) {
+  auto at_the_skew = IssueRelayGrant(bob.id, alice.id, kNow + kRelayGrantClockSkewMs, bob.Signer());
+  ASSERT_TRUE(at_the_skew) << at_the_skew.error().message;
+  EXPECT_TRUE(CheckRelayGrant(*at_the_skew, bob.id, alice.id, bob.public_key_b64, kNow));
+  auto past_it = IssueRelayGrant(bob.id, alice.id, kNow + kRelayGrantClockSkewMs + 1, bob.Signer());
+  ASSERT_TRUE(past_it) << past_it.error().message;
+  EXPECT_FALSE(CheckRelayGrant(*past_it, bob.id, alice.id, bob.public_key_b64, kNow)) << "not valid yet";
+  EXPECT_TRUE(CheckRelayGrant(*past_it, bob.id, alice.id, bob.public_key_b64, kNow + 1)) << "a moment later it is";
+  auto far_ahead =
+      IssueRelayGrant(bob.id, alice.id, std::numeric_limits<int64_t>::max() - kRelayGrantMaxLifetimeMs, bob.Signer());
+  ASSERT_TRUE(far_ahead) << far_ahead.error().message;
+  EXPECT_FALSE(CheckRelayGrant(*far_ahead, bob.id, alice.id, bob.public_key_b64, kNow)) << "the type's most";
 }
 
 TEST_F(RelayGrantSignerTest, NoGrantToOneself) {

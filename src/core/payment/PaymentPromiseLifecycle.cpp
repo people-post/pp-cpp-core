@@ -36,6 +36,11 @@ bool IsParty(const PaymentPromise& promise, const std::string& account_id) {
   return promise.payer_account_id == account_id || promise.payee_account_id == account_id;
 }
 
+/** The promise's end (`expires_at_ms`; 0: none), judged by this device's clock. */
+bool Ended(const PaymentPromise& promise) {
+  return promise.expires_at_ms != 0 && util::NowUnixMs() >= promise.expires_at_ms;
+}
+
 } // namespace
 
 Roe<PaymentPromise> PaymentPromiseLifecycle::CreateOffer(PaymentPromiseStore& store, IAccountSigningAccess& identity,
@@ -98,6 +103,9 @@ Roe<PaymentPromise> PaymentPromiseLifecycle::Accept(PaymentPromiseStore& store, 
   }
   if (promise->state != PaymentPromiseState::Offered) {
     return Error("only Offered promises can be accepted");
+  }
+  if (Ended(*promise)) {
+    return Error("the promise has ended");
   }
   auto local_account = RequireAccountId(identity);
   if (!local_account) {
@@ -191,6 +199,9 @@ Roe<PaymentPromise> PaymentPromiseLifecycle::CommitInbound(PaymentPromiseStore& 
   auto committed = store.Get(promise_id);
   if (!committed) {
     return committed.error();
+  }
+  if ((*pending)->state == PaymentPromiseState::Accepted && committed->has_value() && Ended(**committed)) {
+    return Error("the promise ended before it was accepted");
   }
   auto local_account = RequireAccountId(identity);
   if (!local_account) {

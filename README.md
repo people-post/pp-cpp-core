@@ -30,6 +30,9 @@ first, and 1024 accounts, never dropping one its owner says is in use (`SetInUse
 `FriendlyPeerIds` and `BuildContactDisclosureSets` are deprecated; they go at the next major.
 v9.5.1: a registrar's or node's `retry_after_s` is taken at a day at most, and so is a stored retry pause read back;
 the background poll's rate limit runs on the monotonic clock.
+v9.6.0: ends a giver set are judged by the reader's clock: a relay grant issued more than `kRelayGrantClockSkewMs` ahead
+is not valid yet, the locker keeps no grant row ending further ahead than a grant lasts (over the cap, the latest
+ending stay), and a payment promise is not accepted once its end has passed.
 
 | Capability | What | Used by |
 |------------|------|---------|

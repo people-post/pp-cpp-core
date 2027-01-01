@@ -74,7 +74,8 @@ SignedReceipt ReadSignedRelayGrant(const Object& json, const std::string& recipi
  * Receive a grant's JSON in the receiver's order: `grant_version`, the fields and area, the signature's algorithm id,
  * the signature (by `recipient_public_key_b64`, which must be the recipient's account key: it hashes to its Account
  * ID), an unknown critical entry; then the terms: the pair is the one expected, its lifetime is at most
- * kRelayGrantMaxLifetimeMs and it has not expired at `now_ms`.
+ * kRelayGrantMaxLifetimeMs, it has not expired at `now_ms`, and it was issued no more than kRelayGrantClockSkewMs
+ * ahead of `now_ms` (so it ends no further ahead than the lifetime and the skew).
  *
  * "Update needed" (a newer version, an unknown algorithm, an unknown critical entry) is `AppError::NewerFormat`: the
  * grant is treated as none and its grantor as one that needs a newer app. Any other error is a refusal.

@@ -38,7 +38,7 @@ public:
   static Roe<PaymentPromise> CreateOffer(PaymentPromiseStore& store, IAccountSigningAccess& identity,
                                          const OfferParams& params);
 
-  /** Move Offered → Accepted and attach local counterparty signature. */
+  /** Move Offered → Accepted and attach local counterparty signature; refused once the promise's end has passed. */
   static Roe<PaymentPromise> Accept(PaymentPromiseStore& store, IAccountSigningAccess& identity,
                                     const std::string& promise_id);
 
@@ -55,7 +55,8 @@ public:
 
   /**
    * Commit a staged receipt from the counterparty (the user's accept). Its signature and
-   * transition are checked again against our current copy (MergeInboundPaymentPromise).
+   * transition are checked again against our current copy (MergeInboundPaymentPromise). An accept of our offer is
+   * refused once the promise's end has passed (by this device's clock).
    */
   static Roe<PaymentPromise> CommitInbound(PaymentPromiseStore& store, IAccountSigningAccess& identity,
                                            const AccountSigningKeyLookup& account_key, const std::string& promise_id);
