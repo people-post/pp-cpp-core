@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <random>
 #include <string>
@@ -218,6 +219,29 @@ TEST_F(ProviderReceiptsTest, ARegistrarsRetryAfterIsTakenAtADayAtMost) {
       RelayAnswer{.status = 503, .body = R"({"error":"later","code":"registrar_unavailable","retry_after_s":-5})"};
   EXPECT_FALSE(receipts.Renew(provider_.account_id));
   EXPECT_EQ(receipts.Held().at(0).retry_at_ms, now_ + ProviderReceipts::kDefaultRetryMs);
+}
+
+TEST_F(ProviderReceiptsTest, APauseReadBackIsADayFromNowAtMost) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://relay.example"));
+  std::vector<HeldReceipt> held = receipts.Held();
+  held.at(0).retry_at_ms = std::numeric_limits<int64_t>::max();
+  std::ofstream(dir_ / "provider_receipts.json") << ProviderReceiptsToJson(held);
+
+  ProviderReceipts again(dir_.string(), Ports());
+  again.Load();
+  ASSERT_EQ(again.Held().size(), 1u);
+  EXPECT_EQ(again.Held()[0].retry_at_ms, now_ + kMaxRetryAfterS * 1000) << "a far one kept from before";
+
+  held.at(0).retry_at_ms = now_ + ProviderReceipts::kUnmovedRetryMs;
+  std::ofstream(dir_ / "provider_receipts.json") << ProviderReceiptsToJson(held);
+  now_ -= 3 * kReceiptDayMs; // the clock set back since it was written
+  again.Load();
+  EXPECT_EQ(again.Held()[0].retry_at_ms, now_ + kMaxRetryAfterS * 1000);
+
+  now_ += 3 * kReceiptDayMs;
+  again.Load();
+  EXPECT_EQ(again.Held()[0].retry_at_ms, now_ + ProviderReceipts::kUnmovedRetryMs) << "a near one is kept as it is";
 }
 
 TEST_F(ProviderReceiptsTest, AServicesRefusalRevokesOrRenewsAndNotRegisteredDropsIt) {

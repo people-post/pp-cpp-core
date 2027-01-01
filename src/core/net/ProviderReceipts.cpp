@@ -63,6 +63,11 @@ void ProviderReceipts::Load() {
   const auto text = ReadBounded(in, kMaxProfileJsonFileBytes);
   if (auto kept = text ? ProviderReceiptsFromJson(*text) : std::nullopt) {
     held_ = std::move(*kept);
+    // A pause read back is at most a day from now, whatever the file says (or a clock set back since it was written).
+    const int64_t latest = Now() + kMaxRetryAfterS * 1000;
+    for (HeldReceipt& held : held_) {
+      held.retry_at_ms = std::min(held.retry_at_ms, latest);
+    }
     return;
   }
   const auto root = text ? TryParseObject(*text) : std::nullopt;

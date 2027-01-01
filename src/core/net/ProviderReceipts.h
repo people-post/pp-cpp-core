@@ -27,6 +27,7 @@ struct HeldReceipt {
   /**
    * Not asked again before this (Unix ms; 0: ask when due): the registrar could not sign (`registrar_unavailable`), or
    * the receipt replaced one with the same end (capped by the registration's paid time): kUnmovedRetryMs later.
+   * Load takes it at most a day from now.
    */
   int64_t retry_at_ms = 0;
 
@@ -45,9 +46,9 @@ struct ProviderRegistrar {
  * by. This keeps the newest receipt per provider (from register/finish, or a renewal), renews one with two days left at
  * the registrar it came from (`receipt`), and drops one that ended: expired, or refused by its provider
  * (`receipt_revoked`: the provider's services go, Ports::revoked). A registrar that cannot sign now
- * (`registrar_unavailable`) keeps the current receipt and is asked again after its `retry_after_s` (a day at most). A receipt kept
- * with the same end as the one it replaces (a renewal or a registration its paid time caps) is asked again after
- * kUnmovedRetryMs, not at every sweep (pp-specs NODE_RELAY_RECORDS.md § Membership).
+ * (`registrar_unavailable`) keeps the current receipt and is asked again after its `retry_after_s` (a day at most).
+ * A receipt kept with the same end as the one it replaces (a renewal or a registration its paid time caps) is asked
+ * again after kUnmovedRetryMs, not at every sweep (pp-specs NODE_RELAY_RECORDS.md § Membership).
  *
  * The receipt is verified here only for a caller that holds the provider's authority (Keep's third form): its
  * provider's services check it (they hold the provider's keys). This checks that it names this account, is in force,
