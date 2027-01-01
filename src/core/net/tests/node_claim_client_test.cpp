@@ -2,6 +2,7 @@
 // reads a request, `claim` signed for the node's PeerId with its refusals as outcomes, and the lost answer.
 
 #include "core/net/NodeClaimClient.h"
+#include "core/net/internal/RetryAfter.h"
 
 #include "core/net/RegistrationSignPayload.h"
 #include "core/net/certificate/RelayCertificate.h"
@@ -193,6 +194,10 @@ TEST_F(NodeClaimClientTest, EachRefusalIsItsOutcome) {
   }
   transport_->answers.push_back(Answer(503, R"({"error":"x","code":"busy","retry_after_s":30})"));
   EXPECT_EQ(client_.Claim(TheClaim(), AccountSigner(), kNowMs)->retry_after_s, 30);
+  transport_->answers.push_back(Answer(503, R"({"error":"x","code":"busy","retry_after_s":9223372036854775807})"));
+  EXPECT_EQ(client_.Claim(TheClaim(), AccountSigner(), kNowMs)->retry_after_s, kMaxRetryAfterS) << "a day at most";
+  transport_->answers.push_back(Answer(503, R"({"error":"x","code":"busy","retry_after_s":-5})"));
+  EXPECT_EQ(client_.Claim(TheClaim(), AccountSigner(), kNowMs)->retry_after_s, 0);
 
   transport_->answers.push_back(Answer(401, R"({"error":"x","code":"wrong_audience"})"));
   EXPECT_FALSE(client_.Claim(TheClaim(), AccountSigner(), kNowMs)) << "the usual refusals stay errors";

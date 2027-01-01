@@ -2,6 +2,7 @@
 // register/finish, renewed with two days left at the registrar it came from, dropped when it ends or its provider
 // revokes the account; a registrar that cannot sign is asked again later.
 #include "core/net/ProviderReceipts.h"
+#include "core/net/internal/RetryAfter.h"
 #include "core/net/OurRelaysStore.h"
 
 #include "core/net/certificate/tests/ReceiptTestKeys.h"
@@ -11,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <random>
 #include <string>
@@ -201,6 +203,45 @@ TEST_F(ProviderReceiptsTest, ARevokeDropsItAndTellsTheAppAnUnavailableRegistrarI
   receipts.Sweep();
   EXPECT_TRUE(receipts.Held().empty());
   EXPECT_EQ(revoked_, std::vector<std::string>{provider_.account_id}) << "its services go";
+}
+
+TEST_F(ProviderReceiptsTest, ARegistrarsRetryAfterIsTakenAtADayAtMost) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://relay.example"));
+  now_ += 5 * kReceiptDayMs;
+
+  registrar_->answer = RelayAnswer{
+      .status = 503, .body = R"({"error":"later","code":"registrar_unavailable","retry_after_s":9223372036854775807})"};
+  EXPECT_FALSE(receipts.Renew(provider_.account_id));
+  EXPECT_EQ(receipts.Held().at(0).retry_at_ms, now_ + kMaxRetryAfterS * 1000);
+
+  registrar_->answer =
+      RelayAnswer{.status = 503, .body = R"({"error":"later","code":"registrar_unavailable","retry_after_s":-5})"};
+  EXPECT_FALSE(receipts.Renew(provider_.account_id));
+  EXPECT_EQ(receipts.Held().at(0).retry_at_ms, now_ + ProviderReceipts::kDefaultRetryMs);
+}
+
+TEST_F(ProviderReceiptsTest, APauseReadBackIsADayFromNowAtMost) {
+  ProviderReceipts receipts(dir_.string(), Ports());
+  ASSERT_TRUE(receipts.Keep(Receipt(me_.account_id, now_), "https://relay.example"));
+  std::vector<HeldReceipt> held = receipts.Held();
+  held.at(0).retry_at_ms = std::numeric_limits<int64_t>::max();
+  std::ofstream(dir_ / "provider_receipts.json") << ProviderReceiptsToJson(held);
+
+  ProviderReceipts again(dir_.string(), Ports());
+  again.Load();
+  ASSERT_EQ(again.Held().size(), 1u);
+  EXPECT_EQ(again.Held()[0].retry_at_ms, now_ + kMaxRetryAfterS * 1000) << "a far one kept from before";
+
+  held.at(0).retry_at_ms = now_ + ProviderReceipts::kUnmovedRetryMs;
+  std::ofstream(dir_ / "provider_receipts.json") << ProviderReceiptsToJson(held);
+  now_ -= 3 * kReceiptDayMs; // the clock set back since it was written
+  again.Load();
+  EXPECT_EQ(again.Held()[0].retry_at_ms, now_ + kMaxRetryAfterS * 1000);
+
+  now_ += 3 * kReceiptDayMs;
+  again.Load();
+  EXPECT_EQ(again.Held()[0].retry_at_ms, now_ + ProviderReceipts::kUnmovedRetryMs) << "a near one is kept as it is";
 }
 
 TEST_F(ProviderReceiptsTest, AServicesRefusalRevokesOrRenewsAndNotRegisteredDropsIt) {

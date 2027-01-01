@@ -28,6 +28,8 @@ v9.4.0: `PeerCards` keeps which of the newest card's devices proved themselves (
 v9.5.0: `PeerAccountBook` keeps what it learns in memory only (no contact write): five PeerIds per account, newest
 first, and 1024 accounts, never dropping one its owner says is in use (`SetInUse`). `ContactPeerIds`,
 `FriendlyPeerIds` and `BuildContactDisclosureSets` are deprecated; they go at the next major.
+v9.5.1: a registrar's or node's `retry_after_s` is taken at a day at most, and so is a stored retry pause read back;
+the background poll's rate limit runs on the monotonic clock.
 
 | Capability | What | Used by |
 |------------|------|---------|

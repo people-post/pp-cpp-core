@@ -83,14 +83,14 @@ void BackgroundSyncScheduler::RunScheduledSync(bool force) {
     if (!foreground && !live && !AppLifecycle::StaysConnected()) {
       return;
     }
-    const uint64_t now = util::NowUnixMs();
+    const int64_t now = util::MonotonicNowMs();
     const uint64_t interval = foreground || live ? kForegroundRelayPollIntervalMs : kStayConnectedRelayPollIntervalMs;
-    if (now - last_poll_ms_ < interval) {
+    if (last_poll_ms_ && now - *last_poll_ms_ < static_cast<int64_t>(interval)) {
       return;
     }
     last_poll_ms_ = now;
   } else {
-    last_poll_ms_ = util::NowUnixMs();
+    last_poll_ms_ = util::MonotonicNowMs();
   }
   handler_(force);
 }

@@ -2,6 +2,7 @@
 
 #include "core/net/RegistrationSignPayload.h"
 #include "core/net/RelayPayment.h"
+#include "core/net/internal/RetryAfter.h"
 #include "core/base/BoundedRead.h"
 #include "core/types/PlatformLimits.h"
 
@@ -62,6 +63,11 @@ void ProviderReceipts::Load() {
   const auto text = ReadBounded(in, kMaxProfileJsonFileBytes);
   if (auto kept = text ? ProviderReceiptsFromJson(*text) : std::nullopt) {
     held_ = std::move(*kept);
+    // A pause read back is at most a day from now, whatever the file says (or a clock set back since it was written).
+    const int64_t latest = Now() + kMaxRetryAfterS * 1000;
+    for (HeldReceipt& held : held_) {
+      held.retry_at_ms = std::min(held.retry_at_ms, latest);
+    }
     return;
   }
   const auto root = text ? TryParseObject(*text) : std::nullopt;
@@ -228,8 +234,7 @@ Roe<void> ProviderReceipts::Renew(const std::string& provider) {
     return Error("provider receipt: not registered at its registrar");
   }
   if (code == kRegistrarUnavailableCode) {
-    const auto root = TryParseObject(answer->body);
-    const int64_t retry_s = root ? root->getIf<int64_t>("retry_after_s").value_or(0) : 0;
+    const int64_t retry_s = RetryAfterSeconds(answer->body);
     const int64_t retry_ms = retry_s > 0 ? retry_s * 1000 : kDefaultRetryMs;
     std::lock_guard lock(mu_);
     for (HeldReceipt& held : held_) {
