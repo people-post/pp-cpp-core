@@ -15,7 +15,10 @@ export TMPDIR
 child=""
 watcher=""
 cleanup() {
-  [ -z "$watcher" ] || kill -KILL "$watcher" 2>/dev/null || true
+  # Waited for, so a shell that reports jobs ended by a signal (bash) has none to report.
+  if [ -n "$watcher" ]; then
+    { kill -KILL "$watcher" && wait "$watcher"; } 2>/dev/null || true
+  fi
   rm -rf "$TMPDIR"
 }
 trap cleanup EXIT
