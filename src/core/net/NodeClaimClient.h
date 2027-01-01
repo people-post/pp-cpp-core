@@ -52,7 +52,7 @@ struct NodeClaimResult {
   NodeClaimOutcome outcome = NodeClaimOutcome::kClaimed;
   /** kClaimed: the node's link, naming the PeerId asked and the relay id answered. */
   NodeRelayLink link;
-  /** kBusy: the node's `retry_after_s` (0: none given). */
+  /** kBusy: the node's `retry_after_s`, a day at most (0: none given). */
   int64_t retry_after_s = 0;
 };
 

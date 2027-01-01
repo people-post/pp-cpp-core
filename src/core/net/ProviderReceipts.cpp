@@ -2,6 +2,7 @@
 
 #include "core/net/RegistrationSignPayload.h"
 #include "core/net/RelayPayment.h"
+#include "core/net/internal/RetryAfter.h"
 #include "core/base/BoundedRead.h"
 #include "core/types/PlatformLimits.h"
 
@@ -228,8 +229,7 @@ Roe<void> ProviderReceipts::Renew(const std::string& provider) {
     return Error("provider receipt: not registered at its registrar");
   }
   if (code == kRegistrarUnavailableCode) {
-    const auto root = TryParseObject(answer->body);
-    const int64_t retry_s = root ? root->getIf<int64_t>("retry_after_s").value_or(0) : 0;
+    const int64_t retry_s = RetryAfterSeconds(answer->body);
     const int64_t retry_ms = retry_s > 0 ? retry_s * 1000 : kDefaultRetryMs;
     std::lock_guard lock(mu_);
     for (HeldReceipt& held : held_) {

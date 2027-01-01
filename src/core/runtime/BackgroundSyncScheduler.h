@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include "core/types/CommonNames.h"
 
 namespace pp::core {
@@ -53,7 +54,8 @@ private:
 
   SyncFn handler_;
   uint64_t relay_poll_timer_id_ = 0;
-  uint64_t last_poll_ms_ = 0;
+  /** When the last poll ran, on the monotonic clock (util::MonotonicNowMs); none yet: the first runs at once. */
+  std::optional<int64_t> last_poll_ms_;
   bool pending_urgent_wake_ = false;
 };
 

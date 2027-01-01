@@ -2,6 +2,7 @@
 
 #include "core/net/RegistrationSignPayload.h"
 #include "core/net/RelayIdentity.h"
+#include "core/net/internal/RetryAfter.h"
 #include "core/net/certificate/RelayCertificate.h"
 #include "core/net/certificate/RelayOwnership.h"
 
@@ -112,9 +113,7 @@ Roe<NodeClaimResult> NodeClaimClient::Claim(const NodeClaim& claim, const RelayA
     return NodeClaimResult{.outcome = NodeClaimOutcome::kInvalidCertificate};
   }
   if (code == kBusyCode) {
-    const auto root = TryParseObject(answer->body);
-    const int64_t retry_s = root ? root->getIf<int64_t>("retry_after_s").value_or(0) : 0;
-    return NodeClaimResult{.outcome = NodeClaimOutcome::kBusy, .retry_after_s = retry_s > 0 ? retry_s : 0};
+    return NodeClaimResult{.outcome = NodeClaimOutcome::kBusy, .retry_after_s = RetryAfterSeconds(answer->body)};
   }
   if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
     return *typed;

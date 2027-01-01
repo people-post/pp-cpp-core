@@ -45,7 +45,7 @@ struct ProviderRegistrar {
  * by. This keeps the newest receipt per provider (from register/finish, or a renewal), renews one with two days left at
  * the registrar it came from (`receipt`), and drops one that ended: expired, or refused by its provider
  * (`receipt_revoked`: the provider's services go, Ports::revoked). A registrar that cannot sign now
- * (`registrar_unavailable`) keeps the current receipt and is asked again after its `retry_after_s`. A receipt kept
+ * (`registrar_unavailable`) keeps the current receipt and is asked again after its `retry_after_s` (a day at most). A receipt kept
  * with the same end as the one it replaces (a renewal or a registration its paid time caps) is asked again after
  * kUnmovedRetryMs, not at every sweep (pp-specs NODE_RELAY_RECORDS.md § Membership).
  *
