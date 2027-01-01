@@ -111,6 +111,10 @@ struct LinkBundle {
   /** The account's 32-byte recovery seed. */
   ByteVector seed;
   LinkIntent intent = LinkIntent::Join;
+  /**
+   * The main device's end for the reply (Unix ms, its clock). The new device also opens a reply only within its own
+   * offer's kLinkWindowMs on its monotonic clock, so however far ahead this is, the reply is over by then.
+   */
   int64_t expires_at_ms = 0;
   /** The account's preferred relay, when it is not the deployment's (the new device asks it for the card first). */
   std::optional<RelayAddress> relay;

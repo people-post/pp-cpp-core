@@ -36,6 +36,12 @@ struct RelayGrant {
 /** A grant lasts at most this long; the recipient renews it while the sender stays a contact. */
 inline constexpr int64_t kRelayGrantMaxLifetimeMs = 30LL * 24 * 60 * 60 * 1000;
 
+/**
+ * How far the grantor's clock may be ahead of the reader's: a grant issued further ahead is not valid yet. With the
+ * lifetime bound, no grant a reader takes ends more than kRelayGrantMaxLifetimeMs and this ahead of its clock.
+ */
+inline constexpr int64_t kRelayGrantClockSkewMs = 5LL * 60 * 1000;
+
 /** The grant's version, outside (`grant_version`) and inside (the byte after the domain): release 1's only one. */
 inline constexpr uint8_t kRelayGrantVersion = 2;
 inline constexpr char kRelayGrantVersionKey[] = "grant_version";

@@ -20,6 +20,7 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 
@@ -406,6 +407,11 @@ TEST(LinkOfferTest, TheWindowDoesNotMoveWithTheWallClock) {
   auto gone = offer.Open(SealLinkReply(shown.offer, bundle).value(), kNow - kDay);
   ASSERT_FALSE(gone);
   EXPECT_TRUE(IsLinkError(gone.error(), LinkError::Expired));
+
+  const auto again = offer.Begin(kNow).value();
+  bundle.expires_at_ms = std::numeric_limits<int64_t>::max();
+  mono += kLinkWindowMs;
+  EXPECT_FALSE(offer.Open(SealLinkReply(again.offer, bundle).value(), kNow)) << "an end at the type's most: over too";
 }
 
 } // namespace

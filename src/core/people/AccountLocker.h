@@ -187,9 +187,10 @@ std::vector<DeviceNameEntry> MergeDeviceNames(const std::vector<DeviceNameEntry>
 std::vector<DeviceNameEntry> CapDeviceNames(std::vector<DeviceNameEntry> entries);
 
 /**
- * The grants a locker keeps, from any mix of copies: none expired at `now_ms`, one per grantor (the latest issued;
- * the larger signature on a tie, so every device keeps the same), at most kMaxLockerGrants (the latest issued stay),
- * sorted by grantor. Pure. Checking the signatures is the reader's job.
+ * The grants a locker keeps, from any mix of copies: none expired at `now_ms`, issued more than kRelayGrantClockSkewMs
+ * ahead of it, or ending further ahead of it than kRelayGrantMaxLifetimeMs and that skew; one per grantor (the latest
+ * issued; the larger signature on a tie, so every device keeps the same); at most kMaxLockerGrants (the latest ending
+ * stay, each end now held to the reader's clock), sorted by grantor. Pure. Checking the signatures is the reader's job.
  */
 std::vector<AccountStateGrant> CapGrants(std::vector<AccountStateGrant> grants, int64_t now_ms);
 

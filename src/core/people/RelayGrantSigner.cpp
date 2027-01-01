@@ -99,6 +99,9 @@ Roe<void> CheckTerms(const RelayGrant& grant, const std::string& recipient_accou
   if (grant.expires_at <= now_ms) {
     return Error("Relay grant has expired");
   }
+  if (grant.issued_at - kRelayGrantClockSkewMs > now_ms) {
+    return Error("Relay grant is not valid yet");
+  }
   return {};
 }
 
