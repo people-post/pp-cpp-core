@@ -153,8 +153,9 @@ public:
    * NoteDeviceProven for a proof that names the card it proves under: `card_issued_at` is the `issued_at` of the card
    * the device signed it is on (the caller has checked the device's own key signed that). It proves only when it
    * names the newest kept card, exactly. A proof naming an older card is refused ("names an older card"), and so is
-   * one naming a card not kept yet ("names a card not kept"), which proves once that card is kept and the proof comes
-   * again. No clock is compared: both numbers are the card's. Otherwise as NoteDeviceProven.
+   * one naming a card not kept yet ("names a card not kept"). The two need no telling apart: a caller learns of a newer
+   * card from the version the proof names and gets it from the device or the directory; once it is kept, the device's
+   * next proof counts. No clock is compared: both numbers are the card's. Otherwise as NoteDeviceProven.
    */
   Roe<void> NoteDeviceProvenForCard(const std::string& account_id, const std::string& device, int64_t card_issued_at);
 
