@@ -704,6 +704,44 @@ TEST(PeerCardsTest, ADeviceProvenAgainChangesNothing) {
   EXPECT_EQ(f.told.size(), 2u);
 }
 
+// A proof that names its card proves only under the newest kept card, exactly: the two numbers are the card's own,
+// so no device's clock meets another's.
+TEST(PeerCardsTest, AProofNamingTheNewestKeptCardProves) {
+  ProvenDevices f;
+  ASSERT_TRUE(f.store.NoteDeviceProvenForCard(f.alice.account_id, f.phone, kNow));
+  EXPECT_EQ(f.Proven(), (std::vector<std::string>{f.phone}));
+  EXPECT_EQ(f.told, (std::vector<std::string>{f.alice.account_id}));
+}
+
+TEST(PeerCardsTest, AProofNamingAnotherCardDoesNotProve) {
+  ProvenDevices f;
+  const auto refusal = [&f](const int64_t card_issued_at) {
+    return ProvenDevices::Refusal(f.store.NoteDeviceProvenForCard(f.alice.account_id, f.phone, card_issued_at));
+  };
+  EXPECT_NE(refusal(kNow - 1).find("names an older card"), std::string::npos) << "one before";
+  EXPECT_NE(refusal(0).find("names an older card"), std::string::npos) << "zero";
+  EXPECT_NE(refusal(std::numeric_limits<int64_t>::min()).find("names an older card"), std::string::npos);
+  EXPECT_NE(refusal(kNow + 1).find("names a card not kept"), std::string::npos) << "one after";
+  EXPECT_NE(refusal(std::numeric_limits<int64_t>::max()).find("names a card not kept"), std::string::npos);
+  EXPECT_TRUE(f.Proven().empty());
+  EXPECT_TRUE(f.told.empty());
+
+  ASSERT_TRUE(
+      f.store.AddAccountCard(CardOf(f.alice, test::Devices({"QmPhone", "QmLaptop"}), kNow + 1), kNow + 10, "envelope"));
+  ASSERT_TRUE(f.store.NoteDeviceProvenForCard(f.alice.account_id, f.phone, kNow + 1))
+      << "once that card is kept, the proof that names it proves";
+  EXPECT_EQ(f.Proven(), (std::vector<std::string>{f.phone}));
+}
+
+TEST(PeerCardsTest, AProofNamingACardThatListsAnotherDeviceDoesNotProve) {
+  ProvenDevices f;
+  EXPECT_NE(
+      ProvenDevices::Refusal(f.store.NoteDeviceProvenForCard(f.alice.account_id, test::PeerIdOf("QmTablet"), kNow))
+          .find("does not list the device"),
+      std::string::npos);
+  EXPECT_TRUE(f.Proven().empty());
+}
+
 // A newer card that leaves a device out drops its proof, and a still newer one that lists it again does not bring the
 // proof back: the device proves itself again. The same card again, an older card or a key card keep the proofs.
 TEST(PeerCardsTest, ACardThatLeavesADeviceOutDropsItsProof) {
@@ -731,6 +769,9 @@ TEST(PeerCardsTest, ACardThatLeavesADeviceOutDropsItsProof) {
   EXPECT_NE(store.NoteDeviceProven(alice.account_id, laptop, kNow + 1).error().message.find("signed before"),
             std::string::npos)
       << "a proof from before the card that lists it again does not count";
+  EXPECT_NE(store.NoteDeviceProvenForCard(alice.account_id, laptop, kNow).error().message.find("names an older card"),
+            std::string::npos)
+      << "nor one naming the first card, which listed it too";
   ASSERT_TRUE(store.NoteDeviceProven(alice.account_id, laptop, kNow + 2));
   EXPECT_EQ(proven().size(), 2u);
 }
