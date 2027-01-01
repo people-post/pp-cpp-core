@@ -33,6 +33,9 @@ the background poll's rate limit runs on the monotonic clock.
 v9.6.0: ends a giver set are judged by the reader's clock: a relay grant issued more than `kRelayGrantClockSkewMs` ahead
 is not valid yet, the locker keeps no grant row ending further ahead than a grant lasts (over the cap, the latest
 ending stay), and a payment promise is not accepted once its end has passed.
+v9.7.0: `PeerCards::NoteDeviceProvenForCard` proves a device for a proof that names its card: only under the newest
+kept card, exactly, so no device's clock is compared with another's. `NoteDeviceProven` stays for a proof that names
+none.
 
 | Capability | What | Used by |
 |------------|------|---------|
