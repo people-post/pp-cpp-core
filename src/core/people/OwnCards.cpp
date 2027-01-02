@@ -632,6 +632,9 @@ Roe<AccountCard> OwnCards::Learn(const AccountCard& card, const int64_t now_ms) 
     if (!identity) {
       return identity.error();
     }
+    if (card.keys.account_id != identity->account_id) {
+      return Error("account card: not our account"); // the identity moved to another account since the check above
+    }
     auto newest = NewestLocked(now_ms);
     if (!newest) {
       return newest.error();
