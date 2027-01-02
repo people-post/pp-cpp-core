@@ -39,6 +39,8 @@ none.
 v9.7.1: the test wrapper (`scripts/test/private_tmp.sh`) writes to stderr what a test listing and the machine are
 doing when the listing is still running 2 s and 4 s after its start (Linux), so a discovery timeout has a cause in
 the log.
+v9.7.2: our own account card is issued from one view of the identity: `OwnCards::Card()` reads it under the lock it
+issues under, and `Learn()` writes the newest card's nickname and floor before it releases that lock.
 
 | Capability | What | Used by |
 |------------|------|---------|

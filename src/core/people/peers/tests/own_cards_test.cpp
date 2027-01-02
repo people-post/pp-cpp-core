@@ -12,7 +12,10 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
+#include <future>
 #include <limits>
 #include <memory>
 #include <string>
@@ -44,6 +47,31 @@ public:
 
 private:
   PeerCards& cards_;
+};
+
+/** The kept cards, where the next sibling's card can be held on its way in: Learn() waits there, holding its lock. */
+class HoldingKeeper : public CardsKeeper {
+public:
+  using CardsKeeper::CardsKeeper;
+  Roe<PeerCardRecord> AddAccountCard(const AccountCard& card, int64_t now_ms, const std::string& source) override {
+    if (source == "sibling" && hold_.exchange(false)) {
+      entered_.set_value();
+      release_.wait();
+    }
+    return CardsKeeper::AddAccountCard(card, now_ms, source);
+  }
+  /** Holds the next sibling's card; the future is ready once it is held. */
+  std::future<void> HoldNextSibling() {
+    hold_ = true;
+    return entered_.get_future();
+  }
+  void Release() { released_.set_value(); }
+
+private:
+  std::atomic<bool> hold_{false};
+  std::promise<void> entered_;
+  std::promise<void> released_;
+  std::shared_future<void> release_ = released_.get_future().share();
 };
 
 /** One device of an account: its identity (own device keys) and its own card store. */
@@ -337,6 +365,38 @@ TEST_F(OwnCardsTest, ALinkedDeviceKeepsTheMastersRelaysAndTheFloorIsTheAccounts)
   ASSERT_TRUE(phone.own->Learn(priced, kNow + 60));
   EXPECT_EQ(phone.identity.Get().value().initiation_floor, 300) << "the account's price, on every device";
   EXPECT_EQ(phone.own->Card(kNow + 70).value(), priced);
+}
+
+// A card issued beside a Learn() of a newer card is signed with the newer card's nickname and floor: the identity it is
+// issued from is read after the learned card is kept and its nickname and floor written, never in between.
+TEST_F(OwnCardsTest, ACardIssuedWhileANewerCardIsLearnedCarriesItsNameAndFloor) {
+  using namespace std::chrono_literals;
+  Device phone(dir_ / "phone");
+  Device laptop(dir_ / "laptop");
+  LinkLaptop(phone, laptop, kNow);
+  laptop.Rename("Alice L.");
+  laptop.SetFloor(300);
+  const AccountCard newer = laptop.own->Card(kNow + 50).value();
+
+  HoldingKeeper held(*phone.cards);
+  OwnCards own(phone.identity, held);
+  auto holding = held.HoldNextSibling();
+  auto learned = std::async(std::launch::async, [&]() { return own.Learn(newer, kNow + 60); });
+  holding.wait(); // the newer card on its way in, under Learn's lock
+  auto issued = std::async(std::launch::async, [&]() { return own.Card(kNow + 70); });
+  EXPECT_EQ(issued.wait_for(50ms), std::future_status::timeout) << "the card waits for the learned one";
+  held.Release();
+
+  const Roe<AccountCard> learned_card = learned.get();
+  const Roe<AccountCard> card = issued.get();
+  ASSERT_TRUE(learned_card);
+  ASSERT_TRUE(card);
+  EXPECT_EQ(card->nickname, "Alice L.");
+  EXPECT_EQ(card->initiation_floor, 300);
+  EXPECT_EQ(*card, newer) << "the newer card says it all: no card is issued after it";
+  const LocalIdentity identity = phone.identity.Get().value();
+  EXPECT_EQ(identity.nickname, "Alice L.");
+  EXPECT_EQ(identity.initiation_floor, 300);
 }
 
 // CARD_ENTRIES.md: the relay entries ride the card's extension area, the master's like its relays; a linked

@@ -324,6 +324,9 @@ Roe<AccountCard> OwnCards::IssueLocked(const std::optional<AccountCard>& base, C
 }
 
 Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
+  // One lock over the identity read and the card issued from it, the lock Learn holds while it writes the newest card's
+  // nickname and floor: a card is signed from one view of the identity.
+  std::unique_lock lock(mutex_);
   auto identity = identity_.Get();
   if (!identity) {
     return identity.error();
@@ -334,7 +337,6 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
   bool ask = false;
   bool recovery_changed = false;
   Roe<AccountCard> card = [&]() -> Roe<AccountCard> {
-    std::lock_guard lock(mutex_);
     auto newest = NewestLocked(now_ms);
     if (!newest) {
       return newest.error();
@@ -399,12 +401,6 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
                     .account_id = identity->account_id},
         now_ms, issued);
   }();
-  if (recovery_changed) {
-    NotifyRecoveryChanged();
-  }
-  if (ask) {
-    StartRecovery(identity->account_id);
-  }
   if (card && intent_done) {
     // Only what this card settled, and only on the identity it was issued for (never a stale copy written back).
     auto updated = identity_.Modify([&](LocalIdentity& now) {
@@ -419,8 +415,16 @@ Roe<AccountCard> OwnCards::Card(const int64_t now_ms) {
       return true;
     });
     if (!updated) {
-      return updated.error();
+      card = updated.error();
     }
+  }
+  const std::string account_id = identity->account_id;
+  lock.unlock();
+  if (recovery_changed) {
+    NotifyRecoveryChanged();
+  }
+  if (ask) {
+    StartRecovery(account_id);
   }
   if (card && issued && on_changed_) {
     on_changed_(*card);
@@ -610,11 +614,9 @@ void OwnCards::OnRecoveryAnswers(const OwnCardAnswers& answers, const int64_t no
 }
 
 Roe<AccountCard> OwnCards::Learn(const AccountCard& card, const int64_t now_ms) {
-  auto identity = identity_.Get();
-  if (!identity) {
-    return identity.error();
-  }
-  if (card.keys.account_id != identity->account_id) {
+  if (auto account = identity_.Get(); !account) {
+    return account.error();
+  } else if (card.keys.account_id != account->account_id) {
     return Error("account card: not our account");
   }
   if (auto checked = VerifyAccountCard(card, now_ms); !checked) {
@@ -622,8 +624,17 @@ Roe<AccountCard> OwnCards::Learn(const AccountCard& card, const int64_t now_ms) 
   }
   bool issued = false;
   std::optional<AccountCard> ours;
+  // The card is issued, and the newest card's nickname and floor written to the identity, under one lock: a Card()
+  // beside this one reads the identity before both or after both.
+  std::unique_lock lock(mutex_);
   Roe<AccountCard> result = [&]() -> Roe<AccountCard> {
-    std::lock_guard lock(mutex_);
+    auto identity = identity_.Get();
+    if (!identity) {
+      return identity.error();
+    }
+    if (card.keys.account_id != identity->account_id) {
+      return Error("account card: not our account"); // the identity moved to another account since the check above
+    }
     auto newest = NewestLocked(now_ms);
     if (!newest) {
       return newest.error();
@@ -677,18 +688,20 @@ Roe<AccountCard> OwnCards::Learn(const AccountCard& card, const int64_t now_ms) 
   if (!result) {
     return result;
   }
-  if (identity->nickname != result->nickname || identity->initiation_floor != result->initiation_floor) {
-    auto updated = identity_.Modify([&result](LocalIdentity& now) {
-      if (now.account_id != result->keys.account_id) {
-        return false; // the identity moved to another account meanwhile: this card is not its word
-      }
-      now.nickname = result->nickname;
-      now.initiation_floor = result->initiation_floor;
-      return true;
-    });
-    if (!updated) {
-      return updated.error();
+  auto updated = identity_.Modify([&result](LocalIdentity& now) {
+    if (now.account_id != result->keys.account_id) {
+      return false; // the identity moved to another account meanwhile: this card is not its word
     }
+    if (now.nickname == result->nickname && now.initiation_floor == result->initiation_floor) {
+      return false; // nothing to write
+    }
+    now.nickname = result->nickname;
+    now.initiation_floor = result->initiation_floor;
+    return true;
+  });
+  lock.unlock();
+  if (!updated) {
+    return updated.error();
   }
   if ((issued || !ours || !(*ours == *result)) && on_changed_) {
     on_changed_(*result);
@@ -706,19 +719,21 @@ Roe<AccountCard> OwnCards::Learn(const AccountCard& card, const int64_t now_ms) 
 }
 
 Roe<OwnDeviceList> OwnCards::Devices() {
-  auto identity = identity_.Get();
-  if (!identity) {
-    return identity.error();
-  }
   auto self = Self();
   if (!self) {
     return self.error();
   }
   const int64_t now_ms = NowMs();
   bool ask = false;
+  std::string account_id;
   OwnDeviceList list;
   {
     std::lock_guard lock(mutex_);
+    auto identity = identity_.Get(); // its intent as Card() leaves it, beside the newest card
+    if (!identity) {
+      return identity.error();
+    }
+    account_id = identity->account_id;
     auto newest = NewestLocked(now_ms);
     if (!newest) {
       return newest.error();
@@ -738,7 +753,7 @@ Roe<OwnDeviceList> OwnCards::Devices() {
     list.signed_out = identity->card_intent.empty() && *newest && !Lists(list.devices, self->peer_id);
   }
   if (ask) {
-    StartRecovery(identity->account_id);
+    StartRecovery(account_id);
   }
   return list;
 }
@@ -749,15 +764,15 @@ bool OwnCards::SignedOut() {
 }
 
 bool OwnCards::OnlyDevice() {
-  auto identity = identity_.Get();
-  if (!identity) {
-    return false;
-  }
   auto self = Self();
   if (!self) {
     return false;
   }
   std::lock_guard lock(mutex_);
+  auto identity = identity_.Get(); // its intent as Card() leaves it, beside the newest card
+  if (!identity) {
+    return false;
+  }
   auto newest = NewestLocked(NowMs());
   if (!newest) {
     return false;
